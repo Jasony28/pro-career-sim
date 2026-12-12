@@ -14,6 +14,8 @@ import { clamp, Rng } from './random';
 import { absoluteWeek, addWeeks, weeksBetween } from './time';
 import { applyInjury } from './weekEngine';
 import type { ProgressEvent } from './europe';
+import { answerNemesis, maybeNemesisPress } from './nemesis';
+import { maybeMentorOffer, startMentorship } from './mentorship';
 
 // ============================================================================
 // Moteur d'événements : tirage pondéré, conditions, arcs chaînés, résolution.
@@ -156,6 +158,20 @@ export function weeklyNarrative(career: Career, rng: Rng): ProgressEvent[] {
   if (career.pendingEvents.length > 0) return events;
 
   // Offre de sponsor
+  // Rival de génération : déclarations croisées
+  const press = maybeNemesisPress(career, rng);
+  if (press) {
+    career.pendingEvents.push(press);
+    return events;
+  }
+
+  // Mentorat (30 ans et plus)
+  const mentor = maybeMentorOffer(career, rng);
+  if (mentor) {
+    career.pendingEvents.push(mentor);
+    return events;
+  }
+
   const sponsorOffer = maybeSponsorOffer(career, rng);
   if (sponsorOffer) {
     career.pendingEvents.push(sponsorOffer);
@@ -391,6 +407,10 @@ function resolveSpecial(career: Career, ev: PendingEvent, optionId: string, rng:
   switch (ev.eventId) {
     case 'dual_nationality':
       return resolveDualNationality(career, optionId, rng);
+    case 'nemesis_press':
+      return answerNemesis(career, optionId);
+    case 'mentor_offer':
+      return optionId === 'accept' ? startMentorship(career, ev.context, rng) : 'Tu déclines poliment : ta carrière reste ta priorité.';
     case 'sponsor_offer': {
       const id = ev.context.sponsorId ?? '';
       if (optionId === 'accept') return signSponsor(career, id, rng);

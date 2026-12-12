@@ -13,6 +13,8 @@ import { createWorld, leagueClubIds } from '../engine/world';
 import { getClub } from '../data/clubs';
 import { getLeague } from '../data/leagues';
 import { createSetPieceState } from '../engine/setPieces';
+import { createNemesis } from '../engine/nemesis';
+import { createDuo, pickCoachSystem } from '../engine/tactics';
 import { hashString } from '../engine/conditions';
 
 export const SLOT_COUNT = 3;
@@ -58,6 +60,7 @@ export function isCareer(value: unknown): value is Career {
   if (!isRecord(lifestyle) || !isRecord(settings) || !isRecord(seasonStats)) return false;
   if (!isRecord(value.world) || !isRecord(value.season) || !Array.isArray(value.plannedActions) || !isRecord(value.counters)) return false;
   if (!isRecord(value.setPieces) || !isRecord(value.setPieces.roles) || !isRecord(value.setPieces.stats)) return false;
+  if (typeof value.coachSystem !== 'string' || !isRecord(value.tacticalRoles) || !isRecord(value.duo)) return false;
   return true;
 }
 
@@ -135,6 +138,24 @@ function migrateV3(career: Career): Career {
 }
 
 /**
+ * Format 4 → 5 : rival de génération, mentorat, système du coach, rôles tactiques, duo.
+ * Un rival est créé pour les carrières en cours (même âge, GEN proche) avec un historique vide.
+ * Graine locale : le RNG de la carrière reste intact. Idempotent.
+ */
+function migrateV4(career: Career): Career {
+  const rng = new Rng(hashString(`${career.id}:dynasty-12`));
+  const c = career as Partial<Career>;
+  return {
+    ...career,
+    nemesis: c.nemesis === undefined ? (career.retired ? null : createNemesis(career, rng)) : c.nemesis,
+    mentee: c.mentee ?? null,
+    coachSystem: typeof c.coachSystem === 'string' ? c.coachSystem : pickCoachSystem(career.clubId, rng),
+    tacticalRoles: isRecord(c.tacticalRoles) ? c.tacticalRoles : {},
+    duo: isRecord(c.duo) ? (c.duo as Career['duo']) : createDuo(career, rng),
+  };
+}
+
+/**
  * Migration des anciennes versions de sauvegarde vers la version courante.
  * Chaque étape est cumulative : une sauvegarde v1 passe par toutes les étapes.
  */
@@ -146,6 +167,7 @@ export function migrateSaveData(file: SaveFile): SaveFile {
   if (file.version < 2 && isRecord(career)) career = migrateV1(career as unknown as Record<string, unknown>);
   if (file.version < 3 && isRecord(career)) career = migrateV2(career);
   if (file.version < 4 && isRecord(career)) career = migrateV3(career);
+  if (file.version < 5 && isRecord(career)) career = migrateV4(career);
   return { ...file, career, version: SAVE_VERSION };
 }
 

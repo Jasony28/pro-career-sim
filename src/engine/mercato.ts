@@ -12,6 +12,7 @@ import { absoluteWeek, weeksBetween } from './time';
 import { contractYearsLeft, marketValue, referenceWeeklyWage, roundMoney, suggestedReleaseClause } from './transferEngine';
 import { clubLeagueId, leagueClubIds } from './world';
 import { resetSetPiecesForClub } from './setPieces';
+import { createDuo, installNewCoach } from './tactics';
 import type { ProgressEvent } from './europe';
 
 // ============================================================================
@@ -464,6 +465,8 @@ export function moveToClub(career: Career, clubId: string, role: ContractRole, r
   const coach = generatePersonName(country, rng);
   const president = generatePersonName(country, rng);
   career.clubStaff = { coach: `${coach.firstName} ${coach.lastName}`, president: `${president.firstName} ${president.lastName}` };
+  installNewCoach(career, rng, 'transfer');
+  career.duo = createDuo(career, rng);
 }
 
 /** Exécute une offre acceptée par toutes les parties. */

@@ -7,7 +7,7 @@ export function BottomNav({ unread }: { unread: number }) {
   const setTab = useGameStore((s) => s.setTab);
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-700/60 bg-slate-900/95 backdrop-blur lg:hidden" aria-label="Navigation principale">
-      <ul className="mx-auto grid max-w-xl grid-cols-6">
+      <ul className="mx-auto grid max-w-2xl grid-cols-7">
         {NAV_ITEMS.map((item) => {
           const active = tab === item.id;
           const Icon = item.icon;
@@ -17,7 +17,7 @@ export function BottomNav({ unread }: { unread: number }) {
                 type="button"
                 onClick={() => setTab(item.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex min-h-14 w-full select-none flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+                className={`relative flex min-h-14 w-full select-none flex-col items-center justify-center gap-0.5 text-[9.5px] font-medium transition-colors ${
                   active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >

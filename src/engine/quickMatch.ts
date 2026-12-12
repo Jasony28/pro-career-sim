@@ -8,6 +8,7 @@ import { isBigMatch, isKnockout } from './calendar';
 import { nationalStartProbability } from './national';
 import { getWeather } from '../data/conditions';
 import { composurePenalty, matchConditions } from './conditions';
+import { tacticalStartFactor } from './tactics';
 
 /**
  * Résolution rapide d'un match du club (sans moments clés).
@@ -70,6 +71,7 @@ export function decideParticipation(career: Career, fixture: Fixture, rng: Rng):
   const k: 'league' | 'cup' = fixture.kind === 'cup' ? 'cup' : 'league';
   let startP = START_PROB[k][player.squadStatus];
   if (player.gauges.energy < 35) startP *= 0.4;
+  startP *= tacticalStartFactor(career);
   if (rng.chance(startP)) return { kind: 'start', minutes: rng.chance(0.25) ? rng.int(60, 85) : 90 };
   if (rng.chance(SUB_PROB[k][player.squadStatus] * (player.gauges.energy < 35 ? 0.6 : 1))) return { kind: 'sub', minutes: rng.int(8, 30) };
   return { kind: 'absent', absence: player.squadStatus === 'reserve' ? 'Non convoqué (réserve)' : 'Sur le banc, pas entré en jeu' };

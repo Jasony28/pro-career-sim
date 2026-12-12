@@ -7,6 +7,7 @@ import { CompetitionsTab } from '../competitions/CompetitionsTab';
 import { MarketTab } from '../market/MarketTab';
 import { LifeTab } from '../life/LifeTab';
 import { CareerTab } from '../career/CareerTab';
+import { DataRoomTab } from '../dataroom/DataRoomTab';
 import { BottomNav } from './BottomNav';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
@@ -34,6 +35,7 @@ export function GameLayout() {
           {tab === 'competitions' && <CompetitionsTab />}
           {tab === 'market' && <MarketTab />}
           {tab === 'life' && <LifeTab />}
+          {tab === 'dataroom' && <DataRoomTab />}
           {tab === 'career' && <CareerTab />}
         </main>
       </div>

@@ -460,7 +460,9 @@ export type ActionId =
   | 'fan_signing'
   | 'media_training'
   | 'family_rest'
-  | 'night_out';
+  | 'night_out'
+  | 'train_role'
+  | 'mentor_session';
 
 export interface ActionDef {
   id: ActionId;
@@ -668,6 +670,104 @@ export interface Career {
   transfers: TransferRecord[];
   /** Hiérarchie des tireurs (v3). */
   setPieces: SetPieceState;
+  /** Rival de génération (v3). */
+  nemesis: NemesisState | null;
+  /** Pépite encadrée en fin de carrière (v3). */
+  mentee: MenteeState | null;
+  /** Système de jeu imposé par l'entraîneur actuel (v3). */
+  coachSystem: string;
+  /** Progression (0–100) des rôles tactiques spécialisés ; 100 = maîtrisé (v3). */
+  tacticalRoles: Partial<Record<TacticalRoleId, number>>;
+  /** Chimie de duo avec le partenaire privilégié (v3). */
+  duo: DuoState;
+}
+
+// ---------------------------------------------------------------------------
+// Extension v3 : rival, mentorat, tactique, duo
+// ---------------------------------------------------------------------------
+
+export type TacticalRoleId = 'false9' | 'regista' | 'inverted_fullback' | 'inverted_winger';
+
+export interface NemesisSeason {
+  season: number;
+  age: number;
+  clubId: string;
+  gen: number;
+  goals: number;
+  assists: number;
+  matches: number;
+  /** Classement au Ballon d'Or du rival (null si hors top 30). */
+  ballonDorRank: number | null;
+  /** Ton classement la même année. */
+  myBallonDorRank: number | null;
+  /** Tes buts la même saison (comparaison). */
+  myGoals: number;
+  myGen: number;
+}
+
+export interface NemesisMeeting {
+  season: number;
+  week: number;
+  competition: string;
+  /** Score de ton point de vue (« 2–1 »). */
+  score: string;
+  outcome: 'win' | 'draw' | 'loss';
+  myGoals: number;
+  hisGoals: number;
+}
+
+export interface NemesisQuote {
+  season: number;
+  week: number;
+  by: 'me' | 'him';
+  text: string;
+}
+
+export interface NemesisState {
+  firstName: string;
+  lastName: string;
+  nationality: string;
+  position: Position;
+  clubId: string;
+  age: number;
+  gen: number;
+  potential: number;
+  /** Saison en cours. */
+  season: { goals: number; assists: number; matches: number; ratingSum: number };
+  /** Totaux en carrière (saisons terminées + saison en cours non incluse). */
+  totals: { goals: number; assists: number; matches: number; trophies: number; ballonsDor: number };
+  headToHead: { played: number; wins: number; draws: number; losses: number; myGoals: number; hisGoals: number; uclMeetings: number };
+  meetings: NemesisMeeting[];
+  history: NemesisSeason[];
+  quotes: NemesisQuote[];
+  retired: boolean;
+}
+
+export interface MenteeState {
+  firstName: string;
+  lastName: string;
+  nationality: string;
+  position: Position;
+  age: number;
+  gen: number;
+  potential: number;
+  clubId: string;
+  sessions: number;
+  /** PlayStyle (trait) hérité du mentor. */
+  inheritedTrait: TraitId | null;
+  /** A explosé au plus haut niveau (GEN ≥ 76). */
+  exploded: boolean;
+  startedSeason: number;
+}
+
+export interface DuoState {
+  partnerName: string;
+  partnerPosition: Position;
+  kind: 'passeur' | 'défensif';
+  /** Jauge d'alchimie (0–100). */
+  chemistry: number;
+  matchesTogether: number;
+  clubId: string;
 }
 
 export type OfferKind = 'transfer' | 'loan' | 'extension';
@@ -776,9 +876,10 @@ export interface LegacyRecord {
 /**
  * Version du format de sauvegarde.
  * 1–2 : socle et monde simulé ; 3 : extension v2 (mercato, événements, héritage) ;
- * 4 : extension v3 « Dynastie » (tireurs, conditions de match…).
+ * 4 : extension v3 « Dynastie » (tireurs, conditions de match…) ;
+ * 5 : rival de génération, mentorat, rôles tactiques, chimie de duo.
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 // ---------------------------------------------------------------------------
 // Monde simulé
@@ -871,7 +972,7 @@ export interface CreationInput {
   seed: number;
 }
 
-export type TabId = 'home' | 'training' | 'competitions' | 'market' | 'life' | 'career';
+export type TabId = 'home' | 'training' | 'competitions' | 'market' | 'life' | 'career' | 'dataroom';
 
 // ---------------------------------------------------------------------------
 // Événements narratifs (données déclaratives)

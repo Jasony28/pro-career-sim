@@ -9,6 +9,7 @@ import { myTeamName, myTeamStrength, opponentInfo, opponentStrength } from './te
 import type { MatchConditions } from './conditions';
 import { composurePenalty, conditionsSummary, effectiveAttribute, matchConditions } from './conditions';
 import { isDesignatedTaker } from './setPieces';
+import { comboBonus } from './tactics';
 import type { PitchReplay, PitchScene, ReplayOutcome } from './pitch2d';
 import { buildReplay, buildScene } from './pitch2d';
 
@@ -135,6 +136,9 @@ export interface LiveMatch {
   replaySeq: number;
   /** Graine des animations ambiantes. */
   visualSeed: number;
+  /** Partenaire de duo et alchimie (0 en sélection). */
+  duoPartner: string;
+  duoChemistry: number;
 }
 
 const AVG = (a: number, b: number): number => (a + b) / 2;
@@ -226,6 +230,8 @@ export function createLiveMatch(career: Career, fixture: Fixture, participation:
     replay: null,
     replaySeq: 0,
     visualSeed: rng.int(1, 0x7fffffff),
+    duoPartner: career.duo.partnerName,
+    duoChemistry: fixture.kind === 'national' || career.duo.clubId !== career.clubId ? 0 : career.duo.chemistry,
   };
 }
 
@@ -378,7 +384,55 @@ function setPieceMoment(career: Career, m: LiveMatch, type: MomentType, kind: Se
   };
 }
 
+const COMBO_ATTACK: MomentType[] = ['one_on_one', 'edge_of_box', 'wing_duel', 'through_ball', 'long_shot', 'header'];
+const COMBO_DEFENSE: MomentType[] = ['duel', 'counter_stop', 'aerial', 'buildup'];
+
+/** Moment clé, enrichi de la combinaison spéciale du duo quand l'alchimie le permet. */
 export function buildMoment(career: Career, m: LiveMatch, type: MomentType): KeyMoment {
+  const moment = baseMoment(career, m, type);
+  const bonus = comboBonus(m.duoChemistry);
+  if (bonus <= 0) return moment;
+  const a = (k: AttributeKey): number => effectiveAttribute(career, m.conditions, k);
+  const first = m.duoPartner.split(' ')[0] ?? m.duoPartner;
+  if (COMBO_ATTACK.includes(type)) {
+    moment.options.push(opt('combo', `Une-deux avec ${first}`, `Votre alchimie (${Math.round(m.duoChemistry)}/100) : il sait exactement où tu vas.`, probability(career, m, AVG(a('passing'), a('vision')), 0.02 + bonus)));
+  } else if (COMBO_DEFENSE.includes(type)) {
+    moment.options.push(opt('combo', `Couverture avec ${first}`, `Votre alchimie (${Math.round(m.duoChemistry)}/100) : il anticipe ton intervention.`, probability(career, m, AVG(a('defending'), a('vision')), 0.06 + bonus)));
+  }
+  return moment;
+}
+
+function resolveCombo(m: LiveMatch, type: MomentType, ok: boolean, rng: Rng): void {
+  const partner = m.duoPartner;
+  if (COMBO_DEFENSE.includes(type)) {
+    m.stats.defensive++;
+    if (ok) {
+      m.ratingDelta += 0.35;
+      m.momentum = clamp(m.momentum + 5, -50, 50);
+      log(m, `Couverture parfaite avec ${partner} : l'attaque adverse s'éteint.`, 'info');
+    } else {
+      m.ratingDelta -= 0.25;
+      opponentChance(m, rng, 0.3, 'Le décalage entre vous deux est exploité.');
+    }
+    return;
+  }
+  m.stats.passes++;
+  if (!ok) {
+    m.ratingDelta -= 0.15;
+    log(m, `Le une-deux avec ${partner} est intercepté.`, 'info');
+    return;
+  }
+  m.stats.passesCompleted++;
+  m.ratingDelta += 0.25;
+  if (rng.chance(0.55)) shotOrGoal(m, rng, `Une-deux parfait avec ${partner}, tu conclus en une touche !`, 0.35, 1.1);
+  else if (rng.chance(0.5)) {
+    m.assists++;
+    m.ratingDelta += 0.5;
+    scoreFor(m, `${partner} conclut votre combinaison.`);
+  } else log(m, `Superbe combinaison avec ${partner}, la frappe est repoussée.`, 'chance_for');
+}
+
+function baseMoment(career: Career, m: LiveMatch, type: MomentType): KeyMoment {
   const a = (k: AttributeKey): number => effectiveAttribute(career, m.conditions, k);
   if (type === 'penalty_kick') return setPieceMoment(career, m, type, 'penalty', a);
   if (type === 'free_kick') return setPieceMoment(career, m, type, 'freeKick', a);
@@ -645,7 +699,8 @@ export function resolveMoment(career: Career, input: LiveMatch, optionId: string
   m.energy = clamp(m.energy - 1.5 * traitMult(career, 'staminaDrainMult'), 0, 100);
   log(m, `🎯 ${moment.title} — ${option.label}…`, 'key');
 
-  switch (moment.type) {
+  if (option.id === 'combo') resolveCombo(m, moment.type, ok, rng);
+  else switch (moment.type) {
     case 'one_on_one':
       if (option.id === 'pass') {
         m.stats.passes++;

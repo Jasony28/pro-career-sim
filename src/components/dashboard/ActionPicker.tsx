@@ -5,6 +5,7 @@ import { ACTION_CATEGORY_LABELS, ACTIONS } from '../../data/actions';
 import { useGameStore } from '../../store/gameStore';
 import { getPositionInfo } from '../../engine/progression';
 import { learnablePositions } from '../../engine/training';
+import { demandedRole, roleMastered } from '../../engine/tactics';
 import { formatMoney } from '../../engine/finance';
 
 const CATEGORIES: ActionCategory[] = ['training', 'recovery', 'relations', 'private'];
@@ -40,6 +41,12 @@ export function ActionPicker({ slot, onClose }: ActionPickerProps) {
     if (a.oncePerWeek && others.some((o) => o.id === a.id)) return 'Déjà planifiée cette semaine';
     if (a.cost > career.finances.balance) return 'Fonds insuffisants';
     if (a.id === 'train_secondary' && learnable.length === 0) return 'Aucun poste à apprendre';
+    if (a.id === 'train_role') {
+      const role = demandedRole(career);
+      if (!role) return 'Le système du coach ne demande aucun rôle à ton poste';
+      if (roleMastered(career, role)) return 'Rôle déjà maîtrisé';
+    }
+    if (a.id === 'mentor_session' && !career.mentee) return 'Aucune pépite encadrée (dès 30 ans)';
     return null;
   };
 

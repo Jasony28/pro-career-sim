@@ -13,6 +13,9 @@ import { seasonLabel } from './time';
 import { contractYearsLeft, marketValue, referenceWeeklyWage, roundMoney } from './transferEngine';
 import { clubLeagueId, endWorldSeason, leagueClubIds, leaguePosition } from './world';
 import { retireCareer, seasonAwards } from './awards';
+import { endSeasonNemesis } from './nemesis';
+import { endSeasonMentee } from './mentorship';
+import { installNewCoach } from './tactics';
 import { simulateEuropeWinners } from './europe';
 import { returnFromLoan } from './mercato';
 import { evaluateSponsors } from './eventEngine';
@@ -159,6 +162,16 @@ export function endSeason(career: Career, rng: Rng): { events: SeasonEvent[] } {
   record.ballonDorRank = awards.ballonDorRank;
   events.push(...awards.events);
 
+  // Rival de génération et pépite encadrée (avant la remise à zéro des classements)
+  const nem = career.nemesis;
+  if (nem && !nem.retired) {
+    const hisLeague = career.world.standings[clubLeagueId(career, nem.clubId)] ?? [];
+    const hisTitle = hisLeague[0]?.clubId === nem.clubId || europeWinners.ucl === nem.clubId;
+    for (const text of endSeasonNemesis(career, rng, { his: awards.nemesisRank, mine: awards.ballonDorRank }, hisTitle)) events.push({ text, tone: 'neutral' });
+  }
+  const menteeNews = endSeasonMentee(career, rng);
+  if (menteeNews) events.push({ text: menteeNews, tone: 'good' });
+
   const world = endWorldSeason(career, rng);
   events.push(...world.events);
   if (world.champion) {
@@ -184,6 +197,8 @@ export function endSeason(career: Career, rng: Rng): { events: SeasonEvent[] } {
     return { events };
   }
   handleExpiringContract(career, rng, events);
+  // Valse des entraîneurs à l'intersaison
+  if (!career.contract.isLoan && rng.chance(0.2)) events.push({ text: installNewCoach(career, rng, 'departure'), tone: 'neutral' });
 
   const s = career.seasonStats;
   const avg = s.ratedMatches > 0 ? (s.ratingSum / s.ratedMatches).toFixed(2) : '—';

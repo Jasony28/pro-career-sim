@@ -13,6 +13,8 @@ import { createWorld, leagueClubIds } from './world';
 import { autoPlan } from './weekEngine';
 import { marketValue, referenceWeeklyWage, roundMoney } from './transferEngine';
 import { createSetPieceState } from './setPieces';
+import { createNemesis } from './nemesis';
+import { createDuo, pickCoachSystem } from './tactics';
 
 /** Clubs proposés au départ selon l'origine (hors ligues exotiques). */
 export function getStartingClubOptions(origin: Origin): ClubDef[] {
@@ -240,6 +242,9 @@ export function createCareer(input: CreationInput): Career {
   });
 
   const setPieces = createSetPieceState(club.id, rng);
+  const nemesis = createNemesis({ player, clubId: club.id }, rng);
+  const coachSystem = pickCoachSystem(club.id, rng);
+  const duo = createDuo({ player, clubId: club.id }, rng);
 
   const career: Career = {
     id,
@@ -271,6 +276,11 @@ export function createCareer(input: CreationInput): Career {
     clubStaff: { coach: `${coach.firstName} ${coach.lastName}`, president: `${president.firstName} ${president.lastName}` },
     ...emptyExtendedState(),
     setPieces,
+    nemesis,
+    mentee: null,
+    coachSystem,
+    tacticalRoles: {},
+    duo,
   };
   career.plannedActions = autoPlan(career);
   return career;

@@ -26,6 +26,9 @@ import { addTransaction, weeklyBreakdown } from './finance';
 import { attributesByCategory, computeGen, getPositionInfo, keyAttributes } from './progression';
 import { resolveFixture, traitMod, traitMult } from './quickMatch';
 import { applyQuickSetPieces, recordSetPieces, reviewSetPieceRoles } from './setPieces';
+import { recordNemesisMeeting, weeklyNemesis } from './nemesis';
+import { mentorSession, weeklyMentee } from './mentorship';
+import { tacticalMismatch, trainTacticalRole, updateChemistry, weeklyTactics } from './tactics';
 import { getWeather } from '../data/conditions';
 import { clamp, Rng } from './random';
 import { absoluteWeek } from './time';
@@ -123,6 +126,8 @@ export function autoPlan(career: Career): PlannedAction[] {
   if (player.injury) return [mk('rest_rehab'), mk('rest_rehab'), mk('family_rest')];
   if (player.gauges.energy < 45) return [mk('rest_physio'), mk('rest_physio'), mk('train_mental')];
   if (player.gauges.energy < 70) return [mk('train_position'), mk('rest_physio'), mk('train_mental')];
+  if (tacticalMismatch(career)) return [mk('train_position'), mk('train_role'), mk(career.mentee ? 'mentor_session' : 'rest_physio')];
+  if (career.mentee) return [mk('train_position'), mk('train_position'), mk('mentor_session')];
   return [mk('train_position'), mk('train_position'), mk('rest_physio')];
 }
 
@@ -328,6 +333,18 @@ function applyAction(ctx: WeekContext, planned: PlannedAction): void {
       say('Une parenthèse bienvenue avec tes proches.', 'good');
       return;
     }
+    case 'train_role': {
+      const res = trainTacticalRole(career, rng);
+      applyAttributeGain(career, ['vision', 'composure'], BASE_SESSION_GAIN * 0.4, rng, report.gains);
+      say(res.text, res.mastered ? 'good' : 'neutral');
+      if (res.mastered) event(ctx, res.text, 'good');
+      return;
+    }
+    case 'mentor_session': {
+      const res = mentorSession(career, rng);
+      say(res.text, res.tone);
+      return;
+    }
     case 'night_out': {
       addGauge(player.gauges, 'morale', 10);
       player.discipline = clamp(player.discipline - 3, 0, 100);
@@ -366,6 +383,12 @@ function playFixture(ctx: WeekContext, fixture: Fixture, provided?: FixtureResul
   if (setPieceGoals > 0) {
     career.counters.setPieceGoals += setPieceGoals;
     event(ctx, `${setPieceGoals > 1 ? `${setPieceGoals} buts` : 'But'} sur coup de pied arrêté contre ${opp.shortName}.`, 'good');
+  }
+  const duel = recordNemesisMeeting(career, fixture, result, rng);
+  if (duel) event(ctx, duel, 'neutral');
+  if (official && !national) {
+    const chem = updateChemistry(career, result, rng);
+    if (chem) event(ctx, chem, chem.includes('atteint') ? 'good' : 'bad');
   }
 
   if (official && !national && player.suspension > 0 && result.absence === 'Suspendu') player.suspension--;
@@ -705,6 +728,13 @@ export function finishWeek(career: Career, report: WeekReport): void {
   const fixtures = fixturesOfWeek(career.season, week);
 
   simulateWorldWeek(career, week, rng);
+  weeklyNemesis(career, rng);
+  const menteeNews = weeklyMentee(career, rng);
+  if (menteeNews) report.events.push({ text: menteeNews, tone: 'good' });
+  const myLeague = clubLeagueId(career, career.clubId);
+  const rows = career.world.standings[myLeague] ?? [];
+  const pos = rows.findIndex((r) => r.clubId === career.clubId);
+  for (const e of weeklyTactics(career, pos >= 0 ? pos + 1 : null, rows.length, rng)) report.events.push(e);
   const playedOfficial = report.matches.some((m) => m.result.played && career.season.fixtures.find((f) => f.id === m.fixtureId)?.kind !== 'friendly');
 
   // Match de réserve pour les joueurs non utilisés

@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { ArrowLeftRight, Dumbbell, House, Trophy, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Dumbbell, House, Swords, Trophy, UserRound, Wallet } from 'lucide-react';
 import type { TabId } from '../../store/types';
 
 export interface NavItem {
@@ -15,5 +15,6 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'competitions', label: 'Compétitions', short: 'Compét.', icon: Trophy },
   { id: 'market', label: 'Mercato', short: 'Mercato', icon: ArrowLeftRight },
   { id: 'life', label: 'Vie & Finances', short: 'Vie', icon: Wallet },
+  { id: 'dataroom', label: 'Rival & Data', short: 'Rival', icon: Swords },
   { id: 'career', label: 'Carrière', short: 'Carrière', icon: UserRound },
 ];

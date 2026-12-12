@@ -23,6 +23,8 @@ export interface AwardsOutcome {
   events: Array<{ text: string; tone: ReportTone }>;
   awards: string[];
   ballonDorRank: number | null;
+  /** Classement du rival de génération (null si hors top 30 ou absent). */
+  nemesisRank: number | null;
   ranking: BallonDorEntry[];
 }
 
@@ -111,7 +113,25 @@ export function seasonAwards(career: Career, rng: Rng, europeWinners: { ucl: str
     score: starScore(s, champions, europeWinners.ucl, europeWinners.uel) + rng.float(-3, 3),
     isPlayer: false,
   }));
+  const nem = career.nemesis && !career.nemesis.retired ? career.nemesis : null;
+  const nemEntry: BallonDorEntry | null = nem
+    ? {
+        name: `${nem.firstName} ${nem.lastName}`,
+        clubId: nem.clubId,
+        nationality: nem.nationality,
+        score: starScore(
+          { id: 'nemesis', firstName: nem.firstName, lastName: nem.lastName, nationality: nem.nationality, age: nem.age, position: nem.position, clubId: nem.clubId, gen: nem.gen, goals: nem.season.goals, assists: nem.season.assists, matches: nem.season.matches, ratingSum: nem.season.ratingSum },
+          champions,
+          europeWinners.ucl,
+          europeWinners.uel,
+        ) + rng.float(-3, 3),
+        isPlayer: false,
+      }
+    : null;
+  if (nemEntry) field.push(nemEntry);
   const ranking = [...field, me].sort((a, b) => b.score - a.score).slice(0, 30);
+  const nemIdx = nemEntry ? ranking.indexOf(nemEntry) : -1;
+  const nemesisRank = nemEntry && nemIdx >= 0 && nemEntry.score > 0 ? nemIdx + 1 : null;
   const rankIdx = ranking.findIndex((e) => e.isPlayer);
   const ballonDorRank = rankIdx >= 0 && rankIdx < 30 && me.score > 0 ? rankIdx + 1 : null;
 
@@ -164,7 +184,7 @@ export function seasonAwards(career: Career, rng: Rng, europeWinners: { ucl: str
   }
 
   world.lastBallonDor = ranking.slice(0, 10);
-  return { events, awards, ballonDorRank, ranking };
+  return { events, awards, ballonDorRank, nemesisRank, ranking };
 }
 
 // ---------------------------------------------------------------------------

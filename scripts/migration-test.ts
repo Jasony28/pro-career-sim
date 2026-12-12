@@ -1,4 +1,4 @@
-// Vérifie la migration des sauvegardes (format 3 → 4) : npx tsx scripts/migration-test.ts
+// Vérifie la migration des sauvegardes (format 3 → courant) : npx tsx scripts/migration-test.ts
 import { createCareer } from '../src/engine/careerFactory';
 import { advanceWeek } from '../src/engine/weekEngine';
 import { parseSave, serializeCareer } from '../src/store/saveManager';
@@ -11,6 +11,7 @@ for (let i = 0; i < 12; i++) career = advanceWeek(career).career;
 const file = JSON.parse(serializeCareer(career)) as { version: number; career: Record<string, unknown> };
 file.version = 3;
 delete file.career.setPieces;
+for (const k of ['nemesis', 'mentee', 'coachSystem', 'tacticalRoles', 'duo']) delete file.career[k];
 for (const f of (file.career.season as { fixtures: Array<{ result: Record<string, unknown> | null }> }).fixtures) {
   if (f.result) {
     delete f.result.weather;
@@ -23,6 +24,8 @@ const checks: Array<[string, boolean]> = [
   ['version courante', JSON.parse(serializeCareer(migrated)).version === SAVE_VERSION],
   ['hiérarchie des tireurs créée', !!migrated.setPieces && typeof migrated.setPieces.starName === 'string' && migrated.setPieces.starName.length > 0],
   ['aucun rôle de tireur par défaut', !migrated.setPieces.roles.penalty && !migrated.setPieces.roles.freeKick && !migrated.setPieces.roles.corner],
+  ['rival de génération créé', !!migrated.nemesis && migrated.nemesis.age === migrated.player.age && migrated.nemesis.clubId !== migrated.clubId],
+  ['système du coach et duo créés', typeof migrated.coachSystem === 'string' && migrated.duo.clubId === migrated.clubId],
   ['RNG de carrière intact', migrated.rngState === career.rngState],
   ['semaine conservée', migrated.clock.week === career.clock.week],
   ['migration idempotente', parseSave(serializeCareer(migrated)).career.setPieces.starName === migrated.setPieces.starName],
