@@ -281,6 +281,8 @@ export function createCareer(input: CreationInput): Career {
     coachSystem,
     tacticalRoles: {},
     duo,
+    diplomas: { level: 0, progress: 0 },
+    afterCareer: null,
   };
   career.plannedActions = autoPlan(career);
   return career;

@@ -6,6 +6,7 @@ import { heritageBonus, retireCareer } from '../engine/awards';
 import { netWorth } from '../engine/wealth';
 import type { LegacyRecord } from './types';
 import { acceptTerms, changeAgent, finalizeAgreedOffer, negotiate, requestTransfer } from '../engine/mercato';
+import { advanceAfterCareer } from '../engine/afterCareer';
 import { buyHousing, invest, moveHousing, sellHousing, toggleStaff, withdraw } from '../engine/wealth';
 import { advanceWeek, finishWeek, pendingFixtures, playWeekFixture, shouldStopSimulation, startWeek } from '../engine/weekEngine';
 import type { LiveMatch } from '../engine/matchEngine';
@@ -80,6 +81,10 @@ interface GameState {
   askForTransfer: () => void;
   /** Revendiquer un rôle de tireur : négociation avec le coach ou défi de la star du vestiaire. */
   claimSetPiece: (kind: SetPieceKind, mode: 'negotiate' | 'challenge') => void;
+  /** Après-carrière : applique une action du moteur et affiche son compte rendu. */
+  afterCareerAct: (fn: (career: Career, rng: Rng) => string | void) => void;
+  /** Après-carrière : avance d'une semaine (ou jusqu'à la fin de saison). */
+  afterCareerAdvance: (weeks?: number) => void;
   housingAction: (id: HousingId, action: 'move' | 'buy' | 'sell') => void;
   staffToggle: (id: StaffId) => void;
   investIn: (productId: string, amount: number) => void;
@@ -262,6 +267,23 @@ export const useGameStore = create<GameState>()((set, get) => {
     askForTransfer: () => {
       const msg = mutate((c) => requestTransfer(c));
       get().showToast(msg, 'info');
+    },
+
+    afterCareerAct: (fn) => {
+      const msg = mutate(fn);
+      if (msg) get().showToast(msg, 'info');
+    },
+
+    afterCareerAdvance: (weeks = 1) => {
+      mutate((c, rng) => {
+        for (let i = 0; i < weeks; i++) {
+          const ac = c.afterCareer;
+          if (!ac || !ac.active) break;
+          const startYear = ac.year;
+          advanceAfterCareer(c, rng);
+          if (c.afterCareer && c.afterCareer.year !== startYear) break;
+        }
+      });
     },
 
     claimSetPiece: (kind, mode) => {

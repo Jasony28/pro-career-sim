@@ -1,4 +1,7 @@
-import { Award, Crown, Home, Sparkles, Trophy } from 'lucide-react';
+import { Award, Briefcase, ClipboardList, Crown, Home, Sparkles, Trophy } from 'lucide-react';
+import type { AfterCareerMode } from '../../store/types';
+import { getDiploma } from '../../data/afterCareer';
+import { beginAfterCareer, cheapestClubPrice } from '../../engine/afterCareer';
 import { useGameStore } from '../../store/gameStore';
 import { findClub } from '../../data/clubs';
 import { findNation } from '../../data/nations';
@@ -13,7 +16,32 @@ export function LegendScreen() {
   const career = useGameStore((s) => s.career);
   const startHeritage = useGameStore((s) => s.startHeritage);
   const quitToMenu = useGameStore((s) => s.quitToMenu);
+  const act = useGameStore((s) => s.afterCareerAct);
   if (!career) return null;
+  const cheapest = cheapestClubPrice();
+  const modes: Array<{ id: AfterCareerMode; title: string; icon: typeof Crown; text: string; disabled: string | null }> = [
+    {
+      id: 'coach',
+      title: 'Entraîneur',
+      icon: ClipboardList,
+      text: `Des U19 jusqu'à la Ligue des Champions : compositions, tactiques, causeries et mercato. Diplôme : ${getDiploma(career.diplomas.level).name}.`,
+      disabled: null,
+    },
+    {
+      id: 'owner',
+      title: 'Président',
+      icon: Crown,
+      text: 'Rachète un club, agrandis le stade, embauche l\'entraîneur et gère le budget.',
+      disabled: career.finances.balance < cheapest ? `Patrimoine insuffisant (club le moins cher : ${formatMoneyShort(cheapest)})` : null,
+    },
+    {
+      id: 'agent',
+      title: 'Agent de joueurs',
+      icon: Briefcase,
+      text: 'Déniche des pépites de 16 ans, négocie leurs transferts et touche tes commissions.',
+      disabled: null,
+    },
+  ];
   const totals = careerTotals(career);
   const score = legendScore(career);
   const title = legendTitle(score, hasMajorHonour(career));
@@ -120,7 +148,32 @@ export function LegendScreen() {
           </section>
         )}
 
-        <div className="mt-6 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
+        <section className="mt-6 rounded-2xl border border-indigo-500/40 bg-indigo-500/10 p-4 text-sm">
+          <p className="font-semibold text-indigo-200">Après-carrière jouable</p>
+          <p className="mt-1 text-slate-300">Le football ne s'arrête pas avec les crampons : choisis ta reconversion.</p>
+          {career.afterCareer && career.afterCareer.history.length > 0 && (
+            <p className="mt-1 text-xs text-slate-400">
+              Déjà {career.afterCareer.history.length} saison(s) de reconversion · {career.afterCareer.trophies.length} trophée(s).
+            </p>
+          )}
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            {modes.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                disabled={!!m.disabled}
+                onClick={() => act((c, rng) => beginAfterCareer(c, m.id, rng))}
+                className="flex flex-col items-start gap-1 rounded-xl border border-slate-700 bg-slate-900/60 p-3 text-left transition-colors hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <m.icon className="h-5 w-5 text-indigo-300" />
+                <span className="font-semibold">{m.title}</span>
+                <span className="text-xs text-slate-400">{m.disabled ?? m.text}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <div className="mt-4 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
           <p className="font-semibold text-emerald-200">Mode Héritage</p>
           <p className="mt-1 text-slate-300">
             Lance la carrière de ton enfant : même nom, potentiel +{bonus.potential}, réputation +{bonus.reputation}, et {Math.round(bonus.savingsShare * 100)} % de ton patrimoine en héritage. La sauvegarde actuelle sera remplacée par la nouvelle génération.

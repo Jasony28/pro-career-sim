@@ -73,6 +73,16 @@ export const ACTIONS: ActionDef[] = [
     oncePerWeek: true,
   },
   {
+    id: 'uefa_course',
+    category: 'relations',
+    name: 'Cours UEFA',
+    description: 'Prépare l\'après-carrière : licences UEFA C, B, A puis Pro (dès 33 ans). Chaque diplôme ouvre des bancs plus prestigieux.',
+    energy: -6,
+    cost: 1500,
+    requires: 'any',
+    oncePerWeek: true,
+  },
+  {
     id: 'mentor_session',
     category: 'relations',
     name: 'Séance de mentorat',

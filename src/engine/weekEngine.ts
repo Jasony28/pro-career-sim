@@ -28,6 +28,7 @@ import { resolveFixture, traitMod, traitMult } from './quickMatch';
 import { applyQuickSetPieces, recordSetPieces, reviewSetPieceRoles } from './setPieces';
 import { recordNemesisMeeting, weeklyNemesis } from './nemesis';
 import { mentorSession, weeklyMentee } from './mentorship';
+import { takeUefaCourse } from './afterCareer';
 import { tacticalMismatch, trainTacticalRole, updateChemistry, weeklyTactics } from './tactics';
 import { getWeather } from '../data/conditions';
 import { clamp, Rng } from './random';
@@ -338,6 +339,12 @@ function applyAction(ctx: WeekContext, planned: PlannedAction): void {
       applyAttributeGain(career, ['vision', 'composure'], BASE_SESSION_GAIN * 0.4, rng, report.gains);
       say(res.text, res.mastered ? 'good' : 'neutral');
       if (res.mastered) event(ctx, res.text, 'good');
+      return;
+    }
+    case 'uefa_course': {
+      const res = takeUefaCourse(career, rng);
+      say(res.text, res.tone);
+      if (res.text.startsWith('Diplôme')) event(ctx, res.text, 'good');
       return;
     }
     case 'mentor_session': {

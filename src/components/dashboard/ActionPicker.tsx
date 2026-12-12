@@ -47,6 +47,8 @@ export function ActionPicker({ slot, onClose }: ActionPickerProps) {
       if (roleMastered(career, role)) return 'Rôle déjà maîtrisé';
     }
     if (a.id === 'mentor_session' && !career.mentee) return 'Aucune pépite encadrée (dès 30 ans)';
+    if (a.id === 'uefa_course' && player.age < 33) return 'Accessible dès 33 ans';
+    if (a.id === 'uefa_course' && career.diplomas.level >= 4) return 'Licence UEFA Pro déjà obtenue';
     return null;
   };
 

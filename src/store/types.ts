@@ -462,7 +462,8 @@ export type ActionId =
   | 'family_rest'
   | 'night_out'
   | 'train_role'
-  | 'mentor_session';
+  | 'mentor_session'
+  | 'uefa_course';
 
 export interface ActionDef {
   id: ActionId;
@@ -680,6 +681,213 @@ export interface Career {
   tacticalRoles: Partial<Record<TacticalRoleId, number>>;
   /** Chimie de duo avec le partenaire privilégié (v3). */
   duo: DuoState;
+  /** Diplômes d'entraîneur UEFA (v3). */
+  diplomas: CoachingDiplomas;
+  /** Après-carrière jouable (v3) : null tant qu'aucun mode n'a été choisi. */
+  afterCareer: AfterCareerState | null;
+}
+
+// ---------------------------------------------------------------------------
+// Extension v3 : après-carrière (entraîneur, président, agent)
+// ---------------------------------------------------------------------------
+
+/** 0 = aucun, 1 = UEFA C, 2 = UEFA B, 3 = UEFA A, 4 = UEFA Pro. */
+export type DiplomaLevel = 0 | 1 | 2 | 3 | 4;
+
+export interface CoachingDiplomas {
+  level: DiplomaLevel;
+  /** Progression vers le diplôme suivant. */
+  progress: number;
+}
+
+export type AfterCareerMode = 'coach' | 'owner' | 'agent';
+export type Mentality = 'defensive' | 'balanced' | 'attacking';
+export type TeamTalk = 'encourage' | 'demand' | 'calm';
+
+export interface MgmtPlayer {
+  id: string;
+  name: string;
+  age: number;
+  position: Position;
+  gen: number;
+  potential: number;
+  morale: number;
+  weeklyWage: number;
+  contractYears: number;
+  starter: boolean;
+  injuredWeeks: number;
+  goals: number;
+  apps: number;
+}
+
+export interface MgmtFixture {
+  round: number;
+  home: string;
+  away: string;
+  hg: number | null;
+  ag: number | null;
+}
+
+export interface MgmtRow {
+  clubId: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  points: number;
+}
+
+export interface MgmtLeague {
+  leagueId: string;
+  name: string;
+  tier: number;
+  countryCode: string;
+  youth: boolean;
+  clubIds: string[];
+  strengths: Record<string, number>;
+  fixtures: MgmtFixture[];
+  table: MgmtRow[];
+  rounds: number;
+}
+
+export interface MgmtKnockout {
+  name: string;
+  kind: 'cup' | 'europe';
+  /** Semaines où se jouent les tours. */
+  weeks: number[];
+  round: number;
+  alive: boolean;
+  results: string[];
+  won: boolean;
+}
+
+export interface MgmtMarketPlayer extends MgmtPlayer {
+  fee: number;
+}
+
+export interface MgmtCoachHire {
+  name: string;
+  rating: number;
+  weeklyWage: number;
+}
+
+export interface MgmtClub {
+  clubId: string;
+  /** Budget transferts. */
+  budget: number;
+  /** Trésorerie du club (mode président). */
+  balance: number;
+  squad: MgmtPlayer[];
+  formation: string;
+  mentality: Mentality;
+  pressing: boolean;
+  talk: TeamTalk;
+  market: MgmtMarketPlayer[];
+  boardConfidence: number;
+  objectiveRank: number;
+  /** Président : stade, billetterie, entraîneur. */
+  stadiumCapacity: number;
+  ticketPrice: number;
+  fanMood: number;
+  expansion: { seats: number; weeksLeft: number } | null;
+  hiredCoach: MgmtCoachHire | null;
+  coachCandidates: MgmtCoachHire[];
+  purchasePrice: number;
+  /** Force de l'effectif (président : l'entraîneur gère le terrain). */
+  strength: number;
+}
+
+export interface AgentProspect {
+  id: string;
+  name: string;
+  age: number;
+  position: Position;
+  nationality: string;
+  clubId: string;
+  gen: number;
+  potential: number;
+  /** Niveau de scouting (0–3) : affine l'estimation du potentiel. */
+  scouted: number;
+  signingBonus: number;
+}
+
+export interface AgentClient {
+  id: string;
+  name: string;
+  age: number;
+  position: Position;
+  nationality: string;
+  clubId: string;
+  gen: number;
+  potential: number;
+  weeklyWage: number;
+  contractYears: number;
+  happiness: number;
+  /** Total des commissions générées par ce client. */
+  earned: number;
+}
+
+export interface AgentOffer {
+  id: string;
+  clientId: string;
+  clubId: string;
+  fee: number;
+  weeklyWage: number;
+  years: number;
+  /** Tentatives de surenchère déjà faites. */
+  pushes: number;
+  expiresWeek: number;
+}
+
+export interface AgencyState {
+  name: string;
+  reputation: number;
+  clients: AgentClient[];
+  prospects: AgentProspect[];
+  offers: AgentOffer[];
+  actionsLeft: number;
+  earnings: number;
+  deals: number;
+}
+
+export interface AfterCareerLogEntry {
+  year: number;
+  week: number;
+  text: string;
+  tone: 'good' | 'bad' | 'neutral';
+}
+
+export interface AfterCareerSeason {
+  year: number;
+  label: string;
+  detail: string;
+}
+
+export interface AfterCareerState {
+  /** false : le joueur choisit (ou rechoisit) un mode depuis le bilan de légende. */
+  active: boolean;
+  mode: AfterCareerMode;
+  year: number;
+  week: number;
+  /** Nombre de semaines de la saison en cours. */
+  seasonWeeks: number;
+  club: MgmtClub | null;
+  league: MgmtLeague | null;
+  cups: MgmtKnockout[];
+  agency: AgencyState | null;
+  /** Dernier match de ton club (résumé). */
+  lastMatch: { opponent: string; home: boolean; score: string; scorers: string[]; competition: string } | null;
+  log: AfterCareerLogEntry[];
+  history: AfterCareerSeason[];
+  trophies: string[];
+  /** Offres d'emploi (mode entraîneur) en attente de réponse. */
+  jobOffers: Array<{ clubId: string; leagueId: string; youth: boolean }>;
+  unemployed: boolean;
+  /** Formation UEFA suivie pendant la saison. */
+  studying: boolean;
+  seasonsManaged: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -877,9 +1085,10 @@ export interface LegacyRecord {
  * Version du format de sauvegarde.
  * 1–2 : socle et monde simulé ; 3 : extension v2 (mercato, événements, héritage) ;
  * 4 : extension v3 « Dynastie » (tireurs, conditions de match…) ;
- * 5 : rival de génération, mentorat, rôles tactiques, chimie de duo.
+ * 5 : rival de génération, mentorat, rôles tactiques, chimie de duo ;
+ * 6 : diplômes d'entraîneur et après-carrière jouable.
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 // ---------------------------------------------------------------------------
 // Monde simulé

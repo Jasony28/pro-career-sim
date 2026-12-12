@@ -13,6 +13,7 @@ npx tsx scripts/match-test.ts BU 78 tireur         # statistiques du moteur de m
 npx tsx scripts/scene-test.ts                      # cohérence des scènes du terrain 2D
 npx tsx scripts/migration-test.ts                  # migration des sauvegardes vers le format courant
 npx tsx scripts/dynasty-test.ts 22 BU              # rival, mentorat, coachs et duo sur une longue carrière
+npx tsx scripts/aftercareer-test.ts 8              # après-carrière : entraîneur, président, agent
 ```
 
 ## Jouer en ligne
@@ -39,5 +40,5 @@ Le jeu est publié sur GitHub Pages à chaque push sur `main` (workflow `.github
 
 - [x] Phase 11 — Migration des sauvegardes (format 4, `migrateSaveData`), terrain tactique 2D sur Canvas (pions animés, zones de tir xG, lignes de passe, pression, ralentis), hiérarchie des tireurs (penaltys, coups francs, corners : zone + effet), météo, pelouse et hostilité du stade
 - [x] Phase 12 — Rival de génération (onglet dédié, face-à-face, Ballon d'Or, déclarations croisées), mentorat dès 30 ans, systèmes de coach et rôles tactiques (Faux 9, Regista, Latéral intérieur, Ailier inversé), chimie de duo avec combinaisons en match, Data Room (courbes GEN/valeur, radar) — format de sauvegarde 5
-- [ ] Phase 13 — Après-carrière jouable (entraîneur, président, agent)
+- [x] Phase 13 — Après-carrière jouable : licences UEFA C/B/A/Pro (cours dès 33 ans), Entraîneur (U19 → D3 → D1 et Ligue des Champions : composition, systèmes, mentalité, causeries, mercato, conseil d'administration), Président (rachat, stade, billetterie, entraîneur, recrutement, revente), Agent (scouting de 16 ans, négociations, commissions) — format de sauvegarde 6
 - [ ] Phase 14 — Vie privée, crises, académie, Hall of Fame, scénarios et éditeur JSON

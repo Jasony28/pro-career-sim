@@ -1,0 +1,637 @@
+import type { AfterCareerMode, AfterCareerState, Career, DiplomaLevel, MgmtClub, MgmtCoachHire, MgmtKnockout } from '../store/types';
+import { CLUBS, getClub } from '../data/clubs';
+import { getLeague, NATIONAL_CUPS } from '../data/leagues';
+import { DIPLOMAS, getDiploma, STADIUM_EXPANSIONS, UEFA_COURSE_MIN_AGE, UEFA_SEASON_COST } from '../data/afterCareer';
+import { legendScore } from './awards';
+import { addTransaction } from './finance';
+import { createAgency, endSeasonAgency, weeklyAgency } from './agency';
+import {
+  afterMatchSquad,
+  ageSquad,
+  autoSelect,
+  baseStrength,
+  buildLeague,
+  countryLeagues,
+  createKnockout,
+  expectedRank,
+  generateMarket,
+  generateSquad,
+  lineupStrength,
+  playKnockout,
+  playLeagueRound,
+  rankOf,
+  sortedTable,
+  squadStrength,
+} from './management';
+import type { MatchSetup } from './management';
+import { clamp, Rng } from './random';
+import { generatePersonName } from './squad';
+import { clubLeagueId } from './world';
+
+// ============================================================================
+// Après-carrière jouable (v3) : diplômes UEFA, Entraîneur, Président, Agent.
+// ============================================================================
+
+export const AGENT_SEASON_WEEKS = 40;
+const MAX_LOG = 60;
+
+type Note = { text: string; tone: 'good' | 'bad' | 'neutral' };
+
+// ---------------------------------------------------------------------------
+// Diplômes
+// ---------------------------------------------------------------------------
+
+export function nextDiploma(level: DiplomaLevel): (typeof DIPLOMAS)[number] | null {
+  return DIPLOMAS[level + 1] ?? null;
+}
+
+/** Session de cours UEFA pendant la carrière de joueur (dès 33 ans). */
+export function takeUefaCourse(career: Career, rng: Rng): { text: string; tone: 'good' | 'neutral' } {
+  const d = career.diplomas;
+  const next = nextDiploma(d.level);
+  if (!next) return { text: 'Tu possèdes déjà la Licence UEFA Pro.', tone: 'neutral' };
+  if (career.player.age < UEFA_COURSE_MIN_AGE) return { text: `Les cours UEFA sont accessibles dès ${UEFA_COURSE_MIN_AGE} ans.`, tone: 'neutral' };
+  // Le coût (UEFA_COURSE_COST) est prélevé par le moteur des actions hebdomadaires.
+  const iq = (career.player.attributes.vision + career.player.attributes.leadership) / 2;
+  d.progress += Math.round(10 + (iq - 60) / 8 + rng.float(0, 4));
+  if (d.progress >= next.required) {
+    d.level = next.level;
+    d.progress = 0;
+    career.player.relations.coach = clamp(career.player.relations.coach + 2, 0, 100);
+    return { text: `Diplôme obtenu : ${next.name} ! (${next.access})`, tone: 'good' };
+  }
+  return { text: `Cours UEFA : ${d.progress}/${next.required} vers la ${next.name}.`, tone: 'good' };
+}
+
+// ---------------------------------------------------------------------------
+// Offres d'emploi (mode entraîneur)
+// ---------------------------------------------------------------------------
+
+/** Niveau maximal de championnat accessible selon le diplôme (1 = D1). */
+function maxTierForDiploma(level: DiplomaLevel): number | null {
+  if (level >= 4) return 1;
+  if (level === 3) return 2;
+  if (level === 2) return 3;
+  return null;
+}
+
+function clubAllowed(clubId: string, level: DiplomaLevel): boolean {
+  const max = maxTierForDiploma(level);
+  if (max === null) return false;
+  const league = getLeague(getClub(clubId).leagueId);
+  if (league.tier >= max) return true;
+  // UEFA B : les clubs modestes de deuxième division acceptent aussi (pas de D3 dans tous les pays)
+  return level === 2 && league.tier === 2 && getClub(clubId).avgGen <= 64;
+}
+
+/** Génère jusqu'à 3 offres d'emploi selon le diplôme, la réputation et l'expérience. */
+export function generateJobOffers(career: Career, rng: Rng, mood: 'up' | 'same' | 'down', excludeClubId?: string): AfterCareerState['jobOffers'] {
+  const level = career.diplomas.level;
+  const offers: AfterCareerState['jobOffers'] = [];
+  const formerClub = career.history[career.history.length - 1]?.clubId ?? career.clubId;
+  const seasons = career.afterCareer?.seasonsManaged ?? 0;
+  if (level >= 1 && seasons === 0) offers.push({ clubId: formerClub, leagueId: clubLeagueId(career, formerClub), youth: true });
+  if (level >= 2) {
+    const ceiling = clamp(42 + legendScore(career) / 30 + seasons * 3 + (mood === 'up' ? 12 : mood === 'down' ? -8 : 0), 35, 95);
+    const pool = CLUBS.filter((c) => c.id !== excludeClubId && clubAllowed(c.id, level) && c.prestige <= ceiling);
+    const picks = [...pool].sort((a, b) => b.prestige - a.prestige).slice(0, 14);
+    while (offers.length < 3 && picks.length > 0) {
+      const c = rng.weighted(picks, picks.map((p) => p.prestige));
+      picks.splice(picks.indexOf(c), 1);
+      offers.push({ clubId: c.id, leagueId: c.leagueId, youth: false });
+    }
+  }
+  if (offers.length === 0 && level >= 1) {
+    const pool = CLUBS.filter((c) => c.id !== excludeClubId && c.prestige <= 70);
+    const c = rng.pick(pool);
+    offers.push({ clubId: c.id, leagueId: c.leagueId, youth: true });
+  }
+  return offers;
+}
+
+// ---------------------------------------------------------------------------
+// Démarrage des modes
+// ---------------------------------------------------------------------------
+
+function baseState(career: Career, mode: AfterCareerMode): AfterCareerState {
+  const prev = career.afterCareer;
+  return {
+    active: true,
+    mode,
+    year: prev?.year ?? career.clock.year,
+    week: 1,
+    seasonWeeks: AGENT_SEASON_WEEKS,
+    club: null,
+    league: null,
+    cups: [],
+    agency: null,
+    lastMatch: null,
+    log: prev?.log ?? [],
+    history: prev?.history ?? [],
+    trophies: prev?.trophies ?? [],
+    jobOffers: [],
+    unemployed: false,
+    studying: false,
+    seasonsManaged: prev?.seasonsManaged ?? 0,
+  };
+}
+
+function emptyClub(clubId: string, strength: number): MgmtClub {
+  const club = getClub(clubId);
+  return {
+    clubId,
+    budget: 0,
+    balance: 0,
+    squad: [],
+    formation: '4-4-2',
+    mentality: 'balanced',
+    pressing: false,
+    talk: 'calm',
+    market: [],
+    boardConfidence: 60,
+    objectiveRank: 10,
+    stadiumCapacity: Math.round((4_000 + club.prestige * 520) / 500) * 500,
+    ticketPrice: club.prestige >= 70 ? 45 : club.prestige >= 50 ? 30 : 15,
+    fanMood: 60,
+    expansion: null,
+    hiredCoach: null,
+    coachCandidates: [],
+    purchasePrice: 0,
+    strength,
+  };
+}
+
+function log(ac: AfterCareerState, text: string, tone: Note['tone'] = 'neutral'): void {
+  ac.log.unshift({ year: ac.year, week: ac.week, text, tone });
+  if (ac.log.length > MAX_LOG) ac.log.length = MAX_LOG;
+}
+
+/** Prépare une saison de gestion (championnat, coupes, mercato). */
+function startManagedSeason(career: Career, ac: AfterCareerState, leagueId: string, youth: boolean, europe: 'ucl' | 'uel' | null, rng: Rng): void {
+  const club = ac.club;
+  if (!club) return;
+  const prev = ac.league?.strengths ?? {};
+  const league = buildLeague(career, leagueId, club.clubId, youth, prev);
+  club.strength = club.squad.length > 0 ? squadStrength(club) : club.strength;
+  league.strengths[club.clubId] = club.strength;
+  ac.league = league;
+  ac.seasonWeeks = league.rounds + 3;
+  club.objectiveRank = Math.min(league.clubIds.length, expectedRank(league, club.clubId, club.strength) + 1);
+  club.boardConfidence = clamp(club.boardConfidence * 0.5 + 30, 30, 80);
+  club.market = ac.mode === 'coach' ? generateMarket(club, youth, rng) : [];
+  const last = ac.seasonWeeks - 2;
+  const spread = (start: number, count: number) => Array.from({ length: count }, (_, i) => start + i * 6).filter((w) => w <= last);
+  const cups: MgmtKnockout[] = [];
+  const countryCode = getLeague(leagueId).countryCode;
+  const cupName = youth ? 'Coupe nationale U19' : NATIONAL_CUPS[countryCode] ?? 'Coupe nationale';
+  cups.push(createKnockout(cupName, 'cup', spread(5, 5)));
+  if (europe && !youth) cups.push(createKnockout(europe === 'ucl' ? 'Ligue des Champions' : 'Ligue Europa', 'europe', spread(8, 5)));
+  ac.cups = cups;
+  if (ac.mode === 'owner') club.coachCandidates = coachCandidates(club, rng);
+  log(ac, `Saison ${ac.year} : ${league.name}. Objectif du conseil : top ${club.objectiveRank}.${europe && !youth ? ` Qualifié pour la ${europe === 'ucl' ? 'Ligue des Champions' : 'Ligue Europa'} !` : ''}`, 'neutral');
+}
+
+/** Qualification européenne initiale : d'après la hiérarchie des forces en D1. */
+function initialEurope(career: Career, leagueId: string, clubId: string): 'ucl' | 'uel' | null {
+  const league = getLeague(leagueId);
+  if (league.tier !== 1 || league.exotic) return null;
+  const rivals = CLUBS.filter((c) => clubLeagueId(career, c.id) === leagueId).sort((a, b) => b.avgGen - a.avgGen);
+  const rank = rivals.findIndex((c) => c.id === clubId) + 1;
+  if (rank >= 1 && rank <= 4) return 'ucl';
+  if (rank >= 5 && rank <= 6) return 'uel';
+  return null;
+}
+
+export function coachWeeklyWage(leagueId: string, youth: boolean): number {
+  if (youth) return 1_500;
+  const l = getLeague(leagueId);
+  const base = l.tier === 1 ? 45_000 : l.tier === 2 ? 9_000 : 3_000;
+  return Math.round(base * l.wageFactor);
+}
+
+/** Accepte un poste d'entraîneur. */
+export function takeCoachJob(career: Career, offerIndex: number, rng: Rng): string {
+  const ac = career.afterCareer?.active ? career.afterCareer : baseState(career, 'coach');
+  const offer = ac.jobOffers[offerIndex];
+  if (!offer) return '';
+  const strength = baseStrength(offer.clubId, offer.youth);
+  const club = emptyClub(offer.clubId, strength);
+  club.squad = generateSquad(offer.clubId, strength, offer.youth, rng);
+  club.strength = squadStrength(club);
+  club.budget = offer.youth ? 150_000 : Math.round(getClub(offer.clubId).budget * 0.12);
+  autoSelect(club.squad, club.formation);
+  ac.mode = 'coach';
+  ac.club = club;
+  ac.week = 1;
+  ac.jobOffers = [];
+  ac.unemployed = false;
+  ac.league = null;
+  career.afterCareer = ac;
+  startManagedSeason(career, ac, offer.leagueId, offer.youth, offer.youth ? null : initialEurope(career, offer.leagueId, offer.clubId), rng);
+  const text = `Tu deviens l'entraîneur ${offer.youth ? 'des U19 de' : 'de'} ${getClub(offer.clubId).name} !`;
+  log(ac, text, 'good');
+  return text;
+}
+
+/** Prix d'achat d'un club (mode président). */
+export function clubPrice(clubId: string): number {
+  const c = getClub(clubId);
+  return Math.round((400_000 * Math.pow(1.22, c.avgGen - 50)) / 100_000) * 100_000;
+}
+
+/** Clubs achetables avec le patrimoine actuel. */
+export function purchasableClubs(career: Career): string[] {
+  return CLUBS.filter((c) => clubPrice(c.id) <= career.finances.balance)
+    .sort((a, b) => b.prestige - a.prestige)
+    .slice(0, 12)
+    .map((c) => c.id);
+}
+
+export function cheapestClubPrice(): number {
+  return CLUBS.reduce((m, c) => Math.min(m, clubPrice(c.id)), Number.POSITIVE_INFINITY);
+}
+
+function coachCandidates(club: MgmtClub, rng: Rng): MgmtCoachHire[] {
+  const nation = getLeague(getClub(club.clubId).leagueId).countryCode;
+  return [0, 1, 2].map((i) => {
+    const n = generatePersonName(nation, rng);
+    const rating = clamp(Math.round(club.strength - 8 + i * 8 + rng.int(-4, 4)), 40, 95);
+    return { name: `${n.firstName} ${n.lastName}`, rating, weeklyWage: Math.round((800 * Math.pow(1.09, rating - 50)) / 100) * 100 };
+  });
+}
+
+/** Rachat d'un club. */
+export function buyClub(career: Career, clubId: string, rng: Rng): string {
+  const price = clubPrice(clubId);
+  if (price > career.finances.balance) return 'Patrimoine insuffisant.';
+  const ac = career.afterCareer?.active ? career.afterCareer : baseState(career, 'owner');
+  const leagueId = clubLeagueId(career, clubId);
+  const strength = baseStrength(clubId, false);
+  const club = emptyClub(clubId, strength);
+  club.purchasePrice = price;
+  club.balance = Math.round(getClub(clubId).budget * 0.15);
+  club.budget = 0;
+  club.boardConfidence = 70;
+  career.finances = addTransaction(career.finances, { season: career.clock.year, week: career.clock.week, label: `Rachat de ${getClub(clubId).name}`, amount: -price, category: 'investissement' });
+  ac.mode = 'owner';
+  ac.club = club;
+  ac.week = 1;
+  career.afterCareer = ac;
+  startManagedSeason(career, ac, leagueId, false, initialEurope(career, leagueId, clubId), rng);
+  club.hiredCoach = club.coachCandidates[0] ?? null;
+  const text = `Tu rachètes ${getClub(clubId).name} pour ${price.toLocaleString('fr-FR')} € !`;
+  log(ac, text, 'good');
+  return text;
+}
+
+/** Ouvre une agence de joueurs. */
+export function openAgency(career: Career): string {
+  const ac = baseState(career, 'agent');
+  ac.mode = 'agent';
+  ac.agency = createAgency(career);
+  ac.seasonWeeks = AGENT_SEASON_WEEKS;
+  ac.week = 1;
+  career.afterCareer = ac;
+  const text = `${ac.agency.name} ouvre ses portes. Déniche les pépites de 16 ans avant tout le monde !`;
+  log(ac, text, 'good');
+  return text;
+}
+
+/** Démarre l'après-carrière dans le mode choisi (offres d'emploi pour le mode entraîneur). */
+export function beginAfterCareer(career: Career, mode: AfterCareerMode, rng: Rng): string {
+  if (mode === 'agent') return openAgency(career);
+  const ac = baseState(career, mode);
+  career.afterCareer = ac;
+  if (mode === 'coach') {
+    ac.unemployed = true;
+    ac.jobOffers = generateJobOffers(career, rng, 'same');
+    return ac.jobOffers.length > 0 ? 'Des clubs te proposent un banc : choisis ton premier poste.' : 'Aucun club ne peut t\'embaucher sans diplôme : suis une année de formation UEFA.';
+  }
+  return 'Choisis le club que tu veux racheter.';
+}
+
+/** Année sabbatique de formation (sans poste) : +1 niveau de diplôme. */
+export function studyYear(career: Career, rng: Rng): string {
+  const ac = career.afterCareer;
+  const next = nextDiploma(career.diplomas.level);
+  if (!ac || !next) return 'Tu possèdes déjà le diplôme le plus élevé.';
+  if (career.finances.balance < UEFA_SEASON_COST) return 'Fonds insuffisants pour la formation.';
+  career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: `Formation — ${next.name}`, amount: -UEFA_SEASON_COST, category: 'divers' });
+  career.diplomas = { level: next.level, progress: 0 };
+  ac.year++;
+  ac.jobOffers = generateJobOffers(career, rng, 'same');
+  const text = `Une année d'études plus tard : ${next.name} obtenue (${next.access}).`;
+  log(ac, text, 'good');
+  return text;
+}
+
+// ---------------------------------------------------------------------------
+// Président : stade, billetterie, entraîneur, investissements
+// ---------------------------------------------------------------------------
+
+export function setTicketPrice(career: Career, price: number): string {
+  const club = career.afterCareer?.club;
+  if (!club) return '';
+  club.ticketPrice = price;
+  return `Prix moyen du billet fixé à ${price} €.`;
+}
+
+export function startExpansion(career: Career, index: number): string {
+  const club = career.afterCareer?.club;
+  const def = STADIUM_EXPANSIONS[index];
+  if (!club || !def) return '';
+  if (club.expansion) return 'Des travaux sont déjà en cours.';
+  const cost = def.seats * def.costPerSeat;
+  if (club.balance < cost) return 'Trésorerie du club insuffisante.';
+  club.balance -= cost;
+  club.expansion = { seats: def.seats, weeksLeft: def.weeks };
+  return `Travaux lancés : ${def.label} (+${def.seats.toLocaleString('fr-FR')} places, ${def.weeks} semaines).`;
+}
+
+export function hireCoach(career: Career, index: number): string {
+  const club = career.afterCareer?.club;
+  const c = club?.coachCandidates[index];
+  if (!club || !c) return '';
+  club.hiredCoach = c;
+  club.boardConfidence = clamp(club.boardConfidence + 5, 0, 100);
+  return `${c.name} (note ${c.rating}) est le nouvel entraîneur.`;
+}
+
+/** Coût d'un point de force supplémentaire pour l'effectif (recrutement). */
+export function strengthPointCost(strength: number): number {
+  return Math.round((400_000 * Math.pow(1.18, strength - 55)) / 10_000) * 10_000;
+}
+
+/** Investit dans le recrutement : la force de l'effectif augmente. */
+export function investInSquad(career: Career, points: number): string {
+  const ac = career.afterCareer;
+  const club = ac?.club;
+  if (!ac || !club) return '';
+  const cost = strengthPointCost(club.strength) * points;
+  if (club.balance < cost) return 'Trésorerie du club insuffisante.';
+  if (ac.week > 4 && !(ac.week >= Math.floor(ac.seasonWeeks / 2) && ac.week <= Math.floor(ac.seasonWeeks / 2) + 2)) return 'Le mercato est fermé.';
+  club.balance -= cost;
+  club.strength = Math.min(95, club.strength + points);
+  if (ac.league) ac.league.strengths[club.clubId] = club.strength;
+  return `Recrutement réalisé : force de l'effectif ${club.strength} (−${cost.toLocaleString('fr-FR')} €).`;
+}
+
+/** Injecte de l'argent personnel dans la trésorerie du club. */
+export function injectFunds(career: Career, amount: number): string {
+  const ac = career.afterCareer;
+  const club = ac?.club;
+  if (!ac || !club) return '';
+  if (career.finances.balance < amount) return 'Patrimoine personnel insuffisant.';
+  career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: `Apport au club ${getClub(club.clubId).shortName}`, amount: -amount, category: 'investissement' });
+  if (ac.mode === 'owner') club.balance += amount;
+  else club.budget += amount;
+  return `${amount.toLocaleString('fr-FR')} € injectés dans le club.`;
+}
+
+/** Affluence d'un match à domicile. */
+export function attendance(club: MgmtClub): number {
+  const c = getClub(club.clubId);
+  const demand = (3_000 + c.prestige * 600) * (club.fanMood / 60) * Math.pow(25 / Math.max(5, club.ticketPrice), 0.55);
+  return Math.round(Math.min(club.stadiumCapacity, demand));
+}
+
+function ownerWeeklyFinances(ac: AfterCareerState, homeMatch: boolean): number {
+  const club = ac.club;
+  const league = ac.league;
+  if (!club || !league) return 0;
+  const l = getLeague(league.leagueId);
+  const tv = (l.tier === 1 ? 160_000 : l.tier === 2 ? 35_000 : 9_000) * l.wealth;
+  const sponsor = getClub(club.clubId).prestige * 600;
+  const gate = homeMatch ? attendance(club) * club.ticketPrice : 0;
+  const wages = 45_000 * Math.pow(1.13, club.strength - 60) * l.wageFactor;
+  const coach = club.hiredCoach?.weeklyWage ?? 0;
+  const net = Math.round(tv + sponsor + gate - wages - coach);
+  club.balance += net;
+  return net;
+}
+
+// ---------------------------------------------------------------------------
+// Semaine
+// ---------------------------------------------------------------------------
+
+function myStrengthFor(career: Career, ac: AfterCareerState): number {
+  const club = ac.club;
+  if (!club) return 50;
+  if (ac.mode === 'owner') return club.strength + ((club.hiredCoach?.rating ?? 55) - 65) / 8;
+  const bonus = Math.min(1.5, career.diplomas.level * 0.25 + ac.seasonsManaged * 0.1);
+  return lineupStrength(club, bonus);
+}
+
+function setupFor(ac: AfterCareerState): MatchSetup | undefined {
+  const club = ac.club;
+  if (!club || ac.mode !== 'coach') return undefined;
+  return { mentality: club.mentality, formation: club.formation, pressing: club.pressing };
+}
+
+/** Avance l'après-carrière d'une semaine. */
+export function advanceAfterCareer(career: Career, rng: Rng): Note[] {
+  const ac = career.afterCareer;
+  if (!ac) return [];
+  const notes: Note[] = [];
+  const push = (n: Note) => {
+    notes.push(n);
+    log(ac, n.text, n.tone);
+  };
+
+  if (ac.mode === 'agent') {
+    for (const n of weeklyAgency(ac, rng)) push(n);
+  } else if (ac.club && ac.league && !ac.unemployed) {
+    const club = ac.club;
+    const league = ac.league;
+    const round = ac.week - 2;
+    const strength = myStrengthFor(career, ac);
+    const setup = setupFor(ac);
+    let homeMatch = false;
+    if (round >= 1 && round <= league.rounds) {
+      const r = playLeagueRound(league, round, club.clubId, strength, setup, rng);
+      if (r.opponentId) {
+        homeMatch = r.home;
+        const outcome = r.myGoals > r.oppGoals ? 'win' : r.myGoals < r.oppGoals ? 'loss' : 'draw';
+        const scorers = ac.mode === 'coach' ? afterMatchSquad(club, r.myGoals, outcome, rng) : [];
+        ac.lastMatch = { opponent: getClub(r.opponentId).name, home: r.home, score: `${r.myGoals}–${r.oppGoals}`, scorers, competition: league.name };
+        const oppStrength = league.strengths[r.opponentId] ?? 60;
+        const surprise = (oppStrength - club.strength) / 4;
+        club.boardConfidence = clamp(club.boardConfidence + (outcome === 'win' ? 3 + Math.max(0, surprise) : outcome === 'loss' ? -4 + Math.max(0, surprise) : 0.5), 0, 100);
+        club.fanMood = clamp(club.fanMood + (outcome === 'win' ? 3 : outcome === 'loss' ? -3 : 0) - (club.ticketPrice > 45 ? 0.5 : 0), 5, 100);
+        push({ text: `J${round} : ${r.home ? `${getClub(club.clubId).shortName} ${r.myGoals}–${r.oppGoals} ${getClub(r.opponentId).shortName}` : `${getClub(r.opponentId).shortName} ${r.oppGoals}–${r.myGoals} ${getClub(club.clubId).shortName}`}${scorers.length > 0 ? ` (${scorers.join(', ')})` : ''} — ${rankOf(league, club.clubId)}e.`, tone: outcome === 'win' ? 'good' : outcome === 'loss' ? 'bad' : 'neutral' });
+      }
+    }
+    for (const cup of ac.cups) {
+      const res = playKnockout(cup, ac.week, strength, setup, league.countryCode, club.clubId, league.youth, rng);
+      if (!res) continue;
+      push({ text: res.text, tone: res.trophy ? 'good' : res.won ? 'good' : 'bad' });
+      if (res.trophy) {
+        ac.trophies.push(`${cup.name} ${ac.year}`);
+        club.boardConfidence = clamp(club.boardConfidence + 15, 0, 100);
+        club.fanMood = clamp(club.fanMood + 15, 0, 100);
+      }
+    }
+    if (ac.mode === 'owner') {
+      ownerWeeklyFinances(ac, homeMatch);
+      if (club.expansion) {
+        club.expansion.weeksLeft--;
+        if (club.expansion.weeksLeft <= 0) {
+          club.stadiumCapacity += club.expansion.seats;
+          push({ text: `Travaux terminés : le stade compte désormais ${club.stadiumCapacity.toLocaleString('fr-FR')} places.`, tone: 'good' });
+          club.expansion = null;
+        }
+      }
+      if (club.balance < -5_000_000) push({ text: 'Trésorerie du club dans le rouge : injecte des fonds ou réduis la voilure.', tone: 'bad' });
+    } else {
+      // Salaire de l'entraîneur
+      const wage = coachWeeklyWage(league.leagueId, league.youth);
+      career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: 'Salaire d\'entraîneur', amount: wage, category: 'salaire' });
+      const mid = Math.floor(ac.seasonWeeks / 2);
+      if (ac.week === mid) club.market = generateMarket(club, league.youth, rng);
+      // Limogeage
+      if (club.boardConfidence <= 8 && ac.week >= 8) {
+        push({ text: `Le conseil d'administration de ${getClub(club.clubId).name} te limoge.`, tone: 'bad' });
+        ac.history.push({ year: ac.year, label: `${getClub(club.clubId).name} — limogé`, detail: `${rankOf(league, club.clubId)}e après ${round} journées` });
+        ac.unemployed = true;
+        ac.jobOffers = generateJobOffers(career, rng, 'down', club.clubId);
+      }
+    }
+  } else if (ac.mode === 'coach' && ac.unemployed && ac.jobOffers.length === 0 && ac.week % 6 === 0) {
+    ac.jobOffers = generateJobOffers(career, rng, 'down');
+    if (ac.jobOffers.length > 0) push({ text: 'De nouvelles offres d\'emploi sont arrivées.', tone: 'good' });
+  }
+
+  ac.week++;
+  // Les offres reçues à l'intersaison ne restent valables que pendant la préparation.
+  if (!ac.unemployed && ac.week > 3 && ac.mode === 'coach') ac.jobOffers = [];
+  if (ac.week > ac.seasonWeeks) for (const n of endAfterSeason(career, rng)) notes.push(n);
+  return notes;
+}
+
+/** Fin de saison de l'après-carrière. */
+export function endAfterSeason(career: Career, rng: Rng): Note[] {
+  const ac = career.afterCareer;
+  if (!ac) return [];
+  const notes: Note[] = [];
+  const push = (n: Note) => {
+    notes.push(n);
+    log(ac, n.text, n.tone);
+  };
+  if (ac.mode === 'agent') {
+    for (const text of endSeasonAgency(career, rng)) push({ text, tone: 'neutral' });
+    const a = ac.agency;
+    if (a) ac.history.push({ year: ac.year, label: `${a.name}`, detail: `${a.clients.length} clients · ${a.deals} transferts · ${a.earnings.toLocaleString('fr-FR')} € de commissions` });
+  } else if (ac.club && ac.league && !ac.unemployed) {
+    const club = ac.club;
+    const league = ac.league;
+    const rank = rankOf(league, club.clubId);
+    const n = league.clubIds.length;
+    const table = sortedTable(league);
+    if (rank === 1) {
+      ac.trophies.push(`${league.name} ${ac.year}`);
+      push({ text: `CHAMPION : ${league.name} !`, tone: 'good' });
+    }
+    ac.history.push({ year: ac.year, label: `${getClub(club.clubId).name} — ${league.name}`, detail: `${rank}e/${n} (objectif top ${club.objectiveRank})${ac.cups.filter((c) => c.won).map((c) => ` · ${c.name}`).join('')}` });
+    ac.seasonsManaged++;
+    // Promotion / relégation
+    let nextLeague = league.leagueId;
+    const ladder = countryLeagues(league.countryCode);
+    const idx = ladder.indexOf(league.leagueId);
+    if (!league.youth) {
+      if (rank <= 2 && idx > 0) {
+        nextLeague = ladder[idx - 1] ?? nextLeague;
+        push({ text: `Promotion en ${getLeague(nextLeague).name} !`, tone: 'good' });
+      } else if (rank > n - 3 && idx >= 0 && idx < ladder.length - 1) {
+        nextLeague = ladder[idx + 1] ?? nextLeague;
+        push({ text: `Relégation en ${getLeague(nextLeague).name}.`, tone: 'bad' });
+      }
+    }
+    const europe: 'ucl' | 'uel' | null = !league.youth && league.tier === 1 && !getLeague(league.leagueId).exotic && nextLeague === league.leagueId ? (rank <= 4 ? 'ucl' : rank <= 6 ? 'uel' : null) : null;
+    // Dérive des forces des autres clubs
+    for (const row of table) {
+      if (row.clubId === club.clubId) continue;
+      const base = baseStrength(row.clubId, league.youth);
+      const cur = league.strengths[row.clubId] ?? base;
+      league.strengths[row.clubId] = Math.round(cur + (base - cur) * 0.4 + rng.int(-2, 2));
+    }
+    if (ac.mode === 'coach') {
+      for (const text of ageSquad(club, league.youth, rng)) push({ text, tone: 'neutral' });
+      club.budget += Math.round(getClub(club.clubId).budget * (league.youth ? 0.01 : 0.08) * (rank <= club.objectiveRank ? 1.3 : 0.8));
+      if (ac.studying) {
+        const next = nextDiploma(career.diplomas.level);
+        if (next) {
+          career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: `Formation continue — ${next.name}`, amount: -UEFA_SEASON_COST, category: 'divers' });
+          career.diplomas = { level: next.level, progress: 0 };
+          push({ text: `Formation continue validée : ${next.name} (${next.access}).`, tone: 'good' });
+        }
+        ac.studying = false;
+      }
+      // Bilan du conseil et offres
+      const over = club.objectiveRank - rank;
+      if (over < -4 && rank > n - 3) {
+        push({ text: `Objectif manqué de loin : ${getClub(club.clubId).name} se sépare de toi.`, tone: 'bad' });
+        ac.unemployed = true;
+        ac.jobOffers = generateJobOffers(career, rng, 'down', club.clubId);
+      } else if (over >= 2 || rank <= 3 || league.youth) {
+        ac.jobOffers = generateJobOffers(career, rng, 'up', club.clubId).filter((o) => !o.youth);
+        if (ac.jobOffers.length > 0) push({ text: `Tes résultats attirent l'attention : ${ac.jobOffers.length} club(s) te veulent.`, tone: 'good' });
+      } else ac.jobOffers = [];
+    } else {
+      // Président : progression de l'effectif selon l'entraîneur
+      const coach = club.hiredCoach?.rating ?? 55;
+      // Un entraîneur meilleur que l'effectif le fait progresser ; l'usure et les départs le tirent vers le bas.
+      club.strength = clamp(Math.round(club.strength + (coach - club.strength) / 6 + rng.int(-2, 0)), 40, 95);
+      club.coachCandidates = coachCandidates(club, rng);
+      club.fanMood = clamp(club.fanMood + (club.objectiveRank - rank) * 2, 5, 100);
+    }
+    ac.year++;
+    ac.week = 1;
+    if (!ac.unemployed) startManagedSeason(career, ac, nextLeague, league.youth, europe, rng);
+    return notes;
+  }
+  ac.year++;
+  ac.week = 1;
+  return notes;
+}
+
+/** Quitte le poste actuel (entraîneur) pour accepter une offre en cours de saison ou à l'intersaison. */
+export function acceptNewJob(career: Career, offerIndex: number, rng: Rng): string {
+  const ac = career.afterCareer;
+  if (!ac) return '';
+  const offer = ac.jobOffers[offerIndex];
+  if (!offer) return '';
+  if (ac.club && ac.league && !ac.unemployed && ac.week > 3) {
+    ac.history.push({ year: ac.year, label: `${getClub(ac.club.clubId).name} — départ`, detail: `${rankOf(ac.league, ac.club.clubId)}e au moment du départ` });
+  }
+  return takeCoachJob(career, offerIndex, rng);
+}
+
+/** Revend le club (président) : valeur actuelle + trésorerie. */
+export function sellClub(career: Career): string {
+  const ac = career.afterCareer;
+  const club = ac?.club;
+  if (!ac || !club || ac.mode !== 'owner') return '';
+  const value = Math.round((400_000 * Math.pow(1.22, club.strength - 50) * (0.7 + club.fanMood / 200)) / 100_000) * 100_000 + Math.max(0, club.balance);
+  career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: `Revente de ${getClub(club.clubId).name}`, amount: value, category: 'investissement' });
+  ac.history.push({ year: ac.year, label: `${getClub(club.clubId).name} — revendu`, detail: `${value.toLocaleString('fr-FR')} € (acheté ${club.purchasePrice.toLocaleString('fr-FR')} €)` });
+  ac.club = null;
+  ac.league = null;
+  ac.cups = [];
+  ac.lastMatch = null;
+  return `Club revendu ${value.toLocaleString('fr-FR')} €.`;
+}
+
+/** Abandonne le mode en cours pour en choisir un autre. */
+export function leaveMode(career: Career): string {
+  const ac = career.afterCareer;
+  if (!ac) return '';
+  if (ac.mode === 'owner' && ac.club) return 'Revends d\'abord ton club.';
+  if (ac.mode === 'agent' && ac.agency) ac.history.push({ year: ac.year, label: `${ac.agency.name} — fermeture`, detail: `${ac.agency.deals} transferts, ${ac.agency.earnings.toLocaleString('fr-FR')} € de commissions` });
+  if (ac.mode === 'coach' && ac.club && ac.league && !ac.unemployed) ac.history.push({ year: ac.year, label: `${getClub(ac.club.clubId).name} — démission`, detail: `${rankOf(ac.league, ac.club.clubId)}e au moment du départ` });
+  career.afterCareer = { ...ac, active: false, club: null, league: null, cups: [], agency: null, lastMatch: null, jobOffers: [], unemployed: false };
+  return 'Tu tournes la page : choisis une nouvelle aventure.';
+}
+
+export function diplomaName(level: DiplomaLevel): string {
+  return getDiploma(level).name;
+}

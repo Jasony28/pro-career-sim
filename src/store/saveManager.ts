@@ -61,6 +61,7 @@ export function isCareer(value: unknown): value is Career {
   if (!isRecord(value.world) || !isRecord(value.season) || !Array.isArray(value.plannedActions) || !isRecord(value.counters)) return false;
   if (!isRecord(value.setPieces) || !isRecord(value.setPieces.roles) || !isRecord(value.setPieces.stats)) return false;
   if (typeof value.coachSystem !== 'string' || !isRecord(value.tacticalRoles) || !isRecord(value.duo)) return false;
+  if (!isRecord(value.diplomas)) return false;
   return true;
 }
 
@@ -155,6 +156,17 @@ function migrateV4(career: Career): Career {
   };
 }
 
+/** Format 5 → 6 : diplômes d'entraîneur et après-carrière jouable. Idempotent. */
+function migrateV5(career: Career): Career {
+  const c = career as Partial<Career>;
+  const d = c.diplomas;
+  return {
+    ...career,
+    diplomas: isRecord(d) && isNumber(d.level) && isNumber(d.progress) ? d : { level: 0, progress: 0 },
+    afterCareer: isRecord(c.afterCareer) ? (c.afterCareer as Career['afterCareer']) : null,
+  };
+}
+
 /**
  * Migration des anciennes versions de sauvegarde vers la version courante.
  * Chaque étape est cumulative : une sauvegarde v1 passe par toutes les étapes.
@@ -168,6 +180,7 @@ export function migrateSaveData(file: SaveFile): SaveFile {
   if (file.version < 3 && isRecord(career)) career = migrateV2(career);
   if (file.version < 4 && isRecord(career)) career = migrateV3(career);
   if (file.version < 5 && isRecord(career)) career = migrateV4(career);
+  if (file.version < 6 && isRecord(career)) career = migrateV5(career);
   return { ...file, career, version: SAVE_VERSION };
 }
 
