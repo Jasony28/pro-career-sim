@@ -103,7 +103,7 @@ export function MainMenu() {
     <div className="pt-safe pb-safe pl-safe pr-safe min-h-screen bg-[radial-gradient(ellipse_at_top,_#064e3b_0%,_#0f172a_55%)]">
       <div className="mx-auto flex max-w-5xl flex-col px-4 py-10 sm:py-16">
         <div className="flex flex-col items-center text-center">
-          <img src="/icons/icon.svg" alt="" className="h-20 w-20 drop-shadow-2xl" />
+          <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" className="h-20 w-20 drop-shadow-2xl" />
           <h1 className="mt-4 text-4xl font-black tracking-tight sm:text-5xl">
             Pro Career <span className="text-emerald-400">Sim</span>
           </h1>

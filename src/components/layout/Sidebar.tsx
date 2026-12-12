@@ -14,7 +14,7 @@ export function Sidebar({ unread }: { unread: number }) {
   return (
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-slate-700/60 bg-slate-950/60 lg:flex">
       <div className="flex items-center gap-2 px-5 py-5">
-        <img src="/icons/icon.svg" alt="" className="h-8 w-8" />
+        <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" className="h-8 w-8" />
         <div>
           <p className="text-sm font-extrabold tracking-tight">Pro Career Sim</p>
           <p className="text-[11px] text-slate-500">Emplacement {activeSlot ?? '—'}</p>
