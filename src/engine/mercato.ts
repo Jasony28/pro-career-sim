@@ -630,3 +630,46 @@ export function changeAgent(career: Career, tier: AgentTier, rng: Rng): { ok: bo
 export function availableAgents(career: Career): AgentTier[] {
   return AGENTS.filter((a) => career.player.gauges.reputation >= a.minReputation).map((a) => a.tier);
 }
+
+/**
+ * Demande de prolongation à l'initiative du joueur (v3 UI) : le club accepte d'ouvrir
+ * des discussions s'il tient au joueur, sinon la relation avec le coach se tend légèrement.
+ */
+export function requestExtension(career: Career, rng: Rng): string {
+  if (career.contract.isLoan) return 'Impossible de prolonger pendant un prêt : parle d\'abord à ton club formateur.';
+  if (career.offers.some((o) => o.kind === 'extension' && o.status === 'open')) return 'Une proposition de prolongation t\'attend déjà dans tes offres.';
+  if (career.transfers.some((t) => t.kind === 'extension' && t.season === career.clock.year)) return 'Tu as déjà prolongé cette saison.';
+  const years = contractYearsLeft(career.contract, career.clock);
+  if (years >= 4) return 'Le président sourit : « Ton contrat court encore longtemps, reviens plus tard. »';
+  const gen = computeGen(career.player.attributes, career.player.position);
+  const club = getClub(career.clubId);
+  const statusIdx = SQUAD_STATUS_ORDER.indexOf(career.player.squadStatus);
+  const p = clamp(0.25 + statusIdx * 0.15 + (career.player.relations.coach - 50) / 200 + (gen - club.avgGen) / 40, 0.05, 0.95);
+  if (!rng.chance(p)) {
+    career.player.relations.coach = clamp(career.player.relations.coach - 2, 0, 100);
+    return 'Le club refuse d\'ouvrir les discussions pour l\'instant : prouve-le sur le terrain.';
+  }
+  const role = roleFromGap(gen - club.avgGen) ?? 'Rotation';
+  const week = career.clock.week;
+  const offer = makeOffer(career, club, 'extension', role, rng, absoluteWeek(career.clock.year, Math.min(46, week + 3)));
+  offer.terms.weeklyWage = roundMoney(Math.max(offer.terms.weeklyWage, career.contract.weeklyWage * 1.05));
+  offer.limits.maxWage = Math.max(offer.limits.maxWage, roundMoney(offer.terms.weeklyWage * 1.15));
+  career.offers.push(offer);
+  return `${club.name} accepte de discuter : une proposition de prolongation est arrivée dans tes offres.`;
+}
+
+/** Demande de prêt à l'initiative du joueur (fenêtre ouverte, faible temps de jeu conseillé). */
+export function requestLoan(career: Career, rng: Rng): string {
+  if (career.contract.isLoan) return 'Tu es déjà prêté.';
+  if (!transferWindow(career.clock.week)) return 'La fenêtre des transferts est fermée.';
+  if (career.offers.some((o) => o.kind === 'loan' && o.status === 'open')) return 'Une proposition de prêt t\'attend déjà.';
+  const gen = computeGen(career.player.attributes, career.player.position);
+  const loans = candidateClubs(career, gen, true);
+  if (loans.length === 0) return 'Ton agent ne trouve aucun club intéressé par un prêt pour le moment.';
+  const pick = rng.weighted(loans, loans.map((c) => c.club.prestige));
+  const week = career.clock.week;
+  const offer = makeOffer(career, pick.club, 'loan', pick.role, rng, absoluteWeek(career.clock.year, Math.min(windowEnd(week), week + 2)));
+  career.offers.push(offer);
+  if (SQUAD_STATUS_ORDER.indexOf(career.player.squadStatus) >= 3) career.player.relations.coach = clamp(career.player.relations.coach - 4, 0, 100);
+  return `Ton agent a trouvé une piste : ${pick.club.name} propose un prêt (${pick.role}).`;
+}

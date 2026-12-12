@@ -1,15 +1,21 @@
 import { useState } from 'react';
-import { BadgeDollarSign, Home, Landmark, LineChart, ReceiptText, UserRound, Wallet } from 'lucide-react';
+import { BadgeDollarSign, Heart, Home, Landmark, LineChart, ReceiptText, UserRound, Wallet } from 'lucide-react';
+import type { StaffDef } from '../../store/types';
 import { useCareerView } from '../../hooks/useCareerView';
 import { useGameStore } from '../../store/gameStore';
 import { HOUSING, INVESTMENT_PRODUCTS, STAFF } from '../../data/investments';
-import { getSponsor } from '../../data/sponsors';
+import { getSponsor, SPONSORS } from '../../data/sponsors';
 import { formatMoney, formatMoneyShort, weeklyBreakdown } from '../../engine/finance';
 import { describeObjective, sponsorProgress } from '../../engine/eventEngine';
 import { housingWeeklyCost, netWorth, weeklyPassiveIncome } from '../../engine/wealth';
-import { Badge, Card, EmptyState, StatRow } from '../ui/Card';
-import { CrisesCard, FoundationCard, PrivateLifeCard } from './PrivateLifePanel';
+import { Badge, Card, EmptyState, StatRow, StatTile } from '../ui/Card';
 import { Button } from '../ui/Button';
+import { StatBar } from '../ui/StatBar';
+import { SubTabs } from '../ui/SubTabs';
+import { CrisesCard, FoundationCard, PrivateLifeCard } from './PrivateLifePanel';
+
+type Section = 'finances' | 'sponsors' | 'private';
+const WEEKS_PER_MONTH = 52 / 12;
 
 const KIND_LABEL: Record<string, string> = {
   realEstate: 'Immobilier',
@@ -18,6 +24,24 @@ const KIND_LABEL: Record<string, string> = {
   brand: 'Marque',
   clubShares: 'Club',
 };
+
+/** Bonus permanent lisible d'un membre du staff privé. */
+function staffBonus(s: StaffDef): string {
+  const e = s.effects;
+  const parts: string[] = [];
+  if (e.recoveryBonus) parts.push(`+${e.recoveryBonus} énergie / sem.`);
+  if (e.progressionMult) parts.push(`+${Math.round((e.progressionMult - 1) * 100)} % progression`);
+  if (e.injuryRiskMult) parts.push(`−${Math.round((1 - e.injuryRiskMult) * 100)} % risque blessure`);
+  if (e.declineReduction) parts.push('déclin physique atténué');
+  if (parts.length === 0 && s.id === 'mental') parts.push('anti burn-out · sortie de crise accélérée');
+  return parts.join(' · ');
+}
+
+function riskLabel(v: number): { label: string; tone: string } {
+  if (v >= 0.4) return { label: 'Très élevé', tone: 'bg-rose-500/15 text-rose-300' };
+  if (v >= 0.15) return { label: 'Élevé', tone: 'bg-amber-500/15 text-amber-300' };
+  return { label: 'Faible', tone: 'bg-emerald-500/15 text-emerald-300' };
+}
 
 function InvestRow({ productId }: { productId: string }) {
   const { career } = useCareerView();
@@ -28,20 +52,25 @@ function InvestRow({ productId }: { productId: string }) {
   const [amount, setAmount] = useState<number>(product ? Math.max(product.minAmount, 10_000) : 10_000);
   if (!product) return null;
   const locked = career.player.gauges.reputation < product.minReputation || career.player.age < product.minAge;
+  const risk = riskLabel(product.volatility);
   return (
-    <li className="rounded-xl border border-slate-700/60 bg-slate-900/50 p-3">
+    <li className={`rounded-xl border p-3 ${held > 0 ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-white/10 bg-slate-950/60'} ${locked ? 'opacity-60' : ''}`}>
       <div className="flex items-start justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <p className="font-semibold">{product.name}</p>
           <p className="text-xs text-slate-400">{product.description}</p>
         </div>
-        <Badge className="bg-slate-700 text-slate-200">{KIND_LABEL[product.kind]}</Badge>
+        <Badge className="bg-slate-800 text-slate-300">{KIND_LABEL[product.kind]}</Badge>
       </div>
-      <p className="mt-2 text-xs text-slate-400">
-        Rendement moyen {Math.round(product.expectedYield * 100)} %/an · Risque {product.volatility >= 0.4 ? 'très élevé' : product.volatility >= 0.15 ? 'élevé' : 'faible'} · Minimum {formatMoneyShort(product.minAmount)}
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        <StatTile label="Investi" value={held > 0 ? formatMoneyShort(held) : '—'} tone={held > 0 ? 'text-emerald-300' : 'text-slate-500'} />
+        <StatTile label="Rendement" value={`${Math.round(product.expectedYield * 100)} %/an`} />
+        <StatTile label="Risque" value={<span className={`rounded-full px-2 text-xs ${risk.tone}`}>{risk.label}</span>} />
+      </div>
+      <p className="mt-2 text-[11px] text-slate-500">
+        Minimum {formatMoneyShort(product.minAmount)}
         {product.weeklyIncomeRate > 0 && ` · Loyer ${formatMoney(product.minAmount * product.weeklyIncomeRate)}/sem. par tranche minimale`}
       </p>
-      {held > 0 && <p className="mt-1 text-sm text-emerald-300">Investi : {formatMoney(held)}</p>}
       {locked ? (
         <p className="mt-2 text-xs text-amber-300">
           Accessible dès {product.minAge} ans et une réputation de {product.minReputation}.
@@ -55,7 +84,7 @@ function InvestRow({ productId }: { productId: string }) {
             value={amount}
             onChange={(e) => setAmount(Math.max(0, Number(e.target.value)))}
             aria-label={`Montant à investir dans ${product.name}`}
-            className="min-h-11 w-36 rounded-lg border border-slate-700 bg-slate-800 px-3 text-sm tabular-nums"
+            className="min-h-11 w-36 rounded-lg border border-white/10 bg-slate-900 px-3 text-sm tabular-nums"
           />
           <Button variant="secondary" onClick={() => investIn(product.id, amount)} disabled={amount <= 0 || amount > career.finances.balance}>
             Investir
@@ -71,84 +100,237 @@ function InvestRow({ productId }: { productId: string }) {
   );
 }
 
-export function LifeTab() {
-  const { career, league } = useCareerView();
-  const housingAction = useGameStore((s) => s.housingAction);
-  const staffToggle = useGameStore((s) => s.staffToggle);
+function FinanceKpis() {
+  const { career } = useCareerView();
   const { finances, lifestyle, contract } = career;
   const b = weeklyBreakdown(contract, career.agent, lifestyle, career.assets.ownedHousing);
   const passive = weeklyPassiveIncome(career);
   const worth = netWorth(career);
-
+  const income = (b.netSalary + passive.sponsors + passive.rent) * WEEKS_PER_MONTH;
+  const expenses = (b.housingCost + b.staffCost) * WEEKS_PER_MONTH;
+  const net = income - expenses;
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <PrivateLifeCard />
-        <CrisesCard />
-      </div>
-      <FoundationCard />
-      <Card title="Patrimoine" icon={<Wallet className="h-4 w-4" />}>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div>
-            <p className="text-xs uppercase text-slate-500">Liquidités</p>
-            <p className={`text-2xl font-black tabular-nums ${finances.balance < 0 ? 'text-red-400' : 'text-emerald-300'}`}>{formatMoney(finances.balance)}</p>
-          </div>
-          <div>
-            <p className="text-xs uppercase text-slate-500">Patrimoine net</p>
-            <p className="text-2xl font-black tabular-nums">{formatMoneyShort(worth)}</p>
-          </div>
-          <div>
-            <p className="text-xs uppercase text-slate-500">Revenus cumulés</p>
-            <p className="text-2xl font-black tabular-nums text-slate-300">{formatMoneyShort(finances.totalEarned)}</p>
-          </div>
-        </div>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+      <Card title="Solde liquide">
+        <p className={`text-2xl font-semibold tabular-nums ${finances.balance < 0 ? 'text-rose-400' : 'text-emerald-300'}`}>{formatMoneyShort(finances.balance)}</p>
       </Card>
+      <Card title="Patrimoine total">
+        <p className="text-2xl font-semibold tabular-nums">{formatMoneyShort(worth)}</p>
+      </Card>
+      <Card title="Revenus nets / mois">
+        <p className="text-2xl font-semibold tabular-nums text-sky-300">{formatMoneyShort(income)}</p>
+        <p className="text-[11px] text-slate-500">après impôts & agent</p>
+      </Card>
+      <Card title="Solde mensuel">
+        <p className={`text-2xl font-semibold tabular-nums ${net >= 0 ? 'text-emerald-300' : 'text-rose-400'}`}>
+          {net >= 0 ? '+' : ''}
+          {formatMoneyShort(net)}
+        </p>
+        <p className="text-[11px] text-slate-500">dépenses {formatMoneyShort(expenses)}</p>
+      </Card>
+    </div>
+  );
+}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Budget hebdomadaire" icon={<Landmark className="h-4 w-4" />}>
-          <StatRow label="Salaire brut" value={formatMoney(b.gross)} />
-          <StatRow label={`Impôts (${league.country}, ${Math.round(b.taxRate * 100)} %)`} value={<span className="text-red-300">−{formatMoney(b.tax)}</span>} />
-          <StatRow label={`Commission d'agent (${Math.round(b.agentRate * 100)} %)`} value={<span className="text-red-300">−{formatMoney(b.agentFee)}</span>} />
-          <StatRow label="Salaire net" value={formatMoney(b.netSalary)} />
-          <StatRow label="Contrats d'image" value={<span className="text-emerald-300">+{formatMoney(passive.sponsors)}</span>} />
-          <StatRow label="Loyers perçus" value={<span className="text-emerald-300">+{formatMoney(passive.rent)}</span>} />
-          <StatRow label="Logement" value={<span className="text-red-300">−{formatMoney(b.housingCost)}</span>} />
-          <StatRow label="Staff privé" value={<span className="text-red-300">−{formatMoney(b.staffCost)}</span>} />
-          <StatRow
-            label="Épargne nette / semaine"
-            value={
-              <span className={b.netAfterLifestyle + passive.sponsors + passive.rent >= 0 ? 'text-emerald-300' : 'text-red-400'}>
-                {formatMoney(b.netAfterLifestyle + passive.sponsors + passive.rent)}
+function BudgetCard() {
+  const { career, league } = useCareerView();
+  const b = weeklyBreakdown(career.contract, career.agent, career.lifestyle, career.assets.ownedHousing);
+  const passive = weeklyPassiveIncome(career);
+  const m = (v: number): string => formatMoney(v * WEEKS_PER_MONTH);
+  const net = b.netAfterLifestyle + passive.sponsors + passive.rent;
+  return (
+    <Card title="Budget mensuel" icon={<Landmark className="h-4 w-4" />}>
+      <StatRow label="Salaire brut" value={m(b.gross)} />
+      <StatRow label={`Impôts (${league.country}, ${Math.round(b.taxRate * 100)} %)`} value={<span className="text-rose-300">−{m(b.tax)}</span>} />
+      <StatRow label={`Frais d'agent (${Math.round(b.agentRate * 100)} %)`} value={<span className="text-rose-300">−{m(b.agentFee)}</span>} />
+      <StatRow label="Contrats d'image" value={<span className="text-emerald-300">+{m(passive.sponsors)}</span>} />
+      <StatRow label="Loyers perçus" value={<span className="text-emerald-300">+{m(passive.rent)}</span>} />
+      <StatRow label="Train de vie (logement + staff)" value={<span className="text-rose-300">−{m(b.housingCost + b.staffCost)}</span>} />
+      <StatRow label="Solde net" value={<span className={net >= 0 ? 'text-emerald-300' : 'text-rose-400'}>{m(net)}</span>} />
+    </Card>
+  );
+}
+
+function StaffCard() {
+  const { career } = useCareerView();
+  const staffToggle = useGameStore((s) => s.staffToggle);
+  return (
+    <Card title="Staff privé" icon={<UserRound className="h-4 w-4" />}>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {STAFF.map((s) => {
+          const hired = career.lifestyle.staff.includes(s.id);
+          return (
+            <li key={s.id} className={`flex flex-col rounded-xl border p-3 ${hired ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-white/10 bg-slate-950/60'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold">{s.name}</p>
+                <span className="text-xs tabular-nums text-slate-400">{formatMoneyShort(s.weeklyCost * WEEKS_PER_MONTH)}/mois</span>
+              </div>
+              <p className="mt-1 text-xs font-semibold text-emerald-300">{staffBonus(s)}</p>
+              <p className="mt-1 flex-1 text-[11px] text-slate-500">{s.description}</p>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hired}
+                onClick={() => staffToggle(s.id)}
+                className={`mt-2 flex min-h-11 items-center justify-between rounded-xl px-3 text-sm font-semibold ${hired ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-300'}`}
+              >
+                {hired ? 'Actif' : 'Engager'}
+                <span className={`relative h-6 w-10 rounded-full transition-colors ${hired ? 'bg-emerald-500' : 'bg-slate-600'}`}>
+                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${hired ? 'left-[18px]' : 'left-0.5'}`} />
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function HousingCard() {
+  const { career } = useCareerView();
+  const housingAction = useGameStore((s) => s.housingAction);
+  return (
+    <Card title="Logement" icon={<Home className="h-4 w-4" />}>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {HOUSING.map((h) => {
+          const current = career.lifestyle.housing === h.id;
+          const owned = career.assets.ownedHousing.includes(h.id);
+          return (
+            <li key={h.id} className={`flex flex-col rounded-xl border p-3 ${current ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-white/10 bg-slate-950/60'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold">{h.name}</p>
+                {current && <Badge className="bg-emerald-500 text-slate-950">Actuel</Badge>}
+                {owned && !current && <Badge className="bg-sky-500/20 text-sky-300">Propriétaire</Badge>}
+              </div>
+              <p className="mt-1 text-xs font-semibold text-emerald-300">
+                Moral +{h.moraleBonus} · Récupération +{h.recoveryBonus}
+              </p>
+              <p className="mt-1 flex-1 text-[11px] text-slate-500">{h.description}</p>
+              <p className="mt-2 text-xs tabular-nums text-slate-300">
+                {formatMoneyShort(housingWeeklyCost(career, h.id) * WEEKS_PER_MONTH)}/mois{owned ? ' (entretien)' : ' (loyer)'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {!current && (
+                  <Button variant="secondary" onClick={() => housingAction(h.id, 'move')}>
+                    {owned ? 'Emménager' : 'Louer'}
+                  </Button>
+                )}
+                {h.purchasePrice > 0 && !owned && (
+                  <Button variant="ghost" onClick={() => housingAction(h.id, 'buy')} disabled={career.finances.balance < h.purchasePrice}>
+                    Acheter {formatMoneyShort(h.purchasePrice)}
+                  </Button>
+                )}
+                {owned && (
+                  <Button variant="ghost" onClick={() => housingAction(h.id, 'sell')}>
+                    Revendre
+                  </Button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function TransactionsCard() {
+  const { career } = useCareerView();
+  const tx = career.finances.transactions;
+  return (
+    <Card title="Dernières transactions" icon={<ReceiptText className="h-4 w-4" />}>
+      {tx.length === 0 ? (
+        <EmptyState icon={<ReceiptText className="h-6 w-6" />} title="Aucune transaction" />
+      ) : (
+        <ul className="scrollbar-thin max-h-96 divide-y divide-white/5 overflow-y-auto">
+          {tx.map((t, i) => (
+            <li key={`${t.season}-${t.week}-${i}`} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <div className="min-w-0">
+                <p className="truncate">{t.label}</p>
+                <p className="text-xs capitalize text-slate-500">
+                  {t.category} · {t.season} S{t.week}
+                </p>
+              </div>
+              <span className={`shrink-0 font-semibold tabular-nums ${t.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                {t.amount >= 0 ? '+' : ''}
+                {formatMoney(t.amount)}
               </span>
-            }
-          />
-        </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
-        <Card title="Contrats d'image" icon={<BadgeDollarSign className="h-4 w-4" />}>
+function FinancesSection() {
+  return (
+    <div className="space-y-3 lg:space-y-5">
+      <FinanceKpis />
+      <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-5">
+        <div className="space-y-3 lg:space-y-5">
+          <BudgetCard />
+          <StaffCard />
+          <HousingCard />
+        </div>
+        <div className="space-y-3 lg:space-y-5">
+          <Card title="Investissements" icon={<LineChart className="h-4 w-4" />}>
+            <p className="mb-3 text-xs text-slate-400">Rendements calculés en fin de saison. L'immobilier locatif verse des loyers chaque semaine. Un retrait anticipé entraîne des frais.</p>
+            <ul className="space-y-2">
+              {INVESTMENT_PRODUCTS.map((p) => (
+                <InvestRow key={p.id} productId={p.id} />
+              ))}
+            </ul>
+          </Card>
+          <TransactionsCard />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SponsorsSection() {
+  const { career } = useCareerView();
+  const rep = Math.round(career.player.gauges.reputation);
+  const taken = career.sponsors.map((s) => getSponsor(s.id)?.category);
+  const reachable = SPONSORS.filter((s) => rep >= s.minReputation && !taken.includes(s.category) && !career.sponsors.some((a) => a.id === s.id));
+  const nextTier = SPONSORS.filter((s) => rep < s.minReputation).sort((a, b) => a.minReputation - b.minReputation)[0];
+  return (
+    <div className="grid gap-3 lg:grid-cols-12 lg:items-start lg:gap-5">
+      <div className="lg:col-span-7">
+        <Card title={`Contrats actifs (${career.sponsors.length}/3)`} icon={<BadgeDollarSign className="h-4 w-4" />}>
           {career.sponsors.length === 0 ? (
-            <p className="text-sm text-slate-400">Aucun sponsor. Les marques viendront à toi quand ta réputation grandira (dès 10).</p>
+            <EmptyState icon={<BadgeDollarSign className="h-6 w-6" />} title="Aucun sponsor">
+              Les marques viendront à toi quand ta réputation grandira (dès 10).
+            </EmptyState>
           ) : (
             <ul className="space-y-2">
               {career.sponsors.map((sp) => {
                 const def = getSponsor(sp.id);
                 if (!def) return null;
                 const prog = sponsorProgress(career, sp.id);
-                const pct = Math.min(100, (prog.value / prog.target) * 100);
                 return (
-                  <li key={sp.id} className="rounded-xl bg-slate-900/50 p-3">
-                    <div className="flex items-center justify-between">
-                      <p className="font-semibold">{def.brand}</p>
-                      <span className="text-xs text-slate-400">{formatMoney(def.weeklyPay)}/sem.</span>
+                  <li key={sp.id} className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold">{def.brand}</p>
+                        <p className="text-xs capitalize text-slate-500">{def.category}</p>
+                      </div>
+                      <span className="text-sm font-semibold tabular-nums text-emerald-300">{formatMoneyShort(def.weeklyPay * WEEKS_PER_MONTH)}/mois</span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-400">
-                      Objectif : {describeObjective(def.objective)} · bonus {formatMoneyShort(def.bonus)}
-                    </p>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-700">
-                      <div className={`h-full ${prog.achieved ? 'bg-emerald-500' : 'bg-amber-400'}`} style={{ width: `${pct}%` }} />
+                    <div className="mt-3">
+                      <StatBar
+                        label={`Objectif : ${describeObjective(def.objective)}`}
+                        value={prog.value}
+                        max={prog.target}
+                        tone={prog.achieved ? 'emerald' : 'amber'}
+                        display={`${prog.value} / ${prog.target}`}
+                      />
                     </div>
                     <p className="mt-1 text-[11px] text-slate-500">
-                      {prog.value} / {prog.target}
-                      {prog.achieved && ' · Objectif atteint !'}
+                      Bonus à débloquer : <span className="font-semibold tabular-nums text-amber-300">{formatMoneyShort(def.bonus)}</span>
+                      {prog.achieved && <span className="text-emerald-400"> · Objectif atteint !</span>}
                     </p>
                   </li>
                 );
@@ -157,95 +339,64 @@ export function LifeTab() {
           )}
         </Card>
       </div>
+      <div className="lg:col-span-5">
+        <Card title="Marques intéressées" icon={<BadgeDollarSign className="h-4 w-4" />} action={<Badge className="bg-violet-500/15 text-violet-300">Réputation {rep}</Badge>}>
+          {reachable.length === 0 ? (
+            <p className="text-sm text-slate-500">Aucune nouvelle marque à ta portée pour l'instant.</p>
+          ) : (
+            <ul className="space-y-2">
+              {reachable.slice(0, 6).map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-2 rounded-xl bg-slate-950/60 p-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{s.brand}</p>
+                    <p className="truncate text-[11px] capitalize text-slate-500">
+                      {s.category} · {describeObjective(s.objective)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-300">{formatMoneyShort(s.weeklyPay * WEEKS_PER_MONTH)}/mois</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 text-xs text-slate-500">
+            Les marques te contactent d'elles-mêmes (une catégorie par contrat, 3 au maximum).
+            {nextTier && ` Prochain palier : ${nextTier.brand} dès ${nextTier.minReputation} de réputation.`}
+          </p>
+        </Card>
+      </div>
+    </div>
+  );
+}
 
-      <Card title="Logement" icon={<Home className="h-4 w-4" />}>
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {HOUSING.map((h) => {
-            const current = lifestyle.housing === h.id;
-            const owned = career.assets.ownedHousing.includes(h.id);
-            return (
-              <li key={h.id} className={`flex flex-col rounded-xl border p-3 ${current ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-slate-700/60 bg-slate-900/50'}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-semibold">{h.name}</p>
-                  {current && <Badge className="bg-emerald-500 text-slate-950">Actuel</Badge>}
-                  {owned && !current && <Badge className="bg-sky-500/20 text-sky-300">Propriétaire</Badge>}
-                </div>
-                <p className="mt-1 flex-1 text-xs text-slate-400">{h.description}</p>
-                <p className="mt-2 text-xs text-slate-300">
-                  {formatMoney(housingWeeklyCost(career, h.id))}/sem.{owned ? ' (entretien)' : ' (loyer)'} · Moral +{h.moraleBonus} · Récup. +{h.recoveryBonus}
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {!current && (
-                    <Button variant="secondary" onClick={() => housingAction(h.id, 'move')}>
-                      {owned ? 'Emménager' : 'Louer'}
-                    </Button>
-                  )}
-                  {h.purchasePrice > 0 && !owned && (
-                    <Button variant="ghost" onClick={() => housingAction(h.id, 'buy')} disabled={finances.balance < h.purchasePrice}>
-                      Acheter {formatMoneyShort(h.purchasePrice)}
-                    </Button>
-                  )}
-                  {owned && (
-                    <Button variant="ghost" onClick={() => housingAction(h.id, 'sell')}>
-                      Revendre
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
+function PrivateSection() {
+  return (
+    <div className="space-y-3 lg:space-y-5">
+      <div className="grid gap-3 lg:grid-cols-2 lg:gap-5">
+        <PrivateLifeCard />
+        <CrisesCard />
+      </div>
+      <FoundationCard />
+    </div>
+  );
+}
 
-      <Card title="Staff privé" icon={<UserRound className="h-4 w-4" />}>
-        <ul className="grid gap-2 sm:grid-cols-3">
-          {STAFF.map((s) => {
-            const hired = lifestyle.staff.includes(s.id);
-            return (
-              <li key={s.id} className={`flex flex-col rounded-xl border p-3 ${hired ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-slate-700/60 bg-slate-900/50'}`}>
-                <p className="font-semibold">{s.name}</p>
-                <p className="mt-1 flex-1 text-xs text-slate-400">{s.description}</p>
-                <p className="mt-2 text-xs text-slate-300">{formatMoney(s.weeklyCost)} / semaine</p>
-                <Button variant={hired ? 'ghost' : 'secondary'} className="mt-2" onClick={() => staffToggle(s.id)}>
-                  {hired ? 'Se séparer' : 'Engager'}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
-
-      <Card title="Placements" icon={<LineChart className="h-4 w-4" />}>
-        <p className="mb-3 text-xs text-slate-400">Les rendements sont calculés en fin de saison. L'immobilier locatif verse des loyers chaque semaine. Un retrait anticipé entraîne des frais.</p>
-        <ul className="grid gap-2 lg:grid-cols-2">
-          {INVESTMENT_PRODUCTS.map((p) => (
-            <InvestRow key={p.id} productId={p.id} />
-          ))}
-        </ul>
-      </Card>
-
-      <Card title="Dernières transactions" icon={<ReceiptText className="h-4 w-4" />}>
-        {finances.transactions.length === 0 ? (
-          <EmptyState icon={<ReceiptText className="h-6 w-6" />} title="Aucune transaction" />
-        ) : (
-          <ul className="divide-y divide-slate-700/50">
-            {finances.transactions.map((t, i) => (
-              <li key={`${t.season}-${t.week}-${i}`} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <div className="min-w-0">
-                  <p className="truncate">{t.label}</p>
-                  <p className="text-xs capitalize text-slate-500">
-                    {t.category} · {t.season} S{t.week}
-                  </p>
-                </div>
-                <span className={`font-semibold tabular-nums ${t.amount >= 0 ? 'text-emerald-300' : 'text-red-300'}`}>
-                  {t.amount >= 0 ? '+' : ''}
-                  {formatMoney(t.amount)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+/** Écran 5 (partie Vie) : Vie & finances, sponsors, vie privée. */
+export function LifeTab() {
+  const [section, setSection] = useState<Section>('finances');
+  return (
+    <div className="space-y-3 lg:space-y-5">
+      <SubTabs
+        value={section}
+        onChange={setSection}
+        tabs={[
+          { id: 'finances', label: 'Vie & Finances', icon: <Wallet className="h-4 w-4" /> },
+          { id: 'sponsors', label: 'Sponsors', icon: <BadgeDollarSign className="h-4 w-4" /> },
+          { id: 'private', label: 'Vie privée', icon: <Heart className="h-4 w-4" /> },
+        ]}
+      />
+      {section === 'finances' && <FinancesSection />}
+      {section === 'sponsors' && <SponsorsSection />}
+      {section === 'private' && <PrivateSection />}
     </div>
   );
 }

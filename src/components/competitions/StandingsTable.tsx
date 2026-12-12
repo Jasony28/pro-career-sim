@@ -1,68 +1,114 @@
-import type { StandingRow } from '../../store/types';
-import type { LeagueDef } from '../../store/types';
+import type { LeagueDef, StandingRow } from '../../store/types';
 import { findClub } from '../../data/clubs';
 import { ClubCrest } from '../ui/ClubCrest';
 
-const FORM_COLORS: Record<string, string> = { V: 'bg-emerald-500', N: 'bg-slate-500', D: 'bg-red-500' };
+const FORM_COLORS: Record<string, string> = { V: 'bg-emerald-500 text-slate-950', N: 'bg-slate-600 text-white', D: 'bg-rose-500 text-white' };
 
-/** Classement d'un championnat avec zones (Europe, montée, relégation). */
-export function StandingsTable({ rows, league, highlight }: { rows: StandingRow[]; league: LeagueDef; highlight?: string }) {
-  const n = rows.length;
-  const zone = (i: number): string => {
-    if (league.europeanSpots.ucl > 0 && i < league.europeanSpots.ucl) return 'border-l-blue-500';
-    if (league.europeanSpots.uel > 0 && i < league.europeanSpots.ucl + league.europeanSpots.uel) return 'border-l-orange-400';
-    if (league.promotesTo && i < league.promotionSpots) return 'border-l-emerald-500';
-    if (league.relegatesTo && i >= n - league.relegationSpots) return 'border-l-red-500';
-    return 'border-l-transparent';
-  };
+/** Bordure gauche de zone (LdC bleu, Europa orange, montée vert, relégation rouge). */
+export function zoneClass(league: LeagueDef, i: number, n: number): string {
+  if (league.europeanSpots.ucl > 0 && i < league.europeanSpots.ucl) return 'border-l-sky-500';
+  if (league.europeanSpots.uel > 0 && i < league.europeanSpots.ucl + league.europeanSpots.uel) return 'border-l-orange-400';
+  if (league.promotesTo && i < league.promotionSpots) return 'border-l-emerald-500';
+  if (league.relegatesTo && i >= n - league.relegationSpots) return 'border-l-rose-500';
+  return 'border-l-transparent';
+}
+
+export function ZoneLegend({ league }: { league: LeagueDef }) {
   return (
-    <div className="scrollbar-thin -mx-4 overflow-x-auto">
-      <table className="w-full min-w-[480px] text-sm">
-        <thead>
-          <tr className="text-left text-[11px] uppercase text-slate-500">
-            <th className="px-4 py-2">#</th>
-            <th className="py-2">Club</th>
-            <th className="py-2 text-center">J</th>
-            <th className="py-2 text-center">G</th>
-            <th className="py-2 text-center">N</th>
-            <th className="py-2 text-center">P</th>
-            <th className="py-2 text-center">Diff</th>
-            <th className="py-2 text-center">Pts</th>
-            <th className="py-2 pr-4">Forme</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => {
-            const club = findClub(r.clubId);
-            if (!club) return null;
-            const mine = r.clubId === highlight;
-            return (
-              <tr key={r.clubId} className={`border-l-4 border-t border-t-slate-700/40 ${zone(i)} ${mine ? 'bg-emerald-500/10' : ''}`}>
-                <td className="px-4 py-1.5 text-slate-500">{i + 1}</td>
-                <td className="py-1.5">
-                  <span className="flex items-center gap-2">
-                    <ClubCrest club={club} size={20} />
-                    <span className={`truncate ${mine ? 'font-bold text-emerald-200' : ''}`}>{club.name}</span>
-                  </span>
-                </td>
-                <td className="py-1.5 text-center tabular-nums">{r.played}</td>
-                <td className="py-1.5 text-center tabular-nums">{r.won}</td>
-                <td className="py-1.5 text-center tabular-nums">{r.drawn}</td>
-                <td className="py-1.5 text-center tabular-nums">{r.lost}</td>
-                <td className="py-1.5 text-center tabular-nums">{r.goalsFor - r.goalsAgainst > 0 ? '+' : ''}{r.goalsFor - r.goalsAgainst}</td>
-                <td className="py-1.5 text-center font-bold tabular-nums">{r.points}</td>
-                <td className="py-1.5 pr-4">
-                  <span className="flex gap-0.5">
-                    {r.form.split('').map((c, k) => (
-                      <span key={k} className={`h-2.5 w-2.5 rounded-sm ${FORM_COLORS[c] ?? 'bg-slate-700'}`} title={c} />
-                    ))}
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400">
+      {league.europeanSpots.ucl > 0 && (
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-[3px] rounded-sm bg-sky-500" /> Ligue des Champions
+        </span>
+      )}
+      {league.europeanSpots.uel > 0 && (
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-[3px] rounded-sm bg-orange-400" /> Ligue Europa
+        </span>
+      )}
+      {league.promotesTo && (
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-[3px] rounded-sm bg-emerald-500" /> Montée
+        </span>
+      )}
+      {league.relegatesTo && (
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-[3px] rounded-sm bg-rose-500" /> Relégation
+        </span>
+      )}
     </div>
+  );
+}
+
+/**
+ * Classement d'un championnat. Mobile : 5 colonnes essentielles (#, Club, J, Diff, Pts), zéro scroll horizontal.
+ * PC : tableau complet avec G/N/P, BP:BC et forme des 5 derniers matchs.
+ */
+export function StandingsTable({ rows, league, highlight, onSelect }: { rows: StandingRow[]; league: LeagueDef; highlight?: string; onSelect?: (clubId: string) => void }) {
+  const n = rows.length;
+  return (
+    <table className="w-full table-fixed text-sm">
+      <thead>
+        <tr className="text-left text-[11px] uppercase tracking-wider text-slate-500">
+          <th className="w-9 py-2 pl-2">#</th>
+          <th className="py-2">Club</th>
+          <th className="w-9 py-2 text-center">J</th>
+          <th className="hidden w-9 py-2 text-center lg:table-cell">G</th>
+          <th className="hidden w-9 py-2 text-center lg:table-cell">N</th>
+          <th className="hidden w-9 py-2 text-center lg:table-cell">P</th>
+          <th className="hidden w-16 py-2 text-center lg:table-cell">BP:BC</th>
+          <th className="w-11 py-2 text-center">Diff</th>
+          <th className="w-10 py-2 text-center">Pts</th>
+          <th className="hidden w-32 py-2 pr-3 lg:table-cell">Forme</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => {
+          const club = findClub(r.clubId);
+          if (!club) return null;
+          const mine = r.clubId === highlight;
+          const diff = r.goalsFor - r.goalsAgainst;
+          return (
+            <tr
+              key={r.clubId}
+              onClick={onSelect ? () => onSelect(r.clubId) : undefined}
+              className={`border-l-[3px] border-t border-t-white/5 ${zoneClass(league, i, n)} ${mine ? 'bg-emerald-500/15' : onSelect ? 'cursor-pointer hover:bg-white/5' : ''}`}
+            >
+              <td className="py-2.5 pl-2 text-slate-500 tabular-nums">{i + 1}</td>
+              <td className="py-2.5">
+                <span className="flex min-w-0 items-center gap-2">
+                  <ClubCrest club={club} size={20} />
+                  <span className={`truncate ${mine ? 'font-semibold text-emerald-200' : ''}`}>
+                    <span className="lg:hidden">{club.shortName}</span>
+                    <span className="hidden lg:inline">{club.name}</span>
+                  </span>
+                </span>
+              </td>
+              <td className="py-2.5 text-center tabular-nums text-slate-400">{r.played}</td>
+              <td className="hidden py-2.5 text-center tabular-nums lg:table-cell">{r.won}</td>
+              <td className="hidden py-2.5 text-center tabular-nums lg:table-cell">{r.drawn}</td>
+              <td className="hidden py-2.5 text-center tabular-nums lg:table-cell">{r.lost}</td>
+              <td className="hidden py-2.5 text-center tabular-nums text-slate-400 lg:table-cell">
+                {r.goalsFor}:{r.goalsAgainst}
+              </td>
+              <td className={`py-2.5 text-center tabular-nums ${diff > 0 ? 'text-emerald-400' : diff < 0 ? 'text-rose-400' : 'text-slate-400'}`}>
+                {diff > 0 ? '+' : ''}
+                {diff}
+              </td>
+              <td className="py-2.5 text-center font-semibold tabular-nums">{r.points}</td>
+              <td className="hidden py-2.5 pr-3 lg:table-cell">
+                <span className="flex gap-0.5">
+                  {r.form.split('').slice(-5).map((c, k) => (
+                    <span key={k} className={`flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold ${FORM_COLORS[c] ?? 'bg-slate-800'}`}>
+                      {c}
+                    </span>
+                  ))}
+                </span>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

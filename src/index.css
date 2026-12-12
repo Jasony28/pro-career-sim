@@ -31,7 +31,7 @@ body,
 }
 
 body {
-  background-color: #0f172a;
+  background-color: #020617;
   color: #f1f5f9;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -64,4 +64,43 @@ select {
 
 .animate-toast-in {
   animation: toast-in 0.2s ease-out;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.animate-sheet-up {
+  animation: sheet-up 0.22s ease-out;
+}
+
+@keyframes slide-left {
+  from {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+.animate-slide-left {
+  animation: slide-left 0.2s ease-out;
+}
+
+table {
+  font-variant-numeric: tabular-nums;
 }

@@ -262,6 +262,7 @@ export function createCareer(input: CreationInput): Career {
     clock: { year: START_YEAR, week: 1 },
     seasonStats: emptySeasonStats(),
     seasonGenStart: gen,
+    seasonAttributesStart: { ...player.attributes },
     inbox,
     finances,
     lifestyle: { housing: 'studio', staff: [] },

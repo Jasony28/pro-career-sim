@@ -14,7 +14,7 @@ export function FixturesList({ fixtures, currentWeek, clubId }: { fixtures: Fixt
   const me = findClub(clubId);
   const career = useGameStore((s) => s.career);
   return (
-    <ul className="divide-y divide-slate-700/40">
+    <ul className="divide-y divide-white/5">
       {fixtures.map((f) => {
         const opp = opponentInfo(f);
         if (!me) return null;
@@ -42,7 +42,7 @@ export function FixturesList({ fixtures, currentWeek, clubId }: { fixtures: Fixt
             </div>
             {r ? (
               <div className="text-right">
-                <span className={`rounded px-2 py-0.5 text-xs font-bold tabular-nums ${won ? 'bg-emerald-500 text-slate-950' : lost ? 'bg-red-500 text-white' : 'bg-slate-600'}`}>
+                <span className={`rounded px-2 py-0.5 text-xs font-bold tabular-nums ${won ? 'bg-emerald-500 text-slate-950' : lost ? 'bg-rose-500 text-white' : 'bg-slate-600'}`}>
                   {r.goalsFor}–{r.goalsAgainst}
                   {r.penalties ? ' tab' : ''}
                 </span>

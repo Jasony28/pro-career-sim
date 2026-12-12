@@ -4,9 +4,9 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:bg-emerald-500/40',
-  secondary: 'bg-slate-700 text-slate-100 hover:bg-slate-600 disabled:bg-slate-700/50',
-  ghost: 'bg-transparent text-slate-300 hover:bg-slate-700/60',
-  danger: 'bg-red-500/15 text-red-300 hover:bg-red-500/25 border border-red-500/30',
+  secondary: 'border border-white/10 bg-slate-800 text-slate-100 hover:bg-slate-700 disabled:bg-slate-800/50',
+  ghost: 'bg-transparent text-slate-300 hover:bg-slate-800',
+  danger: 'bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 border border-rose-500/30',
 };
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

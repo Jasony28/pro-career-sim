@@ -33,7 +33,7 @@ export function DataRoomTab() {
   const [section, setSection] = useState<Section>('rival');
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Sections" className="flex gap-1 overflow-x-auto rounded-xl bg-slate-800/70 p-1 scrollbar-thin">
+      <div role="tablist" aria-label="Sections" className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-white/10 bg-slate-900/90 p-1">
         {SECTIONS.map((s) => (
           <button
             key={s.id}
@@ -41,7 +41,7 @@ export function DataRoomTab() {
             type="button"
             aria-selected={section === s.id}
             onClick={() => setSection(s.id)}
-            className={`min-h-10 shrink-0 rounded-lg px-3 text-sm font-semibold transition-colors ${section === s.id ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-slate-700'}`}
+            className={`min-h-11 shrink-0 rounded-lg px-3 text-xs font-semibold transition-colors ${section === s.id ? 'bg-slate-800 text-emerald-300' : 'text-slate-400 hover:text-slate-100'}`}
           >
             {s.label}
           </button>
@@ -411,7 +411,7 @@ function CoachCard({ career }: { career: Career }) {
               <Progress value={roleProgress(career, role)} />
               <p className="mt-1 text-xs text-amber-200">Tant que le rôle n'est pas maîtrisé, tes chances de titularisation baissent nettement et ta relation avec le coach s'érode.</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={() => setTab('training')}>
+                <Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={() => setTab('profile')}>
                   Planifier « Rôle tactique »
                 </Button>
                 <Button variant="ghost" className="min-h-9 px-3 text-xs" disabled={!open || !!career.standoff} onClick={askForTransfer}>

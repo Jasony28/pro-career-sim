@@ -43,7 +43,7 @@ export function SavePanel() {
         Emplacement actif : <strong className="text-slate-100">{activeSlot}</strong>
         {lastSavedAt && <> · Dernière sauvegarde : {new Date(lastSavedAt).toLocaleString('fr-FR')}</>}
       </p>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+      <div className="mt-3 grid gap-2">
         <Button icon={<Save className="h-4 w-4" />} onClick={saveNow}>
           Sauvegarder maintenant
         </Button>

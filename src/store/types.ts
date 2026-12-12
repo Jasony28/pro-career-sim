@@ -619,6 +619,8 @@ export interface Career {
   seasonStats: SeasonStats;
   /** GEN au début de la saison en cours. */
   seasonGenStart: number;
+  /** Attributs au début de la saison en cours (indicateur d'évolution, v3 UI). Absent des anciennes sauvegardes. */
+  seasonAttributesStart?: Attributes;
   inbox: InboxMessage[];
   finances: Finances;
   lifestyle: Lifestyle;
@@ -1297,7 +1299,7 @@ export interface CreationInput {
   scenario?: ScenarioId | null;
 }
 
-export type TabId = 'home' | 'training' | 'competitions' | 'market' | 'life' | 'career' | 'dataroom';
+export type TabId = 'home' | 'season' | 'market' | 'life' | 'profile';
 
 // ---------------------------------------------------------------------------
 // Événements narratifs (données déclaratives)

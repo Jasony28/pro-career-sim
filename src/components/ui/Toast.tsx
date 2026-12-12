@@ -13,7 +13,7 @@ export function ToastHost() {
   if (!toast) return null;
   const Icon = toast.kind === 'success' ? CheckCircle2 : toast.kind === 'error' ? XCircle : Info;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 lg:bottom-6">
+    <div className="pointer-events-none pt-safe fixed inset-x-0 top-16 z-[70] flex justify-center px-4 lg:bottom-6 lg:top-auto">
       <div
         key={toast.id}
         role="status"

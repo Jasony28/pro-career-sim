@@ -73,6 +73,7 @@ export function applyScenario(career: Career, id: ScenarioId): void {
   }
   const gen = computeGen(p.attributes, p.position);
   career.seasonGenStart = gen;
+  career.seasonAttributesStart = { ...career.player.attributes };
   career.contract.weeklyWage = referenceWeeklyWage({ gen, age: p.age, club });
   career.scenario = {
     id,

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Handshake, X } from 'lucide-react';
-import type { ContractRole, OfferTerms } from '../../store/types';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowLeft, Handshake, Minus, Plus } from 'lucide-react';
+import type { OfferTerms } from '../../store/types';
 import { useGameStore } from '../../store/gameStore';
 import { getClub } from '../../data/clubs';
 import { ROLE_ORDER } from '../../engine/mercato';
@@ -8,14 +8,52 @@ import { formatMoney } from '../../engine/finance';
 import { roundMoney } from '../../engine/transferEngine';
 import { ClubCrest } from '../ui/ClubCrest';
 import { Button } from '../ui/Button';
+import { StatBar, toneFor } from '../ui/StatBar';
 
-function patienceColor(p: number): string {
-  if (p > 60) return 'bg-emerald-500';
-  if (p > 30) return 'bg-amber-400';
-  return 'bg-red-500';
+interface StepperProps {
+  label: string;
+  display: ReactNode;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+  /** Valeur de référence du club (affichée en sous-titre). */
+  reference?: ReactNode;
+  slider?: boolean;
 }
 
-/** Table de négociation : demandes du joueur, contre-propositions du club, jauge de patience. */
+/** Réglage tactile : boutons − / + (44px) et curseur optionnel. */
+function Stepper({ label, display, value, min, max, step, onChange, reference, slider = true }: StepperProps) {
+  const clampV = (v: number): number => Math.max(min, Math.min(max, v));
+  return (
+    <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{label}</p>
+          {reference && <p className="truncate text-[11px] text-slate-500">Club : {reference}</p>}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" aria-label={`Diminuer ${label}`} onClick={() => onChange(clampV(value - step))} disabled={value <= min} className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-30">
+            <Minus className="h-4 w-4" />
+          </button>
+          <span className="min-w-[6.5rem] text-center text-sm font-semibold tabular-nums">{display}</span>
+          <button type="button" aria-label={`Augmenter ${label}`} onClick={() => onChange(clampV(value + step))} disabled={value >= max} className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-30">
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+      {slider && (
+        <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label} className="mt-2 w-full accent-emerald-500" />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Table de négociation interactive : jauge de patience, réglages −/+, actions.
+ * Mobile : plein écran avec boutons fixés en bas. PC : panneau intégré (remplace la liste des offres).
+ */
 export function NegotiationModal({ offerId, onClose }: { offerId: string; onClose: () => void }) {
   const offer = useGameStore((s) => s.career?.offers.find((o) => o.id === offerId) ?? null);
   const negotiateOffer = useGameStore((s) => s.negotiateOffer);
@@ -33,151 +71,141 @@ export function NegotiationModal({ offerId, onClose }: { offerId: string; onClos
   const closed = offer.status !== 'open';
   const isLoan = offer.kind === 'loan';
   const base = offer.terms;
-
   const set = <K extends keyof OfferTerms>(key: K, value: OfferTerms[K]): void => setAsk({ ...ask, [key]: value });
+  const roleIdx = ROLE_ORDER.indexOf(ask.role);
+  const clauseBase = offer.fee || base.weeklyWage * 300;
+  const wageStep = Math.max(50, roundMoney(base.weeklyWage * 0.02));
+  const bonusStep = Math.max(500, roundMoney(base.signingBonus * 0.05));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Négociation avec ${club.name}`}
-        className="pb-safe max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl scrollbar-thin sm:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="flex items-center gap-3">
-          <ClubCrest club={club} size={44} />
-          <div className="min-w-0 flex-1">
-            <p className="text-xs uppercase tracking-wide text-slate-400">{offer.kind === 'extension' ? 'Prolongation' : isLoan ? 'Prêt' : 'Transfert'}</p>
-            <h3 className="truncate text-lg font-bold">{club.name}</h3>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Fermer" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-slate-800">
-            <X className="h-5 w-5" />
-          </button>
-        </header>
+    <section
+      role="dialog"
+      aria-label={`Négociation avec ${club.name}`}
+      className="pt-safe fixed inset-0 z-50 flex flex-col bg-slate-950 lg:static lg:z-auto lg:rounded-2xl lg:border lg:border-white/10 lg:bg-slate-900/90 lg:pt-0"
+    >
+      <header className="flex shrink-0 items-center gap-3 border-b border-white/10 p-3 lg:p-4">
+        <button type="button" onClick={onClose} aria-label="Retour aux offres" className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800 hover:text-white">
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+        <ClubCrest club={club} size={40} />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs uppercase tracking-wider text-slate-400">Négociation · {offer.kind === 'extension' ? 'Prolongation' : isLoan ? 'Prêt' : 'Transfert'}</p>
+          <h3 className="truncate text-lg font-semibold">{club.name}</h3>
+        </div>
+      </header>
 
-        <div className="mt-4">
-          <div className="mb-1 flex justify-between text-xs text-slate-400">
-            <span>Patience du club</span>
-            <span className="tabular-nums">{Math.round(offer.patience)} %</span>
-          </div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-slate-700">
-            <div className={`h-full transition-all ${patienceColor(offer.patience)}`} style={{ width: `${offer.patience}%` }} />
-          </div>
+      <div className="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto p-3 lg:p-4">
+        <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
+          <StatBar label="Patience du club" value={offer.patience} tone={toneFor(offer.patience)} display={`${Math.round(offer.patience)} %`} />
           <p className="mt-1 text-[11px] text-slate-500">Chaque demande excessive entame la patience. À zéro, le club quitte la table.</p>
         </div>
 
-        <div className="mt-4 rounded-xl bg-slate-800/70 p-3 text-sm">
-          <p className="text-xs font-semibold uppercase text-slate-400">Proposition actuelle du club</p>
-          {offer.fee > 0 && <p className="mt-1">Indemnité : <strong>{formatMoney(offer.fee)}</strong></p>}
-          <p>Salaire : <strong>{formatMoney(base.weeklyWage)}</strong> / semaine · {base.years} an{base.years > 1 ? 's' : ''}</p>
-          {!isLoan && <p>Prime à la signature : <strong>{formatMoney(base.signingBonus)}</strong></p>}
-          <p>Rôle : <strong>{base.role}</strong>{base.releaseClause ? ` · Clause ${formatMoney(base.releaseClause)}` : ''}</p>
+        <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+          {offer.fee > 0 && (
+            <div className="rounded-xl bg-slate-950/60 p-2.5">
+              <p className="text-[10px] uppercase tracking-wider text-slate-500">Indemnité</p>
+              <p className="font-semibold tabular-nums">{formatMoney(offer.fee)}</p>
+            </div>
+          )}
+          <div className="rounded-xl bg-slate-950/60 p-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-slate-500">Salaire club</p>
+            <p className="font-semibold tabular-nums">{formatMoney(base.weeklyWage)}/sem.</p>
+          </div>
+          <div className="rounded-xl bg-slate-950/60 p-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-slate-500">Durée</p>
+            <p className="font-semibold tabular-nums">
+              {base.years} an{base.years > 1 ? 's' : ''}
+            </p>
+          </div>
+          <div className="rounded-xl bg-slate-950/60 p-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-slate-500">Rôle promis</p>
+            <p className="truncate font-semibold">{base.role}</p>
+          </div>
         </div>
 
         {!closed && !isLoan && (
-          <div className="mt-4 space-y-4">
-            <p className="text-xs font-semibold uppercase text-slate-400">Tes demandes</p>
-            <label className="block text-sm">
-              <span className="flex justify-between">
-                <span>Salaire hebdomadaire</span>
-                <strong className="tabular-nums">{formatMoney(ask.weeklyWage)}</strong>
-              </span>
-              <input
-                type="range"
-                min={roundMoney(base.weeklyWage * 0.8)}
-                max={roundMoney(base.weeklyWage * 2)}
-                step={Math.max(50, roundMoney(base.weeklyWage * 0.02))}
-                value={ask.weeklyWage}
-                onChange={(e) => set('weeklyWage', Number(e.target.value))}
-                className="mt-2 w-full accent-emerald-500"
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="flex justify-between">
-                <span>Prime à la signature</span>
-                <strong className="tabular-nums">{formatMoney(ask.signingBonus)}</strong>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={roundMoney(Math.max(base.signingBonus, 10_000) * 3)}
-                step={Math.max(500, roundMoney(base.signingBonus * 0.05))}
-                value={ask.signingBonus}
-                onChange={(e) => set('signingBonus', Number(e.target.value))}
-                className="mt-2 w-full accent-emerald-500"
-              />
-            </label>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <label className="block">
-                <span>Durée</span>
-                <select value={ask.years} onChange={(e) => set('years', Number(e.target.value))} className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-800 px-2">
-                  {[1, 2, 3, 4, 5].map((y) => (
-                    <option key={y} value={y}>
-                      {y} an{y > 1 ? 's' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span>Rôle exigé</span>
-                <select value={ask.role} onChange={(e) => set('role', e.target.value as ContractRole)} className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-800 px-2">
-                  {ROLE_ORDER.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label className="flex min-h-11 items-center gap-3 text-sm">
-              <input
-                type="checkbox"
-                checked={ask.releaseClause !== null}
-                onChange={(e) => set('releaseClause', e.target.checked ? roundMoney(offer.fee > 0 ? offer.fee * 1.5 : base.weeklyWage * 400) : null)}
-                className="h-5 w-5 accent-emerald-500"
-              />
-              <span>Exiger une clause libératoire</span>
-            </label>
-            {ask.releaseClause !== null && (
-              <label className="block text-sm">
-                <span className="flex justify-between">
-                  <span>Montant de la clause</span>
-                  <strong className="tabular-nums">{formatMoney(ask.releaseClause)}</strong>
-                </span>
+          <>
+            <p className="pt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Tes demandes</p>
+            <Stepper
+              label="Salaire / semaine"
+              display={formatMoney(ask.weeklyWage)}
+              reference={formatMoney(base.weeklyWage)}
+              value={ask.weeklyWage}
+              min={roundMoney(base.weeklyWage * 0.8)}
+              max={roundMoney(base.weeklyWage * 2)}
+              step={wageStep}
+              onChange={(v) => set('weeklyWage', v)}
+            />
+            <Stepper label="Durée" display={`${ask.years} an${ask.years > 1 ? 's' : ''}`} value={ask.years} min={1} max={5} step={1} slider={false} onChange={(v) => set('years', v)} />
+            <Stepper
+              label="Prime à la signature"
+              display={formatMoney(ask.signingBonus)}
+              reference={formatMoney(base.signingBonus)}
+              value={ask.signingBonus}
+              min={0}
+              max={roundMoney(Math.max(base.signingBonus, 10_000) * 3)}
+              step={bonusStep}
+              onChange={(v) => set('signingBonus', v)}
+            />
+            <Stepper
+              label="Rôle garanti"
+              display={ask.role}
+              value={roleIdx}
+              min={0}
+              max={ROLE_ORDER.length - 1}
+              step={1}
+              slider={false}
+              onChange={(v) => set('role', ROLE_ORDER[v] ?? ask.role)}
+            />
+            <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
+              <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Clause libératoire</span>
                 <input
-                  type="range"
-                  min={roundMoney(Math.max(1_000_000, (offer.fee || base.weeklyWage * 300) * 0.5))}
-                  max={roundMoney(Math.max(5_000_000, (offer.fee || base.weeklyWage * 300) * 5))}
-                  step={100_000}
-                  value={ask.releaseClause}
-                  onChange={(e) => set('releaseClause', Number(e.target.value))}
-                  className="mt-2 w-full accent-emerald-500"
+                  type="checkbox"
+                  checked={ask.releaseClause !== null}
+                  onChange={(e) => set('releaseClause', e.target.checked ? roundMoney(offer.fee > 0 ? offer.fee * 1.5 : base.weeklyWage * 400) : null)}
+                  className="h-5 w-5 accent-emerald-500"
                 />
-                <span className="text-[11px] text-slate-500">Plus elle est basse, plus il sera facile de partir… et plus le club rechignera.</span>
               </label>
-            )}
-          </div>
+              {ask.releaseClause !== null && (
+                <>
+                  <Stepper
+                    label="Montant"
+                    display={formatMoney(ask.releaseClause)}
+                    value={ask.releaseClause}
+                    min={roundMoney(Math.max(1_000_000, clauseBase * 0.5))}
+                    max={roundMoney(Math.max(5_000_000, clauseBase * 5))}
+                    step={100_000}
+                    onChange={(v) => set('releaseClause', v)}
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">Plus elle est basse, plus il sera facile de partir… et plus le club rechignera.</p>
+                </>
+              )}
+            </div>
+          </>
         )}
 
-        {message && <p className="mt-4 rounded-lg bg-sky-500/10 p-3 text-sm text-sky-200">{message}</p>}
+        {message && <p className="rounded-xl bg-sky-500/10 p-3 text-sm text-sky-200">{message}</p>}
         {offer.log.length > 0 && (
-          <ul className="mt-3 space-y-1 text-xs text-slate-400">
+          <ul className="space-y-1 text-xs text-slate-400">
             {offer.log.slice(-4).map((l, i) => (
               <li key={i}>• {l}</li>
             ))}
           </ul>
         )}
-
-        {closed ? (
-          <p className="mt-4 rounded-lg bg-slate-800 p-3 text-sm text-slate-300">
-            {offer.status === 'refused' ? 'Les discussions sont terminées.' : offer.status === 'blocked' ? 'Accord trouvé, mais ton club bloque le transfert.' : 'Cette offre n\'est plus active.'}
+        {closed && (
+          <p className="rounded-xl bg-slate-800 p-3 text-sm text-slate-300">
+            {offer.status === 'refused' ? 'Les discussions sont terminées.' : offer.status === 'blocked' ? 'Accord trouvé, mais ton club bloque le transfert.' : "Cette offre n'est plus active."}
           </p>
-        ) : (
-          <div className="mt-5 grid gap-2 sm:grid-cols-3">
+        )}
+      </div>
+
+      {!closed && (
+        <footer className="pb-safe shrink-0 border-t border-white/10 p-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {!isLoan && (
-              <Button variant="secondary" icon={<Handshake className="h-4 w-4" />} onClick={() => setMessage(negotiateOffer(offer.id, ask))}>
-                Proposer
+              <Button variant="secondary" className="col-span-2 sm:col-span-1" icon={<Handshake className="h-4 w-4" />} onClick={() => setMessage(negotiateOffer(offer.id, ask))}>
+                Soumettre l'offre
               </Button>
             )}
             <Button
@@ -186,20 +214,20 @@ export function NegotiationModal({ offerId, onClose }: { offerId: string; onClos
                 onClose();
               }}
             >
-              Accepter l'offre
+              Accepter
             </Button>
             <Button
-              variant="ghost"
+              variant="danger"
               onClick={() => {
                 rejectOffer(offer.id);
                 onClose();
               }}
             >
-              Refuser
+              Rompre
             </Button>
           </div>
-        )}
-      </div>
-    </div>
+        </footer>
+      )}
+    </section>
   );
 }

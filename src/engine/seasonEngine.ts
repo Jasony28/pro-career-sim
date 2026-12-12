@@ -219,6 +219,7 @@ export function endSeason(career: Career, rng: Rng): { events: SeasonEvent[] } {
   career.clock = { year: year + 1, week: 1 };
   career.seasonStats = emptySeasonStats();
   career.seasonGenStart = computeGen(player.attributes, player.position);
+  career.seasonAttributesStart = { ...player.attributes };
   player.gauges.energy = 100;
   player.gauges.form = 55;
   player.suspension = 0;

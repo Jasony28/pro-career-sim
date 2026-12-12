@@ -15,7 +15,7 @@ const CATEGORY_STYLES: Record<InboxCategory, string> = {
 };
 
 /** Boîte de réception : messages du club, du coach, de l'agent, des médias… */
-export function Inbox({ limit }: { limit?: number }) {
+export function Inbox({ limit, scroll }: { limit?: number; scroll?: boolean }) {
   const inbox = useGameStore((s) => s.career?.inbox ?? []);
   const markRead = useGameStore((s) => s.markMessageRead);
   const markAllRead = useGameStore((s) => s.markAllRead);
@@ -33,7 +33,7 @@ export function Inbox({ limit }: { limit?: number }) {
 
   return (
     <Card
-      title={`Boîte de réception${unread > 0 ? ` (${unread})` : ''}`}
+      title={`Actualités${unread > 0 ? ` (${unread})` : ''}`}
       icon={<Mail className="h-4 w-4" />}
       action={
         unread > 0 && (
@@ -46,7 +46,7 @@ export function Inbox({ limit }: { limit?: number }) {
       {inbox.length === 0 ? (
         <EmptyState icon={<MailOpen className="h-6 w-6" />} title="Aucun message" />
       ) : (
-        <ul className="divide-y divide-slate-700/50">
+        <ul className={`divide-y divide-white/5 ${scroll ? 'scrollbar-thin lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto lg:pr-1' : ''}`}>
           {visible.map((m) => {
             const open = openId === m.id;
             return (
@@ -64,7 +64,7 @@ export function Inbox({ limit }: { limit?: number }) {
                   <ChevronDown className={`mt-1 h-4 w-4 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
                 </button>
                 {open && (
-                  <div className="mb-3 ml-5 rounded-xl bg-slate-900/60 p-3">
+                  <div className="mb-3 ml-5 rounded-xl bg-slate-950/60 p-3">
                     <p className="whitespace-pre-line text-sm leading-relaxed text-slate-300">{m.body}</p>
                     <div className="mt-2 flex justify-end">
                       <button

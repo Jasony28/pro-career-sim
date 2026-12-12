@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FastForward, Pause, Play, SkipForward, Target, Zap } from 'lucide-react';
-import type { Settings } from '../../store/types';
+import { ArrowDown, ArrowUp, FastForward, Pause, Play, SkipForward, Star, Target, Zap } from 'lucide-react';
 import type { KeyMoment, LiveMatch, LogEntry } from '../../engine/matchEngine';
 import { finalizeMatch, minutesPlayed } from '../../engine/matchEngine';
 import { composurePenalty } from '../../engine/conditions';
@@ -11,15 +10,16 @@ import { getSetPieceDef } from '../../data/setPieces';
 import { getPositionInfo } from '../../engine/progression';
 import { ClubCrest } from '../ui/ClubCrest';
 import { Button } from '../ui/Button';
+import { ActionPill } from '../ui/ActionPill';
+import { formatMoney } from '../../engine/finance';
 import { TacticalPitch } from './TacticalPitch';
 
-const SPEED_MS: Record<Exclude<Settings['matchSpeed'], 'instant'>, number> = { x1: 450, x2: 170 };
 
 const LOG_STYLE: Record<LogEntry['type'], string> = {
   goal_for: 'bg-emerald-500/15 text-emerald-200 font-semibold',
-  goal_against: 'bg-red-500/15 text-red-200 font-semibold',
+  goal_against: 'bg-rose-500/15 text-red-200 font-semibold',
   chance_for: 'text-emerald-300/80',
-  chance_against: 'text-red-300/80',
+  chance_against: 'text-rose-300/80',
   card: 'text-amber-300',
   info: 'text-slate-300',
   key: 'text-sky-300 font-semibold',
@@ -27,11 +27,6 @@ const LOG_STYLE: Record<LogEntry['type'], string> = {
   whistle: 'text-slate-100 font-semibold',
 };
 
-function probColor(p: number): string {
-  if (p >= 0.65) return 'bg-emerald-500';
-  if (p >= 0.45) return 'bg-amber-400';
-  return 'bg-red-500';
-}
 
 function rgb(hex: string): [number, number, number] {
   const h = hex.replace('#', '');
@@ -68,7 +63,7 @@ function ConditionsBar({ match }: { match: LiveMatch }) {
       key: 'h',
       text: match.conditions.hostility > 0 ? `📣 ${match.conditions.crowdLabel} (${match.conditions.hostility})` : `🏟️ ${match.conditions.crowdLabel}`,
       title: loss > 0 ? `Sang-froid −${loss} pendant ce match` : 'Aucun impact sur ton sang-froid',
-      tone: match.conditions.hostility >= 60 ? 'bg-red-500/15 text-red-200' : 'bg-slate-800 text-slate-200',
+      tone: match.conditions.hostility >= 60 ? 'bg-rose-500/15 text-red-200' : 'bg-slate-800 text-slate-200',
     },
   ];
   if (w.fatigueMult > 1.1) chips.push({ key: 'f', text: `🥵 Fatigue +${Math.round((w.fatigueMult - 1) * 100)} %`, title: 'La fatigue augmente pendant et après le match', tone: 'bg-orange-500/15 text-orange-200' });
@@ -93,7 +88,7 @@ function PitchLegend({ match }: { match: LiveMatch }) {
       {scene ? (
         <>
           <span>
-            Pression : <b className={scene.pressure >= 66 ? 'text-red-300' : scene.pressure >= 33 ? 'text-amber-300' : 'text-emerald-300'}>{scene.pressure}/100</b>
+            Pression : <b className={scene.pressure >= 66 ? 'text-rose-300' : scene.pressure >= 33 ? 'text-amber-300' : 'text-emerald-300'}>{scene.pressure}/100</b>
           </span>
           {scene.heroXg > 0 && (
             <span>
@@ -143,7 +138,7 @@ function SetPiecePanel({ moment, onHighlight, onChoose }: { moment: KeyMoment; o
                 <span className="text-xs tabular-nums text-slate-400">jusqu'à {Math.round(bestForZone(z.id) * 100)} %</span>
               </span>
               <span className="mt-0.5 block text-xs text-slate-400">{z.description}</span>
-              {z.risk && <span className="mt-0.5 block text-[11px] text-red-300">⚠ {z.risk}</span>}
+              {z.risk && <span className="mt-0.5 block text-[11px] text-rose-300">⚠ {z.risk}</span>}
             </button>
           ))}
         </div>
@@ -179,70 +174,171 @@ function SetPiecePanel({ moment, onHighlight, onChoose }: { moment: KeyMoment; o
   );
 }
 
+/** Attribut principal testé par une option de moment clé (badge FIN / PAS / DRI…). */
+const OPTION_ATTR: Record<string, string> = {
+  finesse: 'FIN', power: 'FIN', curl: 'FIN', cut: 'DRI', volley: 'FIN', cutin: 'FIN', shot25: 'FIN', shot: 'FIN',
+  pass: 'PAS', layoff: 'PAS', knockdown: 'PAS', cross: 'PAS', laser: 'VIS', keep: 'PAS', switch: 'VIS', clear: 'PAS', short: 'PAS', long: 'PAS', combo: 'PAS',
+  dribble: 'DRI', carry: 'DRI',
+  foul: 'DEF', delay: 'DEF', tackle: 'DEF', slide: 'DEF', contain: 'DEF', anticipate: 'DEF',
+  header: 'PHY', hold: 'MEN', safe: 'PHY', punch: 'PHY',
+  rush: 'GK', stay: 'GK', catch: 'GK', line: 'GK', dive: 'GK', parry: 'GK', left: 'GK', center: 'GK', right: 'GK',
+};
+
+function probBadge(p: number): string {
+  if (p >= 0.65) return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
+  if (p >= 0.45) return 'bg-amber-500/15 text-amber-300 border-amber-500/40';
+  return 'bg-rose-500/15 text-rose-300 border-rose-500/40';
+}
+
+function ratingTone(r: number): string {
+  if (r >= 7) return 'bg-emerald-500 text-slate-950';
+  if (r >= 6) return 'bg-amber-500 text-slate-950';
+  return 'bg-rose-500 text-white';
+}
+
+/** Note en direct estimée (même base que la note finale, hors aléa). */
+function liveRating(match: LiveMatch): number {
+  const won = match.goalsFor > match.goalsAgainst;
+  const lost = match.goalsFor < match.goalsAgainst;
+  return Math.max(3, Math.min(10, 6.2 + match.ratingDelta + (won ? 0.3 : lost ? -0.3 : 0)));
+}
+
+/** Panneau du moment clé : en-tête minute + contexte, description courte, 3–4 choix. */
+function KeyMomentPanel({ match, pendingKey, onHighlight, onChoose }: { match: LiveMatch; pendingKey: string | null; onHighlight: (id: string | null) => void; onChoose: (id: string) => void }) {
+  const moment = match.pending;
+  if (!moment) return null;
+  return (
+    <div>
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
+        <Target className="h-4 w-4" /> <span className="tabular-nums">{match.minute}'</span> • {moment.title} — {moment.zone}
+      </p>
+      <p className="mt-1 line-clamp-2 text-sm text-slate-300">{moment.context}</p>
+      {moment.picker ? (
+        <SetPiecePanel key={pendingKey ?? 'sp'} moment={moment} onHighlight={onHighlight} onChoose={onChoose} />
+      ) : (
+        <div className="mt-3 grid gap-2 lg:grid-cols-2" onMouseLeave={() => onHighlight(null)}>
+          {moment.options.map((o) => {
+            const attr = OPTION_ATTR[o.id];
+            return (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => onChoose(o.id)}
+                onMouseEnter={() => onHighlight(o.id)}
+                onFocus={() => onHighlight(o.id)}
+                className="flex min-h-[50px] flex-col gap-1 rounded-xl border border-white/10 bg-slate-950 p-3 text-left transition-colors hover:border-amber-300/70 active:scale-[0.99]"
+              >
+                <span className="flex w-full items-center justify-between gap-2">
+                  <span className="font-semibold">{o.label}</span>
+                  <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-bold tabular-nums ${probBadge(o.prob)}`}>{Math.round(o.prob * 100)}%</span>
+                </span>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {attr && <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-slate-300">{attr}</span>}
+                  {o.risk && (
+                    <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">{/carton|expuls/i.test(o.risk) ? 'Risque carton' : 'Risque'}</span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{o.risk ?? o.description}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Écran bilan post-match. */
 function PostMatch({ match }: { match: LiveMatch }) {
   const career = useGameStore((s) => s.pendingWeek?.career ?? null);
   const close = useGameStore((s) => s.liveClose);
   const result = useMemo(() => (career ? finalizeMatch(career, match) : null), [career, match]);
-  if (!result) return null;
+  if (!result || !career) return null;
   const s = result.stats;
   const won = result.goalsFor > result.goalsAgainst || result.penalties === 'won';
   const lost = result.goalsFor < result.goalsAgainst || result.penalties === 'lost';
+  const group = getPositionInfo(career.player.position).group;
+  const cleanSheet = result.goalsAgainst === 0 && result.minutes >= 60 && (group === 'DEF' || group === 'GK');
+  const b = career.contract.bonuses;
+  const primes = result.goals * b.goal + result.assists * b.assist + (cleanSheet ? b.cleanSheet : 0);
+  const impacts = [
+    { label: 'Coach', v: Math.round(match.relationDelta.coach) },
+    { label: 'Vestiaire', v: Math.round(match.relationDelta.dressingRoom) },
+    { label: 'Fans', v: Math.round(match.relationDelta.fans) },
+  ].filter((i) => i.v !== 0);
   const setPieces = Object.entries(result.setPieces ?? {}) as Array<[keyof NonNullable<typeof result.setPieces>, { attempts: number; scored: number }]>;
+  const rating = result.rating ?? 0;
   return (
-    <div className="space-y-4 rounded-2xl border border-slate-700 bg-slate-800 p-4">
+    <section className="rounded-2xl border border-white/10 bg-slate-900/90 p-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-bold">Bilan du match</h3>
-        <span className={`rounded-lg px-3 py-1 text-sm font-bold ${won ? 'bg-emerald-500 text-slate-950' : lost ? 'bg-red-500 text-white' : 'bg-slate-600'}`}>
-          {won ? 'Victoire' : lost ? 'Défaite' : 'Match nul'}
-        </span>
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Bilan du match</h3>
+        <span className={`rounded-lg px-3 py-1 text-sm font-semibold ${won ? 'bg-emerald-500 text-slate-950' : lost ? 'bg-rose-500 text-white' : 'bg-slate-700'}`}>{won ? 'Victoire' : lost ? 'Défaite' : 'Match nul'}</span>
       </div>
-      <div className="flex items-center gap-4">
-        <div className={`flex h-16 w-16 flex-col items-center justify-center rounded-2xl text-2xl font-black ${(result.rating ?? 0) >= 7 ? 'bg-emerald-500 text-slate-950' : (result.rating ?? 0) >= 6 ? 'bg-amber-400 text-slate-950' : 'bg-red-500 text-white'}`}>
-          {result.rating?.toFixed(1) ?? '–'}
+      <div className="mt-4 flex items-center gap-4">
+        <div className={`flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-3xl ${result.rating === null ? 'bg-slate-800' : ratingTone(rating)}`}>
+          <span className="text-4xl font-black tabular-nums">{result.rating?.toFixed(1) ?? '–'}</span>
+          <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70">Note</span>
         </div>
-        <div className="text-sm">
-          <p>
-            {minutesPlayed(match)} minutes jouées · {result.goals} but(s) · {result.assists} passe(s) D
+        <div className="min-w-0 space-y-1 text-sm">
+          {result.motm && (
+            <p className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-3 py-1 text-xs font-bold uppercase tracking-wider text-amber-300">
+              <Star className="h-3.5 w-3.5" /> Homme du match
+            </p>
+          )}
+          <p className="tabular-nums text-slate-300">
+            {minutesPlayed(match)}' jouées · {result.goals} but{result.goals > 1 ? 's' : ''} · {result.assists} passe{result.assists > 1 ? 's' : ''} D
           </p>
-          {result.motm && <p className="font-semibold text-amber-300">⭐ Homme du match</p>}
-          {result.red && <p className="text-red-400">🟥 Expulsé : suspension à venir</p>}
-          {result.forcedInjury && <p className="text-red-400">Sorti sur blessure</p>}
-          <p className="text-xs text-slate-400">
+          {result.red && <p className="text-rose-400">🟥 Expulsé : suspension à venir</p>}
+          {result.forcedInjury && <p className="text-rose-400">Sorti sur blessure</p>}
+          <p className="text-xs text-slate-500">
             {getWeather(match.conditions.weather).icon} {getWeather(match.conditions.weather).label} · pelouse {getPitchState(match.conditions.pitch).label.toLowerCase()}
           </p>
         </div>
       </div>
       {s && (
-        <dl className="grid grid-cols-3 gap-2 text-center text-xs sm:grid-cols-6">
-          {[
-            ['Tirs', `${s.shotsOnTarget}/${s.shots}`],
-            ['xG', s.xg.toFixed(2)],
-            ['Passes', `${s.passesCompleted}/${s.passes}`],
-            ['Réussite', s.passes > 0 ? `${Math.round((s.passesCompleted / s.passes) * 100)} %` : '–'],
-            ['Actions déf.', String(s.defensive)],
-            ['Arrêts', String(s.saves)],
-          ].map(([k, v]) => (
-            <div key={k} className="rounded-lg bg-slate-900/60 p-2">
-              <dt className="text-slate-400">{k}</dt>
-              <dd className="mt-0.5 font-bold tabular-nums">{v}</dd>
-            </div>
-          ))}
-        </dl>
+        <table className="mt-4 w-full text-sm">
+          <tbody>
+            {[
+              ['Tirs (cadrés)', `${s.shotsOnTarget} / ${s.shots}`],
+              ['xG', s.xg.toFixed(2)],
+              ['Passes réussies', `${s.passesCompleted} / ${s.passes}${s.passes > 0 ? ` (${Math.round((s.passesCompleted / s.passes) * 100)} %)` : ''}`],
+              ['Actions défensives', String(s.defensive)],
+              ['Arrêts', String(s.saves)],
+            ].map(([k, v]) => (
+              <tr key={k} className="border-t border-white/5">
+                <td className="py-1.5 text-slate-400">{k}</td>
+                <td className="py-1.5 text-right font-semibold tabular-nums">{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold tabular-nums text-emerald-300">Primes +{formatMoney(primes)}</span>
+        {impacts.map((i) => (
+          <span key={i.label} className={`inline-flex items-center gap-0.5 rounded-full px-3 py-1 text-xs font-semibold tabular-nums ${i.v > 0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
+            {i.v > 0 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
+            {i.label} {i.v > 0 ? '+' : ''}
+            {i.v}
+          </span>
+        ))}
+      </div>
       {setPieces.length > 0 && (
-        <p className="text-xs text-slate-300">
-          🎯 Coups de pied arrêtés :{' '}
-          {setPieces.map(([k, t]) => `${getSetPieceDef(k).label} ${t.scored}/${t.attempts}`).join(' · ')}
+        <p className="mt-2 text-xs text-slate-400">
+          🎯 Coups de pied arrêtés : {setPieces.map(([k, t]) => `${getSetPieceDef(k).label} ${t.scored}/${t.attempts}`).join(' · ')}
         </p>
       )}
-      <Button block onClick={close}>
-        Continuer
+      <Button block className="mt-4" onClick={close}>
+        Retour au vestiaire
       </Button>
-    </div>
+    </section>
   );
 }
 
-/** Écran de match en direct (plein écran). */
+type LiveSpeed = 'x1' | 'x2' | 'x4' | 'key';
+const LIVE_SPEED_MS: Record<Exclude<LiveSpeed, 'key'>, number> = { x1: 450, x2: 170, x4: 70 };
+
+/** Écran de match en direct (mode immersif plein écran). */
 export function LiveMatchScreen() {
   const match = useGameStore((s) => s.liveMatch);
   const career = useGameStore((s) => s.pendingWeek?.career ?? null);
@@ -250,7 +346,8 @@ export function LiveMatchScreen() {
   const choose = useGameStore((s) => s.liveChoose);
   const skip = useGameStore((s) => s.liveSkipToPause);
   const autoFinish = useGameStore((s) => s.liveAutoFinish);
-  const [speed, setSpeed] = useState<Settings['matchSpeed']>(career?.settings.matchSpeed ?? 'x1');
+  const initial = career?.settings.matchSpeed;
+  const [speed, setSpeed] = useState<LiveSpeed>(initial === 'instant' ? 'key' : (initial ?? 'x1'));
   const [paused, setPaused] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
   const logRef = useRef<HTMLOListElement>(null);
@@ -260,11 +357,11 @@ export function LiveMatchScreen() {
 
   useEffect(() => {
     if (!running) return;
-    if (speed === 'instant') {
+    if (speed === 'key') {
       skip();
       return;
     }
-    const id = window.setInterval(tick, SPEED_MS[speed]);
+    const id = window.setInterval(tick, LIVE_SPEED_MS[speed]);
     return () => window.clearInterval(id);
   }, [running, speed, tick, skip]);
 
@@ -277,7 +374,6 @@ export function LiveMatchScreen() {
   }, [pendingKey]);
 
   if (!match || !career) return null;
-  const position = getPositionInfo(career.player.position);
   const myClub = match.kind === 'national' ? null : getClub(career.clubId);
   const oppClub = findClub(match.oppClubId);
   const myColor = myClub?.colors.primary ?? '#2563eb';
@@ -285,172 +381,212 @@ export function LiveMatchScreen() {
   const oppColor = colorDistance(myColor, oppPrimary) < 110 ? (oppClub && colorDistance(myColor, oppClub.colors.secondary) >= 110 ? oppClub.colors.secondary : '#e2e8f0') : oppPrimary;
   const left = match.home;
   const minuteLabel = match.minute > 90 ? `90+${match.minute - 90}'` : `${match.minute}'`;
-  const momentumPct = 50 + match.momentum;
+  const periodLabel = match.finished ? 'Terminé' : match.minute <= 45 ? '1re mi-temps' : match.minute <= 90 ? '2e mi-temps' : 'Temps additionnel';
   const handleChoose = (id: string): void => {
     setHighlight(null);
     choose(id);
   };
+  const rating = liveRating(match);
+  const cards = (match.yellow ? 1 : 0) + (match.red ? 1 : 0);
+  const leftColor = left ? myColor : oppColor;
+  const rightColor = left ? oppColor : myColor;
+  const leftPossession = left ? match.possession : 100 - match.possession;
+  const highlights = match.log.filter((l) => l.type !== 'info');
 
-  return (
-    <div className="pt-safe pb-safe fixed inset-0 z-[60] overflow-y-auto bg-slate-950 scrollbar-thin" role="dialog" aria-modal="true" aria-label="Match en direct">
-      <div className="mx-auto max-w-7xl space-y-3 p-3 sm:p-5">
-        {/* Tableau d'affichage */}
-        <header className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
-          <p className="text-center text-[11px] uppercase tracking-wide text-slate-400">
-            {match.competition} · {match.round}
-            {match.derby && <span className="ml-1 font-bold text-red-300">· DERBY</span>}
-          </p>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              {left ? myClub ? <ClubCrest club={myClub} size={40} /> : <TeamBadge clubId={null} flag={null} short={match.myShort} /> : <TeamBadge clubId={match.oppClubId} flag={match.oppFlag} short={match.oppShort} />}
-              <span className="truncate text-sm font-semibold sm:text-base">{left ? match.myName : match.oppName}</span>
-            </div>
-            <div className="text-center">
-              <p className="text-3xl font-black tabular-nums sm:text-4xl">
-                {left ? match.goalsFor : match.goalsAgainst} – {left ? match.goalsAgainst : match.goalsFor}
-              </p>
-              <p className={`text-sm font-bold tabular-nums ${match.finished ? 'text-slate-400' : 'text-emerald-400'}`}>{match.finished ? 'Terminé' : minuteLabel}</p>
-            </div>
-            <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-              <span className="truncate text-right text-sm font-semibold sm:text-base">{left ? match.oppName : match.myName}</span>
-              {left ? <TeamBadge clubId={match.oppClubId} flag={match.oppFlag} short={match.oppShort} /> : myClub ? <ClubCrest club={myClub} size={40} /> : <TeamBadge clubId={null} flag={null} short={match.myShort} />}
-            </div>
-          </div>
-          <ConditionsBar match={match} />
-          <div className="mt-3 grid gap-2 text-[11px] text-slate-400 sm:grid-cols-2">
-            <div>
-              <div className="mb-1 flex justify-between">
-                <span>Possession {match.myShort}</span>
-                <span className="tabular-nums">{Math.round(match.possession)} %</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-red-500/50">
-                <div className="h-full bg-emerald-500 transition-all" style={{ width: `${match.possession}%` }} />
-              </div>
-            </div>
-            <div>
-              <div className="mb-1 flex justify-between">
-                <span>Momentum</span>
-                <span>{match.momentum > 8 ? 'Pour toi' : match.momentum < -8 ? 'Pour l\'adversaire' : 'Équilibré'}</span>
-              </div>
-              <div className="relative h-1.5 overflow-hidden rounded-full bg-slate-700">
-                <div className="absolute inset-y-0 left-1/2 w-px bg-slate-400" />
-                <div
-                  className={`absolute inset-y-0 transition-all ${match.momentum >= 0 ? 'bg-emerald-500' : 'bg-red-500'}`}
-                  style={match.momentum >= 0 ? { left: '50%', width: `${momentumPct - 50}%` } : { left: `${momentumPct}%`, width: `${50 - momentumPct}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:items-start">
-        {/* Terrain tactique 2D */}
-        <section className="min-w-0 space-y-2 lg:sticky lg:top-3 rounded-2xl border border-slate-800 bg-slate-900 p-2 sm:p-3" aria-label="Terrain tactique">
-          <TacticalPitch match={match} position={career.player.position} highlight={highlight} myColor={myColor} oppColor={oppColor} />
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <PitchLegend match={match} />
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs">
-            <span className="font-semibold text-slate-200">
-              {career.player.firstName} {career.player.lastName} · {position.code}
-            </span>
-            <span className="text-slate-400">{match.onPitch ? 'Sur le terrain' : match.participation === 'sub' && match.minute < match.enterMinute ? `Sur le banc (entrée vers ${match.enterMinute}')` : 'Sorti'}</span>
-            <span className="flex min-w-36 flex-1 items-center gap-2 text-slate-400">
-              <Zap className="h-3 w-3" aria-hidden />
-              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-700" role="meter" aria-label="Énergie" aria-valuenow={Math.round(match.energy)} aria-valuemin={0} aria-valuemax={100}>
-                <span className={`block h-full ${match.energy < 35 ? 'bg-red-500' : match.energy < 60 ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${match.energy}%` }} />
-              </span>
-              <span className="tabular-nums">{Math.round(match.energy)} %</span>
-            </span>
-            <span className="text-slate-300">
-              ⚽ {match.goals} · 🅰️ {match.assists}
-              {match.yellow && ' · 🟨'}
-              {match.red && ' · 🟥'}
+  const scoreboard = (
+    <header className="pt-safe sticky top-0 z-20 border-b border-white/10 bg-slate-950/95 backdrop-blur">
+      <div className="mx-auto max-w-7xl px-3 pb-2 pt-2 lg:px-6">
+        <p className="truncate text-center text-[11px] uppercase tracking-wider text-slate-500">
+          {match.competition} · {match.round}
+          {match.derby && <span className="ml-1 font-bold text-rose-300">· Derby</span>}
+        </p>
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {left ? myClub ? <ClubCrest club={myClub} size={34} /> : <TeamBadge clubId={null} flag={null} short={match.myShort} /> : <TeamBadge clubId={match.oppClubId} flag={match.oppFlag} short={match.oppShort} />}
+            <span className="truncate text-sm font-semibold">
+              <span className="sm:hidden">{left ? match.myShort : match.oppShort}</span>
+              <span className="hidden sm:inline">{left ? match.myName : match.oppName}</span>
             </span>
           </div>
-          {match.instruction && <p className="mx-1 rounded-lg bg-violet-500/10 p-2 text-xs text-violet-200">Consigne : « {match.instruction} »</p>}
-        </section>
-
-        <div className="min-w-0 space-y-3">
-        {/* Moment clé */}
-        {match.pending && (
-          <section className="rounded-2xl border-2 border-amber-400/70 bg-amber-500/10 p-4 shadow-lg shadow-amber-500/10">
-            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-amber-300">
-              <Target className="h-4 w-4" /> Moment clé · {match.minute}' · {match.pending.zone}
+          <div className="shrink-0 text-center">
+            <p className="text-4xl font-black leading-none tabular-nums">
+              {left ? match.goalsFor : match.goalsAgainst}
+              <span className="mx-1.5 text-slate-600">–</span>
+              {left ? match.goalsAgainst : match.goalsFor}
             </p>
-            <h3 className="mt-1 text-xl font-bold">{match.pending.title}</h3>
-            <p className="mt-1 text-sm text-slate-300">{match.pending.context}</p>
-            {match.pending.picker ? (
-              <SetPiecePanel key={pendingKey ?? 'sp'} moment={match.pending} onHighlight={setHighlight} onChoose={handleChoose} />
-            ) : (
-              <div className="mt-3 grid gap-2 sm:grid-cols-2" onMouseLeave={() => setHighlight(null)}>
-                {match.pending.options.map((o) => (
-                  <button
-                    key={o.id}
-                    type="button"
-                    onClick={() => handleChoose(o.id)}
-                    onMouseEnter={() => setHighlight(o.id)}
-                    onFocus={() => setHighlight(o.id)}
-                    className="flex min-h-16 flex-col rounded-xl border border-slate-600 bg-slate-900 p-3 text-left transition-colors hover:border-amber-300 active:scale-[0.99]"
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">{o.label}</span>
-                      <span className="text-sm font-bold tabular-nums">{Math.round(o.prob * 100)} %</span>
-                    </span>
-                    <span className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-700">
-                      <span className={`block h-full ${probColor(o.prob)}`} style={{ width: `${o.prob * 100}%` }} />
-                    </span>
-                    <span className="mt-1.5 text-xs text-slate-400">{o.description}</span>
-                    {o.risk && <span className="mt-0.5 text-[11px] text-red-300">⚠ {o.risk}</span>}
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {match.finished && <PostMatch match={match} />}
-
+            <p className={`mt-0.5 text-xs font-semibold tabular-nums ${match.finished ? 'text-slate-400' : 'text-emerald-400'}`}>
+              {match.finished ? 'Terminé' : minuteLabel}{!match.finished && <span className="font-normal text-slate-500"> · {periodLabel}</span>}
+            </p>
+          </div>
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+            <span className="truncate text-right text-sm font-semibold">
+              <span className="sm:hidden">{left ? match.oppShort : match.myShort}</span>
+              <span className="hidden sm:inline">{left ? match.oppName : match.myName}</span>
+            </span>
+            {left ? <TeamBadge clubId={match.oppClubId} flag={match.oppFlag} short={match.oppShort} /> : myClub ? <ClubCrest club={myClub} size={34} /> : <TeamBadge clubId={null} flag={null} short={match.myShort} />}
+          </div>
+        </div>
+        {/* Possession bicolore + momentum */}
+        <div className="mt-2 flex h-1.5 overflow-hidden rounded-full" title={`Possession ${Math.round(leftPossession)} % – ${Math.round(100 - leftPossession)} %`}>
+          <span className="transition-all" style={{ width: `${leftPossession}%`, background: leftColor }} />
+          <span className="flex-1 transition-all" style={{ background: rightColor }} />
+        </div>
+        <div className="mt-1 flex justify-between text-[10px] tabular-nums text-slate-500">
+          <span>{Math.round(leftPossession)} %</span>
+          <span>Momentum : {match.momentum > 8 ? 'pour toi' : match.momentum < -8 ? "pour l'adversaire" : 'équilibré'}</span>
+          <span>{Math.round(100 - leftPossession)} %</span>
+        </div>
         {!match.finished && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-xl bg-slate-800 p-1" role="group" aria-label="Vitesse">
-              {(['x1', 'x2', 'instant'] as const).map((sp) => (
-                <button
-                  key={sp}
-                  type="button"
-                  onClick={() => setSpeed(sp)}
-                  className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${speed === sp ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'}`}
-                >
-                  {sp === 'instant' ? 'Instantané' : sp}
-                </button>
-              ))}
-            </div>
-            <Button variant="secondary" icon={paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} onClick={() => setPaused((p) => !p)} disabled={!!match.pending}>
+          <div className="no-scrollbar -mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3" role="group" aria-label="Vitesse du match">
+            {(['x1', 'x2', 'x4'] as const).map((sp) => (
+              <ActionPill key={sp} active={speed === sp && !paused} onClick={() => { setSpeed(sp); setPaused(false); }}>
+                {sp}
+              </ActionPill>
+            ))}
+            <ActionPill active={speed === 'key' && !paused} tone="sky" icon={<SkipForward className="h-3.5 w-3.5" />} onClick={() => { setSpeed('key'); setPaused(false); }}>
+              Moments clés
+            </ActionPill>
+            <ActionPill active={paused} tone="amber" icon={paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />} onClick={() => setPaused((p) => !p)} disabled={!!match.pending}>
               {paused ? 'Reprendre' : 'Pause'}
-            </Button>
-            <Button variant="secondary" icon={<SkipForward className="h-4 w-4" />} onClick={skip} disabled={!!match.pending}>
-              Prochain temps fort
-            </Button>
-            <Button variant="ghost" icon={<FastForward className="h-4 w-4" />} onClick={autoFinish}>
+            </ActionPill>
+            <ActionPill icon={<FastForward className="h-3.5 w-3.5" />} onClick={autoFinish} className="ml-auto">
               Simuler la fin
-            </Button>
+            </ActionPill>
           </div>
         )}
+      </div>
+    </header>
+  );
 
-        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Commentaire en direct</h4>
-          <ol ref={logRef} className="max-h-72 space-y-1 overflow-y-auto pr-1 text-sm scrollbar-thin" aria-live="polite">
-            {match.log.map((l, i) => (
-              <li key={match.log.length - i} className={`flex gap-2 rounded-md px-2 py-1 ${LOG_STYLE[l.type]}`}>
-                <span className="w-9 shrink-0 tabular-nums text-slate-500">{l.minute}'</span>
-                <span>{l.text}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
+  const perfBand = (
+    <section className="flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-900/90 p-3" aria-label="Performance en direct">
+      <span className={`flex h-11 w-12 shrink-0 items-center justify-center rounded-xl text-lg font-black tabular-nums ${match.onPitch || minutesPlayed(match) > 0 ? ratingTone(rating) : 'bg-slate-800 text-slate-400'}`} title="Note en direct (estimation)">
+        {match.onPitch || minutesPlayed(match) > 0 ? rating.toFixed(1) : '–'}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="truncate font-semibold text-slate-200">
+            {career.player.lastName} · {career.player.position}
+            <span className="ml-1 font-normal text-slate-500">
+              {match.onPitch ? 'sur le terrain' : match.participation === 'sub' && match.minute < match.enterMinute ? `banc (entrée ~${match.enterMinute}')` : 'sorti'}
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1 tabular-nums text-slate-400">
+            <Zap className="h-3 w-3" />
+            {Math.round(match.energy)}%
+          </span>
         </div>
+        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800" role="meter" aria-label="Énergie" aria-valuenow={Math.round(match.energy)} aria-valuemin={0} aria-valuemax={100}>
+          <div className={`h-full rounded-full transition-all ${match.energy < 15 ? 'bg-rose-500' : match.energy < 35 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${match.energy}%` }} />
+        </div>
+        <p className="mt-1 text-xs tabular-nums text-slate-400">
+          {match.goals} But{match.goals > 1 ? 's' : ''} • {match.assists} Passe{match.assists > 1 ? 's' : ''} D • {cards} Carton{cards > 1 ? 's' : ''}
+          {match.yellow && ' 🟨'}
+          {match.red && ' 🟥'}
+        </p>
+      </div>
+    </section>
+  );
+
+  const pitch = (
+    <section className="min-w-0 rounded-2xl border border-white/10 bg-slate-900/90 p-2" aria-label="Terrain tactique">
+      <div className="max-lg:[&_svg]:max-h-[28vh] max-lg:[&_canvas]:max-h-[28vh] lg:[&_svg]:max-h-[44vh] lg:[&_canvas]:max-h-[44vh]">
+        <TacticalPitch match={match} position={career.player.position} highlight={highlight} myColor={myColor} oppColor={oppColor} />
+      </div>
+      <div className="mt-1 hidden px-1 lg:block">
+        <PitchLegend match={match} />
+        <ConditionsBar match={match} />
+      </div>
+      {match.instruction && <p className="mx-1 mt-2 rounded-lg bg-violet-500/10 p-2 text-xs text-violet-200">Consigne : « {match.instruction} »</p>}
+    </section>
+  );
+
+  const statsCard = (
+    <section className="rounded-2xl border border-white/10 bg-slate-900/90 p-3">
+      <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Stats du match</h4>
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg bg-slate-950/60 p-2">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500">Tes tirs</p>
+          <p className="text-sm font-semibold tabular-nums">
+            {match.stats.shotsOnTarget}/{match.stats.shots}
+          </p>
+        </div>
+        <div className="rounded-lg bg-slate-950/60 p-2">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500">Ton xG</p>
+          <p className="text-sm font-semibold tabular-nums">{match.stats.xg.toFixed(2)}</p>
+        </div>
+        <div className="rounded-lg bg-slate-950/60 p-2">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500">Possession</p>
+          <p className="text-sm font-semibold tabular-nums">{Math.round(match.possession)} %</p>
         </div>
       </div>
+    </section>
+  );
+
+  const commentary = (
+    <section className="rounded-2xl border border-white/10 bg-slate-900/90 p-3">
+      <h4 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
+        Faits marquants
+        <span className="flex items-center gap-2 text-[10px] font-normal normal-case tracking-normal">
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: myColor }} /> {match.myShort}</span>
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: oppColor }} /> {match.oppShort}</span>
+        </span>
+      </h4>
+      <ol ref={logRef} className="scrollbar-thin max-h-72 space-y-1 overflow-y-auto pr-1 text-sm lg:max-h-[calc(100vh-26rem)]" aria-live="polite">
+        {highlights.length === 0 && <li className="px-2 py-1 text-slate-500">Coup d'envoi imminent…</li>}
+        {highlights.map((l, i) => {
+          const side = l.type.endsWith('_for') ? myColor : l.type.endsWith('_against') ? oppColor : null;
+          return (
+            <li key={highlights.length - i} className={`flex gap-2 rounded-md border-l-2 px-2 py-1 ${LOG_STYLE[l.type]}`} style={{ borderLeftColor: side ?? 'transparent' }}>
+              <span className="w-9 shrink-0 tabular-nums text-slate-500">{l.minute}'</span>
+              <span>{l.text}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+
+  return (
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-950 scrollbar-thin" role="dialog" aria-modal="true" aria-label="Match en direct">
+      {scoreboard}
+      <div className="pb-safe mx-auto max-w-7xl p-3 lg:grid lg:grid-cols-12 lg:items-start lg:gap-5 lg:p-6">
+        {/* Mobile : perf → terrain → commentaires. PC : colonne gauche 7 / droite 5. */}
+        <div className="space-y-3 lg:col-span-7 lg:space-y-5">
+          <div className="lg:hidden">{perfBand}</div>
+          {pitch}
+          {match.finished ? (
+            <PostMatch match={match} />
+          ) : (
+            <section className={`hidden min-h-[13rem] rounded-2xl border p-4 lg:block ${match.pending ? 'border-amber-400/60 bg-amber-500/5' : 'border-white/10 bg-slate-900/90'}`} aria-label="Moment clé">
+              {match.pending ? (
+                <KeyMomentPanel match={match} pendingKey={pendingKey} onHighlight={setHighlight} onChoose={handleChoose} />
+              ) : (
+                <div className="flex h-full min-h-[11rem] flex-col items-center justify-center text-center text-sm text-slate-500">
+                  <Target className="mb-2 h-6 w-6 text-slate-700" />
+                  Le prochain moment clé apparaîtra ici.
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+        <div className="mt-3 space-y-3 lg:col-span-5 lg:mt-0 lg:space-y-5">
+          <div className="hidden lg:block">{perfBand}</div>
+          <div className="hidden lg:block">{statsCard}</div>
+          {commentary}
+          <div className="lg:hidden">
+            <ConditionsBar match={match} />
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile : tiroir du moment clé (le score et l'énergie restent visibles au-dessus). */}
+      {match.pending && !match.finished && (
+        <div className="pb-safe animate-sheet-up fixed inset-x-0 bottom-0 z-30 max-h-[62vh] overflow-y-auto rounded-t-3xl border-t border-amber-400/50 bg-slate-900 p-4 shadow-2xl shadow-black/60 lg:hidden" role="region" aria-label="Moment clé">
+          <span className="mx-auto mb-2 block h-1 w-10 rounded-full bg-slate-700" aria-hidden />
+          <KeyMomentPanel match={match} pendingKey={pendingKey} onHighlight={setHighlight} onChoose={handleChoose} />
+        </div>
+      )}
     </div>
   );
 }
