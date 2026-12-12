@@ -8,6 +8,7 @@ import { ClubCrest } from '../ui/ClubCrest';
 import { PlayerHero } from './PlayerHero';
 import { RelationsCard, VitalGaugesCard } from './GaugesCard';
 import { RivalsCard } from './RivalsCard';
+import { NextMatchConditionsCard, SetPiecesCard } from './SetPiecesCard';
 import { WeekPanel } from './WeekPanel';
 
 const STYLE_LABELS = { possession: 'Possession', counter: 'Contre-attaque', pressing: 'Pressing haut', lowblock: 'Bloc bas' } as const;
@@ -41,6 +42,11 @@ export function HomeTab() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Inbox limit={5} />
         <RivalsCard />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <NextMatchConditionsCard />
+        <SetPiecesCard />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

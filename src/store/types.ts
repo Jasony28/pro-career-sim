@@ -2,6 +2,11 @@
 // PRO CAREER SIM — Types TypeScript stricts partagés par le moteur, les données et l'UI.
 // ============================================================================
 
+import type { PitchStateId, WeatherId } from '../data/conditions';
+import type { SetPieceKind } from '../data/setPieces';
+
+export type { PitchStateId, WeatherId, SetPieceKind };
+
 // ---------------------------------------------------------------------------
 // Joueur : postes & attributs
 // ---------------------------------------------------------------------------
@@ -372,6 +377,29 @@ export interface FixtureResult {
   forcedInjury?: boolean;
   /** Statistiques détaillées (matchs joués en direct). */
   stats?: MatchStats;
+  /** Météo du match (v3). */
+  weather?: WeatherId;
+  /** Coups de pied arrêtés tirés pendant le match (v3). */
+  setPieces?: Partial<Record<SetPieceKind, SetPieceTally>>;
+}
+
+export interface SetPieceTally {
+  attempts: number;
+  scored: number;
+}
+
+/** Hiérarchie des tireurs du club actuel (v3). */
+export interface SetPieceState {
+  /** Rôles de tireur n°1 détenus par le joueur. */
+  roles: Record<SetPieceKind, boolean>;
+  /** Star du vestiaire qui détient les rôles que le joueur n'a pas. */
+  starName: string;
+  /** Relation avec cette star (0–100). */
+  starRelation: number;
+  /** Semaine absolue de la dernière démarche (négociation ou défi). */
+  lastTalk: number | null;
+  /** Bilan en carrière par type de coup de pied arrêté (corners : passes décisives). */
+  stats: Record<SetPieceKind, SetPieceTally>;
 }
 
 export interface MatchStats {
@@ -638,6 +666,8 @@ export interface Career {
   retired: boolean;
   /** Transferts réalisés. */
   transfers: TransferRecord[];
+  /** Hiérarchie des tireurs (v3). */
+  setPieces: SetPieceState;
 }
 
 export type OfferKind = 'transfer' | 'loan' | 'extension';
@@ -743,7 +773,12 @@ export interface LegacyRecord {
   title: string;
 }
 
-export const SAVE_VERSION = 3;
+/**
+ * Version du format de sauvegarde.
+ * 1–2 : socle et monde simulé ; 3 : extension v2 (mercato, événements, héritage) ;
+ * 4 : extension v3 « Dynastie » (tireurs, conditions de match…).
+ */
+export const SAVE_VERSION = 4;
 
 // ---------------------------------------------------------------------------
 // Monde simulé

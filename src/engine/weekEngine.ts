@@ -25,6 +25,8 @@ import { payPassiveIncome } from './wealth';
 import { addTransaction, weeklyBreakdown } from './finance';
 import { attributesByCategory, computeGen, getPositionInfo, keyAttributes } from './progression';
 import { resolveFixture, traitMod, traitMult } from './quickMatch';
+import { applyQuickSetPieces, recordSetPieces, reviewSetPieceRoles } from './setPieces';
+import { getWeather } from '../data/conditions';
 import { clamp, Rng } from './random';
 import { absoluteWeek } from './time';
 import { computeSquadStatus, SQUAD_STATUS_LABELS, SQUAD_STATUS_ORDER } from './squad';
@@ -358,7 +360,13 @@ function playFixture(ctx: WeekContext, fixture: Fixture, provided?: FixtureResul
   const national = fixture.kind === 'national';
   const gen = computeGen(player.attributes, player.position);
   const result = provided ?? resolveFixture(career, fixture, gen, rng);
+  if (!provided) applyQuickSetPieces(career, fixture, result, getWeather(result.weather ?? 'clear').foulMult, rng);
   fixture.result = result;
+  const setPieceGoals = recordSetPieces(career, result);
+  if (setPieceGoals > 0) {
+    career.counters.setPieceGoals += setPieceGoals;
+    event(ctx, `${setPieceGoals > 1 ? `${setPieceGoals} buts` : 'But'} sur coup de pied arrêté contre ${opp.shortName}.`, 'good');
+  }
 
   if (official && !national && player.suspension > 0 && result.absence === 'Suspendu') player.suspension--;
 
@@ -423,7 +431,7 @@ function playFixture(ctx: WeekContext, fixture: Fixture, provided?: FixtureResul
     }
 
     // Fatigue & blessure en match
-    const drain = (result.minutes / 90) * 30 * (1.15 - player.attributes.stamina / 300) * traitMult(career, 'staminaDrainMult');
+    const drain = (result.minutes / 90) * 30 * (1.15 - player.attributes.stamina / 300) * traitMult(career, 'staminaDrainMult') * getWeather(result.weather ?? 'clear').fatigueMult;
     const energyBefore = player.gauges.energy;
     addGauge(player.gauges, 'energy', -drain);
     const risk = 0.03 * (result.minutes / 90) * energyRiskFactor(energyBefore) * injuryRiskMultiplier(career) * ctx.injuryRiskMult;
@@ -733,6 +741,8 @@ export function finishWeek(career: Career, report: WeekReport): void {
   // 5. Concurrence & statut
   updateRivals(ctx);
   updateSquadStatus(ctx);
+  const setPieceNews = reviewSetPieceRoles(career, rng);
+  if (setPieceNews) event(ctx, setPieceNews, 'bad');
 
   // 5b. Mercato : expirations, bras de fer, nouvelles offres, prolongations
   for (const e of tickMercato(career, rng)) event(ctx, e.text, e.tone);

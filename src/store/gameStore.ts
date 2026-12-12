@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { AgentTier, Career, ClubDef, CreationInput, HousingId, LeagueDef, OfferTerms, PlannedAction, Position, Settings, SlotSummary, StaffId, TabId, WeekReport } from './types';
+import type { AgentTier, Career, ClubDef, CreationInput, HousingId, LeagueDef, OfferTerms, PlannedAction, Position, SetPieceKind, Settings, SlotSummary, StaffId, TabId, WeekReport } from './types';
+import { challengeSetPieceStar, negotiateSetPieceRole } from '../engine/setPieces';
 import { resolveEvent } from '../engine/eventEngine';
 import { heritageBonus, retireCareer } from '../engine/awards';
 import { netWorth } from '../engine/wealth';
@@ -77,6 +78,8 @@ interface GameState {
   rejectOffer: (offerId: string) => void;
   switchAgent: (tier: AgentTier) => void;
   askForTransfer: () => void;
+  /** Revendiquer un rôle de tireur : négociation avec le coach ou défi de la star du vestiaire. */
+  claimSetPiece: (kind: SetPieceKind, mode: 'negotiate' | 'challenge') => void;
   housingAction: (id: HousingId, action: 'move' | 'buy' | 'sell') => void;
   staffToggle: (id: StaffId) => void;
   investIn: (productId: string, amount: number) => void;
@@ -259,6 +262,16 @@ export const useGameStore = create<GameState>()((set, get) => {
     askForTransfer: () => {
       const msg = mutate((c) => requestTransfer(c));
       get().showToast(msg, 'info');
+    },
+
+    claimSetPiece: (kind, mode) => {
+      let gained = false;
+      const msg = mutate((c, rng) => {
+        const res = mode === 'negotiate' ? negotiateSetPieceRole(c, kind, rng) : challengeSetPieceStar(c, kind, rng);
+        gained = c.setPieces.roles[kind];
+        return res;
+      });
+      if (msg) get().showToast(msg, gained ? 'success' : 'error');
     },
 
     housingAction: (id, action) => {
@@ -509,6 +522,9 @@ export const useGameStore = create<GameState>()((set, get) => {
 // ---------------------------------------------------------------------------
 // Sélecteurs dérivés
 // ---------------------------------------------------------------------------
+
+/** Migration des sauvegardes (v1 → v4), exposée pour les outils et les tests. */
+export { migrateSaveData } from './saveManager';
 
 export interface CareerView {
   career: Career;

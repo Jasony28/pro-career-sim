@@ -12,6 +12,7 @@ import { generateSeason } from './calendar';
 import { createWorld, leagueClubIds } from './world';
 import { autoPlan } from './weekEngine';
 import { marketValue, referenceWeeklyWage, roundMoney } from './transferEngine';
+import { createSetPieceState } from './setPieces';
 
 /** Clubs proposés au départ selon l'origine (hors ligues exotiques). */
 export function getStartingClubOptions(origin: Origin): ClubDef[] {
@@ -238,6 +239,8 @@ export function createCareer(input: CreationInput): Career {
     world,
   });
 
+  const setPieces = createSetPieceState(club.id, rng);
+
   const career: Career = {
     id,
     createdAt: new Date().toISOString(),
@@ -267,6 +270,7 @@ export function createCareer(input: CreationInput): Career {
     world,
     clubStaff: { coach: `${coach.firstName} ${coach.lastName}`, president: `${president.firstName} ${president.lastName}` },
     ...emptyExtendedState(),
+    setPieces,
   };
   career.plannedActions = autoPlan(career);
   return career;

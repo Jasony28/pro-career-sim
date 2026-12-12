@@ -2,10 +2,17 @@ import type { Fixture } from '../../store/types';
 import { findClub } from '../../data/clubs';
 import { OpponentMark } from '../ui/OpponentMark';
 import { opponentInfo } from '../../engine/teams';
+import { matchConditions } from '../../engine/conditions';
+import { getWeather } from '../../data/conditions';
+import { useGameStore } from '../../store/gameStore';
+
+/** Prévisions météo affichées pour les matchs des deux prochaines semaines. */
+const FORECAST_WEEKS = 2;
 
 /** Liste des rencontres du club (résultats et matchs à venir). */
 export function FixturesList({ fixtures, currentWeek, clubId }: { fixtures: Fixture[]; currentWeek: number; clubId: string }) {
   const me = findClub(clubId);
+  const career = useGameStore((s) => s.career);
   return (
     <ul className="divide-y divide-slate-700/40">
       {fixtures.map((f) => {
@@ -15,9 +22,14 @@ export function FixturesList({ fixtures, currentWeek, clubId }: { fixtures: Fixt
         const won = r ? r.goalsFor > r.goalsAgainst || r.penalties === 'won' : false;
         const lost = r ? r.goalsFor < r.goalsAgainst || r.penalties === 'lost' : false;
         const isCurrent = f.week === currentWeek && !r;
+        const weatherId = r ? r.weather : career && f.week - currentWeek <= FORECAST_WEEKS && f.week >= currentWeek ? matchConditions(career, f).weather : undefined;
+        const weather = weatherId ? getWeather(weatherId) : null;
         return (
           <li key={f.id} className={`flex items-center gap-3 py-2 ${isCurrent ? 'rounded-lg bg-emerald-500/10 px-2' : ''}`}>
             <span className="w-10 shrink-0 text-xs text-slate-500">S{f.week}</span>
+            <span className="w-5 shrink-0 text-center text-sm" title={weather ? `${weather.label}${r ? '' : ' (prévision)'}` : undefined} aria-label={weather ? weather.label : undefined}>
+              {weather?.icon ?? ''}
+            </span>
             <OpponentMark fixture={f} size={24} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm">

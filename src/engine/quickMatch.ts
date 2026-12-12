@@ -6,6 +6,8 @@ import { clamp, Rng } from './random';
 import { myTeamStrength, opponentStrength } from './teams';
 import { isBigMatch, isKnockout } from './calendar';
 import { nationalStartProbability } from './national';
+import { getWeather } from '../data/conditions';
+import { composurePenalty, matchConditions } from './conditions';
 
 /**
  * Résolution rapide d'un match du club (sans moments clés).
@@ -81,13 +83,15 @@ export function resolveFixture(career: Career, fixture: Fixture, gen: number, rn
 
   // ------------------------------------------------------------ Score
   const damp = fixture.kind === 'friendly' ? 0.6 : 1;
+  const conditions = matchConditions(career, fixture);
+  const weather = getWeather(conditions.weather);
   const my = myTeamStrength(career, fixture) + (fixture.home ? 2 : 0);
   const oppGen = opponentStrength(career, fixture);
   const them = oppGen + (fixture.home ? 0 : 2);
   const lambdaFor = clamp(1.35 * Math.exp(((my - them) / 14) * damp), 0.25, 3.6);
   const lambdaAgainst = clamp(1.35 * Math.exp(((them - my) / 14) * damp), 0.25, 3.6);
-  const goalsFor = poisson(lambdaFor, rng);
-  const goalsAgainst = poisson(lambdaAgainst, rng);
+  const goalsFor = poisson(lambdaFor * weather.goalMult, rng);
+  const goalsAgainst = poisson(lambdaAgainst * weather.goalMult, rng);
   let penalties: FixtureResult['penalties'] = null;
   if (isKnockout(fixture) && goalsFor === goalsAgainst) {
     penalties = rng.chance(clamp(0.5 + (my - them) / 100, 0.25, 0.75)) ? 'won' : 'lost';
@@ -107,6 +111,7 @@ export function resolveFixture(career: Career, fixture: Fixture, gen: number, rn
     red: false,
     motm: false,
     absence: null,
+    weather: conditions.weather,
   };
 
   // ------------------------------------------------------------ Participation
@@ -129,7 +134,7 @@ export function resolveFixture(career: Career, fixture: Fixture, gen: number, rn
 
   // ------------------------------------------------------------ Cartons
   const disciplineFactor = 1 + (50 - player.discipline) / 100;
-  const cardMult = traitMult(career, 'cardRiskMult') * disciplineFactor * share;
+  const cardMult = traitMult(career, 'cardRiskMult') * disciplineFactor * share * weather.foulMult;
   const yellowBase = group === 'DEF' || player.position === 'MDC' ? 0.16 : 0.09;
   const red = rng.chance(0.012 * cardMult);
   const yellow = !red && rng.chance(yellowBase * cardMult);
@@ -144,6 +149,7 @@ export function resolveFixture(career: Career, fixture: Fixture, gen: number, rn
   if (group === 'GK' || player.position === 'DC') rating -= 0.25 * goalsAgainst;
   if (player.gauges.energy < 35) rating -= 0.4;
   if (red) rating -= 1.5;
+  rating -= composurePenalty(career, conditions.hostility) / 40;
   if (isBigMatch(fixture)) rating += traitMod(career, 'bigMatchMod') * 5;
   const sd = 0.55 * (1.3 - player.attributes.consistency / 200) * traitMult(career, 'ratingVarianceMult');
   rating += rng.normal(0, sd);

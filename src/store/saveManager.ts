@@ -12,6 +12,8 @@ import { autoPlan } from '../engine/weekEngine';
 import { createWorld, leagueClubIds } from '../engine/world';
 import { getClub } from '../data/clubs';
 import { getLeague } from '../data/leagues';
+import { createSetPieceState } from '../engine/setPieces';
+import { hashString } from '../engine/conditions';
 
 export const SLOT_COUNT = 3;
 export const SLOTS: number[] = Array.from({ length: SLOT_COUNT }, (_, i) => i + 1);
@@ -55,6 +57,7 @@ export function isCareer(value: unknown): value is Career {
   if (!Array.isArray(inbox) || !Array.isArray(rivals) || !Array.isArray(history) || !Array.isArray(trophies)) return false;
   if (!isRecord(lifestyle) || !isRecord(settings) || !isRecord(seasonStats)) return false;
   if (!isRecord(value.world) || !isRecord(value.season) || !Array.isArray(value.plannedActions) || !isRecord(value.counters)) return false;
+  if (!isRecord(value.setPieces) || !isRecord(value.setPieces.roles) || !isRecord(value.setPieces.stats)) return false;
   return true;
 }
 
@@ -108,14 +111,41 @@ function migrateV2(career: Career): Career {
   return merged;
 }
 
-/** Migration des anciennes versions de sauvegarde vers la version courante. */
-function migrate(file: SaveFile): SaveFile {
+/**
+ * Format 3 → 4 (extension v3 « Dynastie ») : hiérarchie des tireurs.
+ * Les conditions de match (météo, pelouse, hostilité) sont dérivées de la graine :
+ * elles ne demandent aucun champ supplémentaire. Idempotent : complète aussi un état partiel.
+ * Le RNG de la carrière n'est pas consommé (graine locale) pour ne pas altérer la suite de la partie.
+ */
+function migrateV3(career: Career): Career {
+  const rng = new Rng(hashString(`${career.id}:set-pieces`));
+  const fresh = createSetPieceState(career.clubId, rng);
+  const current = (career as Partial<Career>).setPieces;
+  if (!isRecord(current)) return { ...career, setPieces: fresh };
+  return {
+    ...career,
+    setPieces: {
+      roles: { ...fresh.roles, ...(isRecord(current.roles) ? current.roles : {}) },
+      starName: typeof current.starName === 'string' && current.starName ? current.starName : fresh.starName,
+      starRelation: isNumber(current.starRelation) ? current.starRelation : fresh.starRelation,
+      lastTalk: isNumber(current.lastTalk) ? current.lastTalk : null,
+      stats: { ...fresh.stats, ...(isRecord(current.stats) ? current.stats : {}) },
+    },
+  };
+}
+
+/**
+ * Migration des anciennes versions de sauvegarde vers la version courante.
+ * Chaque étape est cumulative : une sauvegarde v1 passe par toutes les étapes.
+ */
+export function migrateSaveData(file: SaveFile): SaveFile {
   if (file.version > SAVE_VERSION) {
     throw new Error("Cette sauvegarde provient d'une version plus récente du jeu. Mets l'application à jour.");
   }
   let career = file.career;
   if (file.version < 2 && isRecord(career)) career = migrateV1(career as unknown as Record<string, unknown>);
   if (file.version < 3 && isRecord(career)) career = migrateV2(career);
+  if (file.version < 4 && isRecord(career)) career = migrateV3(career);
   return { ...file, career, version: SAVE_VERSION };
 }
 
@@ -133,7 +163,7 @@ export function parseSave(text: string): { career: Career; savedAt: string } {
   if (!isRecord(data.career) || !isRecord(data.career.player)) {
     throw new Error('La sauvegarde est corrompue ou incomplète.');
   }
-  const file = migrate(data as unknown as SaveFile);
+  const file = migrateSaveData(data as unknown as SaveFile);
   if (!isCareer(file.career)) {
     throw new Error('La sauvegarde est corrompue ou incomplète.');
   }

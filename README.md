@@ -9,7 +9,9 @@ npm run build      # typecheck + build de production + service worker
 npm run preview    # tester la PWA buildée (installation, hors-ligne)
 npm run icons      # régénérer les icônes PNG depuis scripts/generate-icons.mjs
 npx tsx scripts/simulate.ts 20 academy BU lyon   # simulation headless d'une carrière (équilibrage)
-npx tsx scripts/match-test.ts BU 78                # statistiques du moteur de match
+npx tsx scripts/match-test.ts BU 78 tireur         # statistiques du moteur de match (option : rôles de tireur)
+npx tsx scripts/scene-test.ts                      # cohérence des scènes du terrain 2D
+npx tsx scripts/migration-test.ts                  # migration des sauvegardes vers le format courant
 ```
 
 ## Jouer en ligne
@@ -31,3 +33,10 @@ Le jeu est publié sur GitHub Pages à chaque push sur `main` (workflow `.github
 - [x] Phase 4 — Mercato, contrats, coupes d'Europe & sélection
 - [x] Phase 5 — Moteur narratif, médias, sponsors & vie privée
 - [x] Phase 6 — Palmarès, Ballon d'Or, retraite & audit PWA
+
+### Extension v3.0 « Dynastie & Immersion Totale »
+
+- [x] Phase 11 — Migration des sauvegardes (format 4, `migrateSaveData`), terrain tactique 2D sur Canvas (pions animés, zones de tir xG, lignes de passe, pression, ralentis), hiérarchie des tireurs (penaltys, coups francs, corners : zone + effet), météo, pelouse et hostilité du stade
+- [ ] Phase 12 — Rival de génération, mentorat, rôles tactiques, chimie de duo, Data Room
+- [ ] Phase 13 — Après-carrière jouable (entraîneur, président, agent)
+- [ ] Phase 14 — Vie privée, crises, académie, Hall of Fame, scénarios et éditeur JSON

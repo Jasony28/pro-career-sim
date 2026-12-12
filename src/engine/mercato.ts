@@ -11,6 +11,7 @@ import { computeSquadStatus, generatePersonName, generateRivals, SQUAD_STATUS_OR
 import { absoluteWeek, weeksBetween } from './time';
 import { contractYearsLeft, marketValue, referenceWeeklyWage, roundMoney, suggestedReleaseClause } from './transferEngine';
 import { clubLeagueId, leagueClubIds } from './world';
+import { resetSetPiecesForClub } from './setPieces';
 import type { ProgressEvent } from './europe';
 
 // ============================================================================
@@ -440,6 +441,7 @@ export function moveToClub(career: Career, clubId: string, role: ContractRole, r
   career.season = { ...fresh, fixtures: [...keep, ...future].sort((a, b) => a.week - b.week || a.slot - b.slot), tournament: career.season.tournament };
   career.clubId = clubId;
   career.rivals = generateRivals(club, career.player.position, rng);
+  resetSetPiecesForClub(career, rng);
   const gen = computeGen(career.player.attributes, career.player.position);
   const computed = computeSquadStatus({
     gen,

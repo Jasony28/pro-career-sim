@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FastForward, Pause, Play, SkipForward, Target, Zap } from 'lucide-react';
 import type { Settings } from '../../store/types';
-import type { LiveMatch, LogEntry } from '../../engine/matchEngine';
+import type { KeyMoment, LiveMatch, LogEntry } from '../../engine/matchEngine';
 import { finalizeMatch, minutesPlayed } from '../../engine/matchEngine';
+import { composurePenalty } from '../../engine/conditions';
 import { useGameStore } from '../../store/gameStore';
 import { findClub, getClub } from '../../data/clubs';
+import { getPitchState, getWeather } from '../../data/conditions';
+import { getSetPieceDef } from '../../data/setPieces';
 import { getPositionInfo } from '../../engine/progression';
 import { ClubCrest } from '../ui/ClubCrest';
 import { Button } from '../ui/Button';
+import { TacticalPitch } from './TacticalPitch';
 
 const SPEED_MS: Record<Exclude<Settings['matchSpeed'], 'instant'>, number> = { x1: 450, x2: 170 };
 
@@ -29,6 +33,18 @@ function probColor(p: number): string {
   return 'bg-red-500';
 }
 
+function rgb(hex: string): [number, number, number] {
+  const h = hex.replace('#', '');
+  const n = Number.parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h.slice(0, 6), 16);
+  return Number.isNaN(n) ? [0, 0, 0] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function colorDistance(a: string, b: string): number {
+  const [r1, g1, b1] = rgb(a);
+  const [r2, g2, b2] = rgb(b);
+  return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
+}
+
 function TeamBadge({ clubId, flag, short }: { clubId: string | null; flag: string | null; short: string }) {
   const club = clubId ? findClub(clubId) : undefined;
   if (club) return <ClubCrest club={club} size={40} />;
@@ -39,38 +55,127 @@ function TeamBadge({ clubId, flag, short }: { clubId: string | null; flag: strin
   );
 }
 
-/** Mini-terrain : position du joueur, zone du moment clé et momentum. */
-function MiniPitch({ match, position }: { match: LiveMatch; position: ReturnType<typeof getPositionInfo> }) {
-  const zoneY = match.pending
-    ? ['Surface adverse', 'Entrée de surface (25 m)'].includes(match.pending.zone)
-      ? 14
-      : ['Ta surface', 'Ta cage', 'Relance, propre camp'].includes(match.pending.zone)
-        ? 86
-        : 45
-    : null;
+/** Bandeau des conditions : météo, pelouse, hostilité. */
+function ConditionsBar({ match }: { match: LiveMatch }) {
+  const career = useGameStore((s) => s.pendingWeek?.career ?? null);
+  const w = getWeather(match.conditions.weather);
+  const p = getPitchState(match.conditions.pitch);
+  const loss = career ? composurePenalty(career, match.conditions.hostility) : 0;
+  const chips: Array<{ key: string; text: string; title: string; tone: string }> = [
+    { key: 'w', text: `${w.icon} ${w.label} · ${match.conditions.temperature} °C`, title: w.description, tone: w.id === 'clear' || w.id === 'cloudy' ? 'bg-slate-800 text-slate-200' : 'bg-sky-500/15 text-sky-200' },
+    { key: 'p', text: `Pelouse : ${p.label}`, title: p.description, tone: p.id === 'perfect' ? 'bg-slate-800 text-slate-200' : 'bg-amber-500/15 text-amber-200' },
+    {
+      key: 'h',
+      text: match.conditions.hostility > 0 ? `📣 ${match.conditions.crowdLabel} (${match.conditions.hostility})` : `🏟️ ${match.conditions.crowdLabel}`,
+      title: loss > 0 ? `Sang-froid −${loss} pendant ce match` : 'Aucun impact sur ton sang-froid',
+      tone: match.conditions.hostility >= 60 ? 'bg-red-500/15 text-red-200' : 'bg-slate-800 text-slate-200',
+    },
+  ];
+  if (w.fatigueMult > 1.1) chips.push({ key: 'f', text: `🥵 Fatigue +${Math.round((w.fatigueMult - 1) * 100)} %`, title: 'La fatigue augmente pendant et après le match', tone: 'bg-orange-500/15 text-orange-200' });
+  if (loss > 0) chips.push({ key: 's', text: `🧠 Sang-froid −${loss}`, title: 'Effet de l\'hostilité du public adverse', tone: 'bg-red-500/10 text-red-200' });
   return (
-    <svg viewBox="0 0 100 140" className="h-44 w-auto rounded-lg sm:h-56" aria-label="Terrain">
-      <rect x="0" y="0" width="100" height="140" fill="#14532d" />
-      {Array.from({ length: 7 }).map((_, i) => (
-        <rect key={i} x="0" y={i * 20} width="100" height="10" fill="#166534" />
+    <ul className="mt-3 flex flex-wrap justify-center gap-1.5 text-[11px]" aria-label="Conditions du match">
+      {chips.map((c) => (
+        <li key={c.key} title={c.title} className={`rounded-full px-2.5 py-1 font-medium ${c.tone}`}>
+          {c.text}
+        </li>
       ))}
-      <g stroke="#bbf7d0" strokeOpacity="0.6" strokeWidth="0.8" fill="none">
-        <rect x="3" y="3" width="94" height="134" />
-        <line x1="3" y1="70" x2="97" y2="70" />
-        <circle cx="50" cy="70" r="11" />
-        <rect x="24" y="3" width="52" height="20" />
-        <rect x="24" y="117" width="52" height="20" />
-      </g>
-      {zoneY !== null && <ellipse cx="50" cy={zoneY + 4} rx="32" ry="12" fill="#facc15" fillOpacity="0.25" className="animate-pulse" />}
-      {match.onPitch && (
-        <g>
-          <circle cx={position.pitch.x} cy={10 + position.pitch.y * 1.25} r="4.5" fill="#22c55e" stroke="#f8fafc" strokeWidth="1.2" />
-          <text x={position.pitch.x} y={10 + position.pitch.y * 1.25 + 1.5} textAnchor="middle" fontSize="4.5" fontWeight="700" fill="#0f172a">
-            {position.code}
-          </text>
-        </g>
+    </ul>
+  );
+}
+
+/** Légende du terrain tactique. */
+function PitchLegend({ match }: { match: LiveMatch }) {
+  const scene = match.pending?.scene ?? null;
+  const takers = (['penalty', 'freeKick', 'corner'] as const).filter((k) => match.takers[k]);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
+      {scene ? (
+        <>
+          <span>
+            Pression : <b className={scene.pressure >= 66 ? 'text-red-300' : scene.pressure >= 33 ? 'text-amber-300' : 'text-emerald-300'}>{scene.pressure}/100</b>
+          </span>
+          {scene.heroXg > 0 && (
+            <span>
+              xG depuis ta position : <b className="text-slate-200">{Math.round(scene.heroXg * 100)} %</b>
+            </span>
+          )}
+          {scene.shotZones.length > 0 && <span>Halo = zones de tir (vert : xG élevé)</span>}
+          {scene.passLanes.length > 0 && <span>Pointillés = lignes de passe (% = risque d'interception)</span>}
+        </>
+      ) : (
+        <span>Le bloc avance avec la possession et le momentum. Pastille dorée : toi.</span>
       )}
-    </svg>
+      {takers.length > 0 && <span className="text-amber-200">🎯 Tireur n°1 : {takers.map((k) => getSetPieceDef(k).short).join(', ')}</span>}
+    </div>
+  );
+}
+
+/** Choix en deux temps d'un coup de pied arrêté : zone puis effet. */
+function SetPiecePanel({ moment, onHighlight, onChoose }: { moment: KeyMoment; onHighlight: (id: string | null) => void; onChoose: (id: string) => void }) {
+  const picker = moment.picker;
+  const [zone, setZone] = useState<string | null>(null);
+  const [effect, setEffect] = useState<string | null>(null);
+  if (!picker) return null;
+  const selected = zone && effect ? moment.options.find((o) => o.id === `${zone}:${effect}`) : undefined;
+  const bestForZone = (zoneId: string): number => Math.max(...moment.options.filter((o) => o.id.startsWith(`${zoneId}:`)).map((o) => o.prob));
+  const probFor = (effectId: string): number | null => (zone ? (moment.options.find((o) => o.id === `${zone}:${effectId}`)?.prob ?? null) : null);
+  return (
+    <div className="mt-3 space-y-3">
+      <div>
+        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">1. Zone visée</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {picker.zones.map((z) => (
+            <button
+              key={z.id}
+              type="button"
+              aria-pressed={zone === z.id}
+              onClick={() => {
+                setZone(z.id);
+                onHighlight(z.id);
+              }}
+              onMouseEnter={() => onHighlight(z.id)}
+              onFocus={() => onHighlight(z.id)}
+              className={`rounded-xl border p-2.5 text-left text-sm transition-colors ${zone === z.id ? 'border-amber-300 bg-amber-500/15' : 'border-slate-600 bg-slate-900 hover:border-amber-300/60'}`}
+            >
+              <span className="flex justify-between gap-2 font-semibold">
+                {z.label}
+                <span className="text-xs tabular-nums text-slate-400">jusqu'à {Math.round(bestForZone(z.id) * 100)} %</span>
+              </span>
+              <span className="mt-0.5 block text-xs text-slate-400">{z.description}</span>
+              {z.risk && <span className="mt-0.5 block text-[11px] text-red-300">⚠ {z.risk}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">2. Effet</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {picker.effects.map((e) => {
+            const prob = probFor(e.id);
+            return (
+              <button
+                key={e.id}
+                type="button"
+                disabled={!zone}
+                aria-pressed={effect === e.id}
+                onClick={() => setEffect(e.id)}
+                className={`rounded-xl border p-2.5 text-left text-sm transition-colors disabled:opacity-40 ${effect === e.id ? 'border-amber-300 bg-amber-500/15' : 'border-slate-600 bg-slate-900 hover:border-amber-300/60'}`}
+              >
+                <span className="flex justify-between gap-2 font-semibold">
+                  {e.label}
+                  {prob !== null && <span className="text-xs tabular-nums">{Math.round(prob * 100)} %</span>}
+                </span>
+                <span className="mt-0.5 block text-xs text-slate-400">{e.description}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <Button block disabled={!selected} onClick={() => selected && onChoose(selected.id)}>
+        {selected ? `Tirer : ${selected.label} (${Math.round(selected.prob * 100)} %)` : 'Choisis une zone puis un effet'}
+      </Button>
+    </div>
   );
 }
 
@@ -82,6 +187,7 @@ function PostMatch({ match }: { match: LiveMatch }) {
   const s = result.stats;
   const won = result.goalsFor > result.goalsAgainst || result.penalties === 'won';
   const lost = result.goalsFor < result.goalsAgainst || result.penalties === 'lost';
+  const setPieces = Object.entries(result.setPieces ?? {}) as Array<[keyof NonNullable<typeof result.setPieces>, { attempts: number; scored: number }]>;
   return (
     <div className="space-y-4 rounded-2xl border border-slate-700 bg-slate-800 p-4">
       <div className="flex items-center justify-between">
@@ -101,6 +207,9 @@ function PostMatch({ match }: { match: LiveMatch }) {
           {result.motm && <p className="font-semibold text-amber-300">⭐ Homme du match</p>}
           {result.red && <p className="text-red-400">🟥 Expulsé : suspension à venir</p>}
           {result.forcedInjury && <p className="text-red-400">Sorti sur blessure</p>}
+          <p className="text-xs text-slate-400">
+            {getWeather(match.conditions.weather).icon} {getWeather(match.conditions.weather).label} · pelouse {getPitchState(match.conditions.pitch).label.toLowerCase()}
+          </p>
         </div>
       </div>
       {s && (
@@ -120,6 +229,12 @@ function PostMatch({ match }: { match: LiveMatch }) {
           ))}
         </dl>
       )}
+      {setPieces.length > 0 && (
+        <p className="text-xs text-slate-300">
+          🎯 Coups de pied arrêtés :{' '}
+          {setPieces.map(([k, t]) => `${getSetPieceDef(k).label} ${t.scored}/${t.attempts}`).join(' · ')}
+        </p>
+      )}
       <Button block onClick={close}>
         Continuer
       </Button>
@@ -137,9 +252,11 @@ export function LiveMatchScreen() {
   const autoFinish = useGameStore((s) => s.liveAutoFinish);
   const [speed, setSpeed] = useState<Settings['matchSpeed']>(career?.settings.matchSpeed ?? 'x1');
   const [paused, setPaused] = useState(false);
+  const [highlight, setHighlight] = useState<string | null>(null);
   const logRef = useRef<HTMLOListElement>(null);
 
   const running = !!match && !match.finished && !match.pending && !paused;
+  const pendingKey = match?.pending ? `${match.minute}-${match.pending.type}` : null;
 
   useEffect(() => {
     if (!running) return;
@@ -155,16 +272,28 @@ export function LiveMatchScreen() {
     logRef.current?.scrollTo({ top: 0 });
   }, [match?.log.length]);
 
+  useEffect(() => {
+    setHighlight(null);
+  }, [pendingKey]);
+
   if (!match || !career) return null;
   const position = getPositionInfo(career.player.position);
   const myClub = match.kind === 'national' ? null : getClub(career.clubId);
+  const oppClub = findClub(match.oppClubId);
+  const myColor = myClub?.colors.primary ?? '#2563eb';
+  const oppPrimary = oppClub?.colors.primary ?? '#dc2626';
+  const oppColor = colorDistance(myColor, oppPrimary) < 110 ? (oppClub && colorDistance(myColor, oppClub.colors.secondary) >= 110 ? oppClub.colors.secondary : '#e2e8f0') : oppPrimary;
   const left = match.home;
   const minuteLabel = match.minute > 90 ? `90+${match.minute - 90}'` : `${match.minute}'`;
   const momentumPct = 50 + match.momentum;
+  const handleChoose = (id: string): void => {
+    setHighlight(null);
+    choose(id);
+  };
 
   return (
     <div className="pt-safe pb-safe fixed inset-0 z-[60] overflow-y-auto bg-slate-950 scrollbar-thin" role="dialog" aria-modal="true" aria-label="Match en direct">
-      <div className="mx-auto max-w-4xl space-y-3 p-3 sm:p-5">
+      <div className="mx-auto max-w-7xl space-y-3 p-3 sm:p-5">
         {/* Tableau d'affichage */}
         <header className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
           <p className="text-center text-[11px] uppercase tracking-wide text-slate-400">
@@ -187,6 +316,7 @@ export function LiveMatchScreen() {
               {left ? <TeamBadge clubId={match.oppClubId} flag={match.oppFlag} short={match.oppShort} /> : myClub ? <ClubCrest club={myClub} size={40} /> : <TeamBadge clubId={null} flag={null} short={match.myShort} />}
             </div>
           </div>
+          <ConditionsBar match={match} />
           <div className="mt-3 grid gap-2 text-[11px] text-slate-400 sm:grid-cols-2">
             <div>
               <div className="mb-1 flex justify-between">
@@ -213,107 +343,112 @@ export function LiveMatchScreen() {
           </div>
         </header>
 
-        <div className="grid gap-3 md:grid-cols-[auto_1fr]">
-          {/* Terrain & joueur */}
-          <section className="flex gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-3 md:flex-col">
-            <MiniPitch match={match} position={position} />
-            <div className="min-w-0 flex-1 space-y-2 text-xs">
-              <p className="font-semibold text-slate-200">
-                {career.player.firstName} {career.player.lastName} · {position.code}
-              </p>
-              <p className="text-slate-400">{match.onPitch ? 'Sur le terrain' : match.participation === 'sub' && match.minute < match.enterMinute ? `Sur le banc (entrée vers ${match.enterMinute}')` : 'Sorti'}</p>
-              <div>
-                <div className="mb-1 flex items-center justify-between text-slate-400">
-                  <span className="inline-flex items-center gap-1">
-                    <Zap className="h-3 w-3" /> Énergie
-                  </span>
-                  <span className="tabular-nums">{Math.round(match.energy)} %</span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-slate-700">
-                  <div className={`h-full ${match.energy < 35 ? 'bg-red-500' : match.energy < 60 ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${match.energy}%` }} />
-                </div>
-              </div>
-              <p className="text-slate-300">
-                ⚽ {match.goals} · 🅰️ {match.assists}
-                {match.yellow && ' · 🟨'}
-                {match.red && ' · 🟥'}
-              </p>
-              {match.instruction && <p className="rounded-lg bg-violet-500/10 p-2 text-violet-200">Consigne : « {match.instruction} »</p>}
-            </div>
-          </section>
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:items-start">
+        {/* Terrain tactique 2D */}
+        <section className="min-w-0 space-y-2 lg:sticky lg:top-3 rounded-2xl border border-slate-800 bg-slate-900 p-2 sm:p-3" aria-label="Terrain tactique">
+          <TacticalPitch match={match} position={career.player.position} highlight={highlight} myColor={myColor} oppColor={oppColor} />
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <PitchLegend match={match} />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs">
+            <span className="font-semibold text-slate-200">
+              {career.player.firstName} {career.player.lastName} · {position.code}
+            </span>
+            <span className="text-slate-400">{match.onPitch ? 'Sur le terrain' : match.participation === 'sub' && match.minute < match.enterMinute ? `Sur le banc (entrée vers ${match.enterMinute}')` : 'Sorti'}</span>
+            <span className="flex min-w-36 flex-1 items-center gap-2 text-slate-400">
+              <Zap className="h-3 w-3" aria-hidden />
+              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-700" role="meter" aria-label="Énergie" aria-valuenow={Math.round(match.energy)} aria-valuemin={0} aria-valuemax={100}>
+                <span className={`block h-full ${match.energy < 35 ? 'bg-red-500' : match.energy < 60 ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${match.energy}%` }} />
+              </span>
+              <span className="tabular-nums">{Math.round(match.energy)} %</span>
+            </span>
+            <span className="text-slate-300">
+              ⚽ {match.goals} · 🅰️ {match.assists}
+              {match.yellow && ' · 🟨'}
+              {match.red && ' · 🟥'}
+            </span>
+          </div>
+          {match.instruction && <p className="mx-1 rounded-lg bg-violet-500/10 p-2 text-xs text-violet-200">Consigne : « {match.instruction} »</p>}
+        </section>
 
-          {/* Moment clé / commentaire */}
-          <section className="space-y-3">
-            {match.pending && (
-              <div className="rounded-2xl border-2 border-amber-400/70 bg-amber-500/10 p-4 shadow-lg shadow-amber-500/10">
-                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-amber-300">
-                  <Target className="h-4 w-4" /> Moment clé · {match.minute}' · {match.pending.zone}
-                </p>
-                <h3 className="mt-1 text-xl font-bold">{match.pending.title}</h3>
-                <p className="mt-1 text-sm text-slate-300">{match.pending.context}</p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {match.pending.options.map((o) => (
-                    <button
-                      key={o.id}
-                      type="button"
-                      onClick={() => choose(o.id)}
-                      className="flex min-h-16 flex-col rounded-xl border border-slate-600 bg-slate-900 p-3 text-left transition-colors hover:border-amber-300 active:scale-[0.99]"
-                    >
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="font-semibold">{o.label}</span>
-                        <span className="text-sm font-bold tabular-nums">{Math.round(o.prob * 100)} %</span>
-                      </span>
-                      <span className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-700">
-                        <span className={`block h-full ${probColor(o.prob)}`} style={{ width: `${o.prob * 100}%` }} />
-                      </span>
-                      <span className="mt-1.5 text-xs text-slate-400">{o.description}</span>
-                      {o.risk && <span className="mt-0.5 text-[11px] text-red-300">⚠ {o.risk}</span>}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {match.finished && <PostMatch match={match} />}
-
-            {!match.finished && (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex rounded-xl bg-slate-800 p-1" role="group" aria-label="Vitesse">
-                  {(['x1', 'x2', 'instant'] as const).map((sp) => (
-                    <button
-                      key={sp}
-                      type="button"
-                      onClick={() => setSpeed(sp)}
-                      className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${speed === sp ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'}`}
-                    >
-                      {sp === 'instant' ? 'Instantané' : sp}
-                    </button>
-                  ))}
-                </div>
-                <Button variant="secondary" icon={paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} onClick={() => setPaused((p) => !p)} disabled={!!match.pending}>
-                  {paused ? 'Reprendre' : 'Pause'}
-                </Button>
-                <Button variant="secondary" icon={<SkipForward className="h-4 w-4" />} onClick={skip} disabled={!!match.pending}>
-                  Prochain temps fort
-                </Button>
-                <Button variant="ghost" icon={<FastForward className="h-4 w-4" />} onClick={autoFinish}>
-                  Simuler la fin
-                </Button>
-              </div>
-            )}
-
-            <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Commentaire en direct</h4>
-              <ol ref={logRef} className="max-h-72 space-y-1 overflow-y-auto pr-1 text-sm scrollbar-thin" aria-live="polite">
-                {match.log.map((l, i) => (
-                  <li key={match.log.length - i} className={`flex gap-2 rounded-md px-2 py-1 ${LOG_STYLE[l.type]}`}>
-                    <span className="w-9 shrink-0 tabular-nums text-slate-500">{l.minute}'</span>
-                    <span>{l.text}</span>
-                  </li>
+        <div className="min-w-0 space-y-3">
+        {/* Moment clé */}
+        {match.pending && (
+          <section className="rounded-2xl border-2 border-amber-400/70 bg-amber-500/10 p-4 shadow-lg shadow-amber-500/10">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-amber-300">
+              <Target className="h-4 w-4" /> Moment clé · {match.minute}' · {match.pending.zone}
+            </p>
+            <h3 className="mt-1 text-xl font-bold">{match.pending.title}</h3>
+            <p className="mt-1 text-sm text-slate-300">{match.pending.context}</p>
+            {match.pending.picker ? (
+              <SetPiecePanel key={pendingKey ?? 'sp'} moment={match.pending} onHighlight={setHighlight} onChoose={handleChoose} />
+            ) : (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2" onMouseLeave={() => setHighlight(null)}>
+                {match.pending.options.map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    onClick={() => handleChoose(o.id)}
+                    onMouseEnter={() => setHighlight(o.id)}
+                    onFocus={() => setHighlight(o.id)}
+                    className="flex min-h-16 flex-col rounded-xl border border-slate-600 bg-slate-900 p-3 text-left transition-colors hover:border-amber-300 active:scale-[0.99]"
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">{o.label}</span>
+                      <span className="text-sm font-bold tabular-nums">{Math.round(o.prob * 100)} %</span>
+                    </span>
+                    <span className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-700">
+                      <span className={`block h-full ${probColor(o.prob)}`} style={{ width: `${o.prob * 100}%` }} />
+                    </span>
+                    <span className="mt-1.5 text-xs text-slate-400">{o.description}</span>
+                    {o.risk && <span className="mt-0.5 text-[11px] text-red-300">⚠ {o.risk}</span>}
+                  </button>
                 ))}
-              </ol>
-            </div>
+              </div>
+            )}
           </section>
+        )}
+
+        {match.finished && <PostMatch match={match} />}
+
+        {!match.finished && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-xl bg-slate-800 p-1" role="group" aria-label="Vitesse">
+              {(['x1', 'x2', 'instant'] as const).map((sp) => (
+                <button
+                  key={sp}
+                  type="button"
+                  onClick={() => setSpeed(sp)}
+                  className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${speed === sp ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'}`}
+                >
+                  {sp === 'instant' ? 'Instantané' : sp}
+                </button>
+              ))}
+            </div>
+            <Button variant="secondary" icon={paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} onClick={() => setPaused((p) => !p)} disabled={!!match.pending}>
+              {paused ? 'Reprendre' : 'Pause'}
+            </Button>
+            <Button variant="secondary" icon={<SkipForward className="h-4 w-4" />} onClick={skip} disabled={!!match.pending}>
+              Prochain temps fort
+            </Button>
+            <Button variant="ghost" icon={<FastForward className="h-4 w-4" />} onClick={autoFinish}>
+              Simuler la fin
+            </Button>
+          </div>
+        )}
+
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Commentaire en direct</h4>
+          <ol ref={logRef} className="max-h-72 space-y-1 overflow-y-auto pr-1 text-sm scrollbar-thin" aria-live="polite">
+            {match.log.map((l, i) => (
+              <li key={match.log.length - i} className={`flex gap-2 rounded-md px-2 py-1 ${LOG_STYLE[l.type]}`}>
+                <span className="w-9 shrink-0 tabular-nums text-slate-500">{l.minute}'</span>
+                <span>{l.text}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+        </div>
         </div>
       </div>
     </div>
