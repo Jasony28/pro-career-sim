@@ -72,7 +72,7 @@ export function EditorScreen() {
               aria-label="Nom du pack"
               value={pack.name}
               onChange={(e) => update({ ...pack, name: e.target.value })}
-              className="w-full max-w-xs rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-sm font-semibold"
+              className="w-full max-w-xs rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-sm font-semibold"
             />
           </div>
           <Button onClick={save} icon={<Save className="h-4 w-4" />} disabled={!dirty}>
@@ -101,7 +101,7 @@ export function EditorScreen() {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-5">
-        <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-slate-800/70 p-1">
+        <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-slate-900/90 p-1">
           {(
             [
               ['clubs', `Clubs (${Object.keys(pack.clubs).length} modifiés)`],
@@ -115,7 +115,7 @@ export function EditorScreen() {
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`min-h-10 shrink-0 rounded-lg px-3 text-sm font-semibold ${tab === id ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-slate-700'}`}
+              className={`min-h-11 shrink-0 rounded-lg px-3 text-sm font-semibold ${tab === id ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-slate-700'}`}
             >
               {label}
             </button>
@@ -139,7 +139,7 @@ function ClubsEditor({ pack, onChange }: { pack: EditorPack; onChange: (p: Edito
     <Card
       title="Clubs"
       action={
-        <select aria-label="Championnat" value={leagueId} onChange={(e) => setLeagueId(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-sm">
+        <select aria-label="Championnat" value={leagueId} onChange={(e) => setLeagueId(e.target.value)} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-sm">
           {LEAGUES.map((l) => (
             <option key={l.id} value={l.id}>
               {l.flag} {l.name}
@@ -164,11 +164,11 @@ function ClubsEditor({ pack, onChange }: { pack: EditorPack; onChange: (p: Edito
           };
           const set = (patch: Parameters<typeof setClubOverride>[2]) => onChange(setClubOverride(pack, c.id, patch));
           return (
-            <li key={c.id} className={`rounded-xl border p-3 ${pack.clubs[c.id] ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-slate-700 bg-slate-900/50'}`}>
+            <li key={c.id} className={`rounded-xl border p-3 ${pack.clubs[c.id] ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-white/10 bg-slate-950/60'}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <ClubCrest club={{ ...base, name: v.name, shortName: v.shortName, colors: { primary: v.primary, secondary: v.secondary } }} size={34} />
-                <input aria-label="Nom" value={v.name} onChange={(e) => set({ name: e.target.value })} className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-sm" />
-                <input aria-label="Nom court" value={v.shortName} onChange={(e) => set({ shortName: e.target.value })} className="w-24 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-sm" />
+                <input aria-label="Nom" value={v.name} onChange={(e) => set({ name: e.target.value })} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-sm" />
+                <input aria-label="Nom court" value={v.shortName} onChange={(e) => set({ shortName: e.target.value })} className="w-24 rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-sm" />
                 <input aria-label="Couleur principale" type="color" value={v.primary} onChange={(e) => set({ colors: { primary: e.target.value, secondary: v.secondary } })} className="h-8 w-10 rounded" />
                 <input aria-label="Couleur secondaire" type="color" value={v.secondary} onChange={(e) => set({ colors: { primary: v.primary, secondary: e.target.value } })} className="h-8 w-10 rounded" />
                 {pack.clubs[c.id] && (
@@ -194,7 +194,7 @@ function NumberField({ label, value, step, onChange }: { label: string; value: n
   return (
     <label className="flex flex-col gap-1">
       {label}
-      <input type="number" value={value} step={step} onChange={(e) => onChange(Number(e.target.value) || 0)} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-slate-100" />
+      <input type="number" value={value} step={step} onChange={(e) => onChange(Number(e.target.value) || 0)} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-sm text-slate-100" />
     </label>
   );
 }
@@ -207,39 +207,39 @@ function PlayersEditor({ pack, onChange }: { pack: EditorPack; onChange: (p: Edi
   const set = (i: number, patch: Partial<CustomStar>) => onChange({ ...pack, stars: pack.stars.map((s, k) => (k === i ? { ...s, ...patch } : s)) });
   const sortedClubs = useMemo(() => [...CLUBS].sort((a, b) => a.name.localeCompare(b.name, 'fr')), []);
   return (
-    <Card title="Joueurs personnalisés" icon={<Users className="h-4 w-4" />} action={<Button className="min-h-9 px-3 text-xs" onClick={add} icon={<Plus className="h-4 w-4" />} disabled={pack.stars.length >= 60}>Ajouter</Button>}>
+    <Card title="Joueurs personnalisés" icon={<Users className="h-4 w-4" />} action={<Button className="min-h-11 px-3 text-xs" onClick={add} icon={<Plus className="h-4 w-4" />} disabled={pack.stars.length >= 60}>Ajouter</Button>}>
       {pack.stars.length === 0 ? (
         <p className="text-sm text-slate-400">Ajoute tes propres stars : elles évolueront dans le monde simulé de tes prochaines carrières.</p>
       ) : (
         <ul className="space-y-2">
           {pack.stars.map((s, i) => (
-            <li key={i} className="grid gap-2 rounded-xl border border-slate-700 bg-slate-900/50 p-3 text-xs sm:grid-cols-[1fr_1fr_auto_auto_1.4fr_auto_auto_auto]">
-              <input aria-label="Prénom" value={s.firstName} onChange={(e) => set(i, { firstName: e.target.value })} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1" />
-              <input aria-label="Nom" value={s.lastName} onChange={(e) => set(i, { lastName: e.target.value })} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1" />
-              <select aria-label="Nationalité" value={s.nationality} onChange={(e) => set(i, { nationality: e.target.value })} className="rounded-lg border border-slate-700 bg-slate-900 px-1 py-1">
+            <li key={i} className="grid gap-2 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-xs sm:grid-cols-[1fr_1fr_auto_auto_1.4fr_auto_auto_auto]">
+              <input aria-label="Prénom" value={s.firstName} onChange={(e) => set(i, { firstName: e.target.value })} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1" />
+              <input aria-label="Nom" value={s.lastName} onChange={(e) => set(i, { lastName: e.target.value })} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1" />
+              <select aria-label="Nationalité" value={s.nationality} onChange={(e) => set(i, { nationality: e.target.value })} className="rounded-lg border border-white/10 bg-slate-900 px-1 py-1">
                 {NATIONS.map((n) => (
                   <option key={n.code} value={n.code}>
                     {n.flag} {n.code}
                   </option>
                 ))}
               </select>
-              <select aria-label="Poste" value={s.position} onChange={(e) => set(i, { position: e.target.value as Position })} className="rounded-lg border border-slate-700 bg-slate-900 px-1 py-1">
+              <select aria-label="Poste" value={s.position} onChange={(e) => set(i, { position: e.target.value as Position })} className="rounded-lg border border-white/10 bg-slate-900 px-1 py-1">
                 {POSITIONS.map((p) => (
                   <option key={p} value={p}>
                     {p}
                   </option>
                 ))}
               </select>
-              <select aria-label="Club" value={s.clubId} onChange={(e) => set(i, { clubId: e.target.value })} className="rounded-lg border border-slate-700 bg-slate-900 px-1 py-1">
+              <select aria-label="Club" value={s.clubId} onChange={(e) => set(i, { clubId: e.target.value })} className="rounded-lg border border-white/10 bg-slate-900 px-1 py-1">
                 {sortedClubs.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
               </select>
-              <input aria-label="Âge" type="number" min={16} max={38} value={s.age} onChange={(e) => set(i, { age: Number(e.target.value) || 16 })} className="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1" />
-              <input aria-label="GEN" type="number" min={60} max={97} value={s.gen} onChange={(e) => set(i, { gen: Number(e.target.value) || 60 })} className="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1" />
-              <button type="button" aria-label="Supprimer le joueur" className="rounded-lg p-1.5 text-red-300 hover:bg-red-500/10" onClick={() => onChange({ ...pack, stars: pack.stars.filter((_, k) => k !== i) })}>
+              <input aria-label="Âge" type="number" min={16} max={38} value={s.age} onChange={(e) => set(i, { age: Number(e.target.value) || 16 })} className="w-16 rounded-lg border border-white/10 bg-slate-900 px-2 py-1" />
+              <input aria-label="GEN" type="number" min={60} max={97} value={s.gen} onChange={(e) => set(i, { gen: Number(e.target.value) || 60 })} className="w-16 rounded-lg border border-white/10 bg-slate-900 px-2 py-1" />
+              <button type="button" aria-label="Supprimer le joueur" className="rounded-lg p-1.5 text-rose-300 hover:bg-rose-500/10" onClick={() => onChange({ ...pack, stars: pack.stars.filter((_, k) => k !== i) })}>
                 <Trash2 className="h-4 w-4" />
               </button>
             </li>
@@ -262,15 +262,15 @@ function JsonEditor({ pack, onChange }: { pack: EditorPack; onChange: (p: Editor
     }
   };
   return (
-    <Card title="JSON brut" icon={<Braces className="h-4 w-4" />} action={error ? <Badge className="bg-red-500/20 text-red-200">Erreur</Badge> : <Badge>Format pro-career-sim-pack v1</Badge>}>
+    <Card title="JSON brut" icon={<Braces className="h-4 w-4" />} action={error ? <Badge className="bg-rose-500/20 text-rose-200">Erreur</Badge> : <Badge>Format pro-career-sim-pack v1</Badge>}>
       <textarea
         aria-label="Contenu JSON du pack"
         value={text}
         onChange={(e) => setText(e.target.value)}
         spellCheck={false}
-        className="h-[420px] w-full rounded-xl border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-200"
+        className="h-[420px] w-full rounded-xl border border-white/10 bg-slate-950 p-3 font-mono text-xs text-slate-200"
       />
-      {error && <p className="mt-2 text-sm text-red-300">{error}</p>}
+      {error && <p className="mt-2 text-sm text-rose-300">{error}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         <Button onClick={apply}>Valider le JSON</Button>
         <Button variant="ghost" onClick={() => setText(JSON.stringify(pack, null, 2))}>

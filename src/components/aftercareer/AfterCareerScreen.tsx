@@ -107,7 +107,7 @@ export function AfterCareerScreen() {
 
 function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ id: T; label: string }> }) {
   return (
-    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-slate-800/70 p-1 scrollbar-thin">
+    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-slate-900/90 p-1 scrollbar-thin">
       {items.map((it) => (
         <button
           key={it.id}
@@ -115,7 +115,7 @@ function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange
           role="tab"
           aria-selected={value === it.id}
           onClick={() => onChange(it.id)}
-          className={`min-h-10 shrink-0 rounded-lg px-3 text-sm font-semibold transition-colors ${value === it.id ? 'bg-indigo-500 text-white' : 'text-slate-300 hover:bg-slate-700'}`}
+          className={`min-h-11 shrink-0 rounded-lg px-3 text-sm font-semibold transition-colors ${value === it.id ? 'bg-indigo-500 text-white' : 'text-slate-300 hover:bg-slate-700'}`}
         >
           {it.label}
         </button>
@@ -136,7 +136,7 @@ function JournalCard({ ac }: { ac: AfterCareerState }) {
               <span className="shrink-0 text-xs text-slate-500">
                 {l.year} S{l.week}
               </span>
-              <span className={l.tone === 'good' ? 'text-emerald-300' : l.tone === 'bad' ? 'text-red-300' : 'text-slate-300'}>{l.text}</span>
+              <span className={l.tone === 'good' ? 'text-emerald-300' : l.tone === 'bad' ? 'text-rose-300' : 'text-slate-300'}>{l.text}</span>
             </li>
           ))}
         </ul>
@@ -154,7 +154,7 @@ function HistoryCard({ ac }: { ac: AfterCareerState }) {
       ) : (
         <ul className="space-y-1.5 text-sm">
           {[...ac.history].reverse().map((h, i) => (
-            <li key={i} className="rounded-lg bg-slate-900/50 px-3 py-2">
+            <li key={i} className="rounded-lg bg-slate-950/60 px-3 py-2">
               <p className="font-semibold">
                 {h.year} · {h.label}
               </p>
@@ -185,8 +185,8 @@ function LeagueTable({ league, clubId }: { league: MgmtLeague; clubId: string })
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={r.clubId} className={`border-t border-slate-700/40 ${r.clubId === clubId ? 'bg-indigo-500/15 font-semibold' : ''}`}>
-              <td className={`py-1.5 ${i < 2 && !league.youth && league.tier > 1 ? 'text-emerald-300' : i >= n - 3 && !league.youth ? 'text-red-300' : 'text-slate-400'}`}>{i + 1}</td>
+            <tr key={r.clubId} className={`border-t border-white/10 ${r.clubId === clubId ? 'bg-indigo-500/15 font-semibold' : ''}`}>
+              <td className={`py-1.5 ${i < 2 && !league.youth && league.tier > 1 ? 'text-emerald-300' : i >= n - 3 && !league.youth ? 'text-rose-300' : 'text-slate-400'}`}>{i + 1}</td>
               <td className="py-1.5">{getClub(r.clubId).name}</td>
               <td className="py-1.5 text-right">{r.played}</td>
               <td className="py-1.5 text-right text-slate-400">
@@ -219,7 +219,7 @@ function MatchCard({ ac }: { ac: AfterCareerState }) {
   return (
     <Card title="Matchs" icon={<Shield className="h-4 w-4" />}>
       {next && club ? (
-        <div className="flex items-center gap-3 rounded-xl bg-slate-900/50 p-3">
+        <div className="flex items-center gap-3 rounded-xl bg-slate-950/60 p-3">
           <ClubCrest club={getClub(club.clubId)} size={36} />
           <div className="min-w-0 flex-1 text-center">
             <p className="text-xs text-slate-400">Journée {next.round} · {next.home ? 'à domicile' : 'à l\'extérieur'}</p>
@@ -248,7 +248,7 @@ function MatchCard({ ac }: { ac: AfterCareerState }) {
       {ac.cups.length > 0 && (
         <ul className="mt-3 space-y-1 text-xs">
           {ac.cups.map((c) => (
-            <li key={c.name} className="flex justify-between gap-2 border-t border-slate-700/40 pt-1">
+            <li key={c.name} className="flex justify-between gap-2 border-t border-white/10 pt-1">
               <span className="text-slate-300">{c.name}</span>
               <span className={c.won ? 'text-amber-300' : c.alive ? 'text-emerald-300' : 'text-slate-500'}>{c.won ? 'Vainqueur !' : c.alive ? `En lice (tour ${c.round + 1}/${c.weeks.length})` : 'Éliminé'}</span>
             </li>
@@ -326,7 +326,7 @@ function JobOffers({ career, ac }: { career: Career; ac: AfterCareerState }) {
         ) : (
           <ul className="space-y-2">
             {ac.jobOffers.map((o, i) => (
-              <li key={`${o.clubId}-${i}`} className="flex items-center gap-3 rounded-xl bg-slate-900/50 p-3">
+              <li key={`${o.clubId}-${i}`} className="flex items-center gap-3 rounded-xl bg-slate-950/60 p-3">
                 <ClubCrest club={getClub(o.clubId)} size={36} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">
@@ -337,7 +337,7 @@ function JobOffers({ career, ac }: { career: Career; ac: AfterCareerState }) {
                     {o.youth ? 'Championnat U19' : getLeague(o.leagueId).name} · salaire {formatMoneyShort(coachWeeklyWage(o.leagueId, o.youth))}/sem.
                   </p>
                 </div>
-                <Button className="min-h-9 px-3 text-xs" onClick={() => act((c, rng) => (c.afterCareer?.club ? acceptNewJob(c, i, rng) : takeCoachJob(c, i, rng)))}>
+                <Button className="min-h-11 px-3 text-xs" onClick={() => act((c, rng) => (c.afterCareer?.club ? acceptNewJob(c, i, rng) : takeCoachJob(c, i, rng)))}>
                   Signer
                 </Button>
               </li>
@@ -361,7 +361,7 @@ function DiplomaCard({ career, children }: { career: Career; children?: ReactNod
     <Card title="Diplômes UEFA" icon={<GraduationCap className="h-4 w-4" />}>
       <ol className="space-y-1.5 text-sm">
         {DIPLOMAS.slice(1).map((d) => (
-          <li key={d.level} className={`flex justify-between gap-2 rounded-lg px-3 py-1.5 ${career.diplomas.level >= d.level ? 'bg-emerald-500/10 text-emerald-200' : 'bg-slate-900/50 text-slate-400'}`}>
+          <li key={d.level} className={`flex justify-between gap-2 rounded-lg px-3 py-1.5 ${career.diplomas.level >= d.level ? 'bg-emerald-500/10 text-emerald-200' : 'bg-slate-950/60 text-slate-400'}`}>
             <span>{d.name}</span>
             <span className="text-xs">{d.access}</span>
           </li>
@@ -416,7 +416,7 @@ function TacticsCard({ club }: { club: MgmtClub }) {
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={active} className={`min-h-9 rounded-lg px-3 text-sm font-semibold transition-colors ${active ? 'bg-indigo-500 text-white' : 'bg-slate-700/70 text-slate-200 hover:bg-slate-600'}`}>
+    <button type="button" onClick={onClick} aria-pressed={active} className={`min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors ${active ? 'bg-indigo-500 text-white' : 'bg-slate-700/70 text-slate-200 hover:bg-slate-600'}`}>
       {children}
     </button>
   );
@@ -437,10 +437,10 @@ function LineupCard({ club }: { club: MgmtClub }) {
   const sorted = [...club.squad].sort((a, b) => Number(b.starter) - Number(a.starter) || b.gen - a.gen);
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-      <Card title={`Onze aligné (${club.formation})`} icon={<Users className="h-4 w-4" />} action={<Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={() => act((c) => (c.afterCareer?.club ? (autoSelect(c.afterCareer.club.squad, c.afterCareer.club.formation), 'Meilleur onze sélectionné.') : ''))}>Auto</Button>}>
+      <Card title={`Onze aligné (${club.formation})`} icon={<Users className="h-4 w-4" />} action={<Button variant="secondary" className="min-h-11 px-3 text-xs" onClick={() => act((c) => (c.afterCareer?.club ? (autoSelect(c.afterCareer.club.squad, c.afterCareer.club.formation), 'Meilleur onze sélectionné.') : ''))}>Auto</Button>}>
         <ul className="space-y-1 text-sm">
           {xi.map((x, i) => (
-            <li key={i} className="flex items-center justify-between gap-2 border-b border-slate-700/40 py-1 last:border-0">
+            <li key={i} className="flex items-center justify-between gap-2 border-b border-white/10 py-1 last:border-0">
               <span className="w-10 text-xs font-bold text-slate-500">{x.slot}</span>
               <span className={`min-w-0 flex-1 truncate ${x.player && x.player.position !== x.slot ? 'text-amber-200' : ''}`}>{x.player?.name ?? '—'}</span>
               <span className="font-semibold tabular-nums">{x.rating || '—'}</span>
@@ -453,7 +453,7 @@ function LineupCard({ club }: { club: MgmtClub }) {
         <ul className="max-h-[560px] space-y-1 overflow-y-auto pr-1 scrollbar-thin">
           {sorted.map((p) => (
             <PlayerRow key={p.id} p={p}>
-              <Button variant={p.starter ? 'primary' : 'ghost'} className="min-h-8 px-2.5 text-xs" disabled={p.injuredWeeks > 0} onClick={() => toggle(p.id)}>
+              <Button variant={p.starter ? 'primary' : 'ghost'} className="min-h-11 px-2.5 text-xs" disabled={p.injuredWeeks > 0} onClick={() => toggle(p.id)}>
                 {p.starter ? 'Titulaire' : 'Remplaçant'}
               </Button>
             </PlayerRow>
@@ -466,12 +466,12 @@ function LineupCard({ club }: { club: MgmtClub }) {
 
 function PlayerRow({ p, children }: { p: MgmtPlayer; children?: ReactNode }) {
   return (
-    <li className="flex items-center gap-2 rounded-lg bg-slate-900/50 px-2.5 py-1.5 text-sm">
+    <li className="flex items-center gap-2 rounded-lg bg-slate-950/60 px-2.5 py-1.5 text-sm">
       <span className="w-9 shrink-0 text-xs font-bold text-slate-400">{p.position}</span>
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
           {p.name}
-          {p.injuredWeeks > 0 && <span className="ml-1 text-xs text-red-300">blessé {p.injuredWeeks} sem.</span>}
+          {p.injuredWeeks > 0 && <span className="ml-1 text-xs text-rose-300">blessé {p.injuredWeeks} sem.</span>}
         </p>
         <p className="text-[11px] text-slate-500">
           {p.age} ans · pot. {p.potential} · moral {Math.round(p.morale)} · {p.goals} but(s)
@@ -499,7 +499,7 @@ function MarketCard({ club, ac }: { club: MgmtClub; ac: AfterCareerState }) {
           <ul className="space-y-1">
             {club.market.map((p) => (
               <PlayerRow key={p.id} p={p}>
-                <Button className="min-h-8 px-2.5 text-xs" disabled={!open || p.fee > club.budget} onClick={() => act((c) => (c.afterCareer?.club ? buyPlayer(c.afterCareer.club, p.id) : ''))}>
+                <Button className="min-h-11 px-2.5 text-xs" disabled={!open || p.fee > club.budget} onClick={() => act((c) => (c.afterCareer?.club ? buyPlayer(c.afterCareer.club, p.id) : ''))}>
                   {formatMoneyShort(p.fee)}
                 </Button>
               </PlayerRow>
@@ -513,7 +513,7 @@ function MarketCard({ club, ac }: { club: MgmtClub; ac: AfterCareerState }) {
             .sort((a, b) => b.gen - a.gen)
             .map((p) => (
               <PlayerRow key={p.id} p={p}>
-                <Button variant="ghost" className="min-h-8 px-2.5 text-xs" disabled={!open} onClick={() => act((c, rng) => (c.afterCareer?.club ? sellPlayer(c.afterCareer.club, p.id, rng) : ''))}>
+                <Button variant="ghost" className="min-h-11 px-2.5 text-xs" disabled={!open} onClick={() => act((c, rng) => (c.afterCareer?.club ? sellPlayer(c.afterCareer.club, p.id, rng) : ''))}>
                   ~{formatMoneyShort(playerValue(p.gen, p.age))}
                 </Button>
               </PlayerRow>
@@ -576,7 +576,7 @@ function OwnerMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {clubs.map((id) => (
-              <li key={id} className="flex items-center gap-3 rounded-xl bg-slate-900/50 p-3">
+              <li key={id} className="flex items-center gap-3 rounded-xl bg-slate-950/60 p-3">
                 <ClubCrest club={getClub(id)} size={36} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{getClub(id).name}</p>
@@ -584,7 +584,7 @@ function OwnerMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
                     {getLeague(getClub(id).leagueId).name} · prestige {getClub(id).prestige}
                   </p>
                 </div>
-                <Button className="min-h-9 px-3 text-xs" onClick={() => act((c, rng) => buyClub(c, id, rng))}>
+                <Button className="min-h-11 px-3 text-xs" onClick={() => act((c, rng) => buyClub(c, id, rng))}>
                   {formatMoneyShort(clubPrice(id))}
                 </Button>
               </li>
@@ -626,11 +626,11 @@ function OwnerMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
             <StatRow label="Affluence attendue" value={`${attendance(club).toLocaleString('fr-FR')} / ${club.stadiumCapacity.toLocaleString('fr-FR')}`} />
             <div className="mt-3 flex flex-wrap gap-2">
               {[1_000_000, 5_000_000].map((amount) => (
-                <Button key={amount} variant="secondary" className="min-h-9 px-3 text-xs" disabled={career.finances.balance < amount} onClick={() => act((c) => injectFunds(c, amount))}>
+                <Button key={amount} variant="secondary" className="min-h-11 px-3 text-xs" disabled={career.finances.balance < amount} onClick={() => act((c) => injectFunds(c, amount))}>
                   Injecter {formatMoneyShort(amount)}
                 </Button>
               ))}
-              <Button variant="danger" className="min-h-9 px-3 text-xs" onClick={() => act((c) => sellClub(c))}>
+              <Button variant="danger" className="min-h-11 px-3 text-xs" onClick={() => act((c) => sellClub(c))}>
                 Revendre le club
               </Button>
             </div>
@@ -661,11 +661,11 @@ function OwnerMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
             ) : (
               <ul className="space-y-2">
                 {STADIUM_EXPANSIONS.map((e, i) => (
-                  <li key={e.label} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/50 px-3 py-2 text-sm">
+                  <li key={e.label} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 px-3 py-2 text-sm">
                     <span>
                       {e.label} <span className="text-xs text-slate-500">+{e.seats.toLocaleString('fr-FR')} places · {e.weeks} sem.</span>
                     </span>
-                    <Button className="min-h-8 px-2.5 text-xs" disabled={club.balance < e.seats * e.costPerSeat} onClick={() => act((c) => startExpansion(c, i))}>
+                    <Button className="min-h-11 px-2.5 text-xs" disabled={club.balance < e.seats * e.costPerSeat} onClick={() => act((c) => startExpansion(c, i))}>
                       {formatMoneyShort(e.seats * e.costPerSeat)}
                     </Button>
                   </li>
@@ -686,11 +686,11 @@ function OwnerMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
             <p className="mb-1 text-xs uppercase text-slate-500">Candidats disponibles</p>
             <ul className="space-y-2">
               {club.coachCandidates.map((c, i) => (
-                <li key={c.name} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/50 px-3 py-2 text-sm">
+                <li key={c.name} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 px-3 py-2 text-sm">
                   <span>
                     {c.name} <span className="text-xs text-slate-500">note {c.rating} · {formatMoneyShort(c.weeklyWage)}/sem.</span>
                   </span>
-                  <Button variant="secondary" className="min-h-8 px-2.5 text-xs" disabled={club.hiredCoach?.name === c.name} onClick={() => act((k) => hireCoach(k, i))}>
+                  <Button variant="secondary" className="min-h-11 px-2.5 text-xs" disabled={club.hiredCoach?.name === c.name} onClick={() => act((k) => hireCoach(k, i))}>
                     Embaucher
                   </Button>
                 </li>
@@ -704,7 +704,7 @@ function OwnerMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {[1, 2, 3].map((n) => (
-                <Button key={n} className="min-h-9 px-3 text-xs" disabled={club.balance < strengthPointCost(club.strength) * n} onClick={() => act((c) => investInSquad(c, n))}>
+                <Button key={n} className="min-h-11 px-3 text-xs" disabled={club.balance < strengthPointCost(club.strength) * n} onClick={() => act((c) => investInSquad(c, n))}>
                   +{n} ({formatMoneyShort(strengthPointCost(club.strength) * n)})
                 </Button>
               ))}
@@ -764,7 +764,7 @@ function AgentMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
               {a.offers.map((o) => {
                 const client = a.clients.find((c) => c.id === o.clientId);
                 return (
-                  <li key={o.id} className="rounded-xl bg-slate-900/50 p-3 text-sm">
+                  <li key={o.id} className="rounded-xl bg-slate-950/60 p-3 text-sm">
                     <p className="font-semibold">
                       {getClub(o.clubId).name} → {client?.name ?? '—'}
                     </p>
@@ -772,13 +772,13 @@ function AgentMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
                       Transfert {formatMoneyShort(o.fee)} · salaire {formatMoneyShort(o.weeklyWage)}/sem. sur {o.years} ans · ta commission ≈ <b className="text-emerald-300">{formatMoneyShort(offerCommission(o))}</b> · expire semaine {o.expiresWeek}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <Button className="min-h-8 px-2.5 text-xs" onClick={() => act((c, rng) => answerOffer(c, o.id, 'accept', rng))}>
+                      <Button className="min-h-11 px-2.5 text-xs" onClick={() => act((c, rng) => answerOffer(c, o.id, 'accept', rng))}>
                         Accepter
                       </Button>
-                      <Button variant="secondary" className="min-h-8 px-2.5 text-xs" disabled={a.actionsLeft <= 0} onClick={() => act((c, rng) => answerOffer(c, o.id, 'push', rng))}>
+                      <Button variant="secondary" className="min-h-11 px-2.5 text-xs" disabled={a.actionsLeft <= 0} onClick={() => act((c, rng) => answerOffer(c, o.id, 'push', rng))}>
                         Faire monter les enchères
                       </Button>
-                      <Button variant="ghost" className="min-h-8 px-2.5 text-xs" onClick={() => act((c, rng) => answerOffer(c, o.id, 'reject', rng))}>
+                      <Button variant="ghost" className="min-h-11 px-2.5 text-xs" onClick={() => act((c, rng) => answerOffer(c, o.id, 'reject', rng))}>
                         Refuser
                       </Button>
                     </div>
@@ -798,7 +798,7 @@ function AgentMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
           ) : (
             <ul className="space-y-1.5">
               {a.clients.map((c) => (
-                <li key={c.id} className="flex items-center gap-3 rounded-lg bg-slate-900/50 px-3 py-2 text-sm">
+                <li key={c.id} className="flex items-center gap-3 rounded-lg bg-slate-950/60 px-3 py-2 text-sm">
                   <span className="w-9 text-xs font-bold text-slate-400">{c.position}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{c.name}</p>
@@ -807,7 +807,7 @@ function AgentMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
                     </p>
                   </div>
                   <span className="text-base font-black tabular-nums">{Math.floor(c.gen)}</span>
-                  <Button variant="ghost" className="min-h-8 px-2.5 text-xs" disabled={a.actionsLeft <= 0} onClick={() => act((k) => careForClient(k, c.id))}>
+                  <Button variant="ghost" className="min-h-11 px-2.5 text-xs" disabled={a.actionsLeft <= 0} onClick={() => act((k) => careForClient(k, c.id))}>
                     Rendre visite
                   </Button>
                 </li>
@@ -821,11 +821,11 @@ function AgentMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
           <Card title="Missions de scouting" icon={<Search className="h-4 w-4" />}>
             <ul className="space-y-2">
               {SCOUT_REGIONS.map((r) => (
-                <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/50 px-3 py-2 text-sm">
+                <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 px-3 py-2 text-sm">
                   <span>
                     {r.label} <span className="text-xs text-slate-500">talent {'★'.repeat(r.talent)}</span>
                   </span>
-                  <Button className="min-h-8 px-2.5 text-xs" disabled={a.actionsLeft <= 0 || career.finances.balance < r.cost} onClick={() => act((c, rng) => scoutRegion(c, r.id, rng))}>
+                  <Button className="min-h-11 px-2.5 text-xs" disabled={a.actionsLeft <= 0 || career.finances.balance < r.cost} onClick={() => act((c, rng) => scoutRegion(c, r.id, rng))}>
                     {formatMoneyShort(r.cost)}
                   </Button>
                 </li>
@@ -840,7 +840,7 @@ function AgentMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
                 {a.prospects.map((p) => {
                   const [lo, hi] = potentialRange(p);
                   return (
-                    <li key={p.id} className="rounded-lg bg-slate-900/50 px-3 py-2 text-sm">
+                    <li key={p.id} className="rounded-lg bg-slate-950/60 px-3 py-2 text-sm">
                       <div className="flex items-center justify-between gap-2">
                         <span className="min-w-0 truncate font-medium">
                           {p.name} <span className="text-xs text-slate-500">{p.position} · {p.age} ans · {getClub(p.clubId).shortName}</span>
@@ -850,10 +850,10 @@ function AgentMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
                         </span>
                       </div>
                       <div className="mt-1.5 flex flex-wrap gap-2">
-                        <Button variant="secondary" className="min-h-8 px-2.5 text-xs" disabled={a.actionsLeft <= 0 || p.scouted >= 3} onClick={() => act((c) => observeProspect(c, p.id))}>
+                        <Button variant="secondary" className="min-h-11 px-2.5 text-xs" disabled={a.actionsLeft <= 0 || p.scouted >= 3} onClick={() => act((c) => observeProspect(c, p.id))}>
                           Observer ({p.scouted}/3)
                         </Button>
-                        <Button className="min-h-8 px-2.5 text-xs" disabled={a.actionsLeft <= 0 || career.finances.balance < p.signingBonus} onClick={() => act((c, rng) => signProspect(c, p.id, rng))}>
+                        <Button className="min-h-11 px-2.5 text-xs" disabled={a.actionsLeft <= 0 || career.finances.balance < p.signingBonus} onClick={() => act((c, rng) => signProspect(c, p.id, rng))}>
                           Signer ({formatMoneyShort(p.signingBonus)} · {Math.round(signChance(a, p) * 100)} %)
                         </Button>
                       </div>

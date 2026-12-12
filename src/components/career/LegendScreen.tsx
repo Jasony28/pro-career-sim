@@ -67,7 +67,7 @@ export function LegendScreen() {
           <Crown className="mx-auto h-10 w-10 text-amber-300" />
           <p className="mt-2 text-2xl font-black text-amber-200">{title}</p>
           <p className="mt-1 text-5xl font-black tabular-nums">{score}</p>
-          <p className="text-xs uppercase tracking-wide text-slate-400">points de légende</p>
+          <p className="text-xs uppercase tracking-wider text-slate-400">points de légende</p>
         </div>
 
         <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -81,14 +81,14 @@ export function LegendScreen() {
             ['Ballons d\'Or', totals.ballonsDor],
             ['Valeur max', formatMoneyShort(totals.peakValue)],
           ].map(([label, value]) => (
-            <div key={String(label)} className="rounded-xl bg-slate-800/70 p-3 text-center">
+            <div key={String(label)} className="rounded-xl bg-slate-900/90 p-3 text-center">
               <p className="text-[10px] uppercase text-slate-500">{label}</p>
               <p className="text-xl font-bold tabular-nums">{value}</p>
             </div>
           ))}
         </div>
 
-        <section className="mt-6 rounded-2xl bg-slate-800/60 p-4">
+        <section className="mt-6 rounded-2xl bg-slate-900/90 p-4">
           <h2 className="flex items-center gap-2 text-sm font-semibold uppercase text-slate-300">
             <Trophy className="h-4 w-4" /> Palmarès ({career.trophies.length})
           </h2>
@@ -116,7 +116,7 @@ export function LegendScreen() {
           )}
         </section>
 
-        <section className="mt-4 rounded-2xl bg-slate-800/60 p-4 text-sm">
+        <section className="mt-4 rounded-2xl bg-slate-900/90 p-4 text-sm">
           <h2 className="flex items-center gap-2 text-sm font-semibold uppercase text-slate-300">
             <Award className="h-4 w-4" /> Parcours
           </h2>
@@ -138,7 +138,7 @@ export function LegendScreen() {
         </section>
 
         {career.legacy.length > 1 && (
-          <section className="mt-4 rounded-2xl bg-slate-800/60 p-4 text-sm">
+          <section className="mt-4 rounded-2xl bg-slate-900/90 p-4 text-sm">
             <h2 className="text-sm font-semibold uppercase text-slate-300">La dynastie</h2>
             <ul className="mt-2 space-y-1">
               {career.legacy.map((l) => (
@@ -170,7 +170,7 @@ export function LegendScreen() {
                 type="button"
                 disabled={!!m.disabled}
                 onClick={() => act((c, rng) => beginAfterCareer(c, m.id, rng))}
-                className="flex flex-col items-start gap-1 rounded-xl border border-slate-700 bg-slate-900/60 p-3 text-left transition-colors hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex flex-col items-start gap-1 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-left transition-colors hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <m.icon className="h-5 w-5 text-indigo-300" />
                 <span className="font-semibold">{m.title}</span>

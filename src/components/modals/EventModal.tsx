@@ -33,7 +33,7 @@ export function EventModal() {
       >
         {outcome ? (
           <>
-            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-emerald-300">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-300">
               <Newspaper className="h-4 w-4" /> Conséquences
             </p>
             <h3 className="mt-1 text-xl font-bold">{outcome.title}</h3>
@@ -44,7 +44,7 @@ export function EventModal() {
           </>
         ) : event ? (
           <>
-            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
               {STYLE[event.style].icon} {STYLE[event.style].label} · {event.from}
             </p>
             <h3 className="mt-1 text-xl font-bold">{event.title}</h3>
@@ -55,7 +55,7 @@ export function EventModal() {
                   key={o.id}
                   type="button"
                   onClick={() => resolve(event.uid, o.id)}
-                  className="flex min-h-14 w-full flex-col items-start rounded-xl border border-slate-700 bg-slate-800/70 px-4 py-3 text-left transition-colors hover:border-emerald-400 active:scale-[0.99]"
+                  className="flex min-h-14 w-full flex-col items-start rounded-xl border border-white/10 bg-slate-900/90 px-4 py-3 text-left transition-colors hover:border-emerald-400 active:scale-[0.99]"
                 >
                   <span className="font-semibold">{o.label}</span>
                   {o.hint && <span className="mt-0.5 text-xs text-slate-400">{o.hint}</span>}

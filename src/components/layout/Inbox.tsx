@@ -37,7 +37,7 @@ export function Inbox({ limit, scroll }: { limit?: number; scroll?: boolean }) {
       icon={<Mail className="h-4 w-4" />}
       action={
         unread > 0 && (
-          <button type="button" onClick={markAllRead} className="flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs text-slate-400 hover:bg-slate-700 hover:text-slate-100">
+          <button type="button" onClick={markAllRead} className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs text-slate-400 hover:bg-slate-700 hover:text-slate-100">
             <CheckCheck className="h-4 w-4" /> Tout lire
           </button>
         )
@@ -70,7 +70,7 @@ export function Inbox({ limit, scroll }: { limit?: number; scroll?: boolean }) {
                       <button
                         type="button"
                         onClick={() => deleteMessage(m.id)}
-                        className="flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs text-slate-500 hover:bg-slate-800 hover:text-red-300"
+                        className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs text-slate-500 hover:bg-slate-800 hover:text-rose-300"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Supprimer
                       </button>
@@ -83,7 +83,7 @@ export function Inbox({ limit, scroll }: { limit?: number; scroll?: boolean }) {
         </ul>
       )}
       {limit && inbox.length > limit && (
-        <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 min-h-10 w-full rounded-lg text-xs text-slate-400 hover:bg-slate-700/50">
+        <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 min-h-11 w-full rounded-lg text-xs text-slate-400 hover:bg-slate-700/50">
           {showAll ? 'Réduire' : `Voir les ${inbox.length} messages`}
         </button>
       )}

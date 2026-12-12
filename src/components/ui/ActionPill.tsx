@@ -23,7 +23,7 @@ export function ActionPill({ active, tone = 'emerald', icon, className = '', chi
     <button
       type={type}
       aria-pressed={active}
-      className={`inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`inline-flex min-h-11 shrink-0 select-none items-center whitespace-nowrap justify-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
         active ? ACTIVE[tone] : 'border-white/10 bg-slate-900/90 text-slate-300 hover:border-white/20 hover:text-white'
       } ${className}`}
       {...rest}

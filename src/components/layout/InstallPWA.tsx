@@ -50,7 +50,7 @@ export function OfflineBadge() {
   const online = useInstallStore((s) => s.online);
   if (online) return null;
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-slate-700 px-2 py-0.5 text-[11px] text-slate-300">
+    <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
       <WifiOff className="h-3 w-3" /> Hors-ligne
     </span>
   );

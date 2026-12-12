@@ -87,7 +87,7 @@ function RivalSection() {
   ];
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Le duel d'une génération" icon={<Swords className="h-4 w-4" />} action={n.retired ? <Badge>Retraité</Badge> : <Badge className="bg-red-500/20 text-red-300">Actif</Badge>}>
+      <Card title="Le duel d'une génération" icon={<Swords className="h-4 w-4" />} action={n.retired ? <Badge>Retraité</Badge> : <Badge className="bg-rose-500/20 text-rose-300">Actif</Badge>}>
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate text-lg font-bold">{nemesisName(n)}</p>
@@ -96,7 +96,7 @@ function RivalSection() {
             </p>
           </div>
           <div className="text-right">
-            <p className="text-3xl font-black text-red-300">{n.gen}</p>
+            <p className="text-3xl font-black text-rose-300">{n.gen}</p>
             <p className="text-[10px] uppercase text-slate-500">GEN</p>
           </div>
         </div>
@@ -110,10 +110,10 @@ function RivalSection() {
           </thead>
           <tbody>
             {rows.map(([label, mine, his, iWin]) => (
-              <tr key={label} className="border-t border-slate-700/40">
+              <tr key={label} className="border-t border-white/10">
                 <td className="py-1.5 text-slate-400">{label}</td>
                 <td className={`py-1.5 text-right font-semibold ${iWin === true ? 'text-emerald-300' : ''}`}>{mine}</td>
-                <td className={`py-1.5 text-right font-semibold ${iWin === false ? 'text-red-300' : ''}`}>{his}</td>
+                <td className={`py-1.5 text-right font-semibold ${iWin === false ? 'text-rose-300' : ''}`}>{his}</td>
               </tr>
             ))}
           </tbody>
@@ -125,7 +125,7 @@ function RivalSection() {
         <div className="mb-3 grid grid-cols-3 gap-2 text-center">
           <Stat label="Victoires" value={h.wins} tone="text-emerald-300" />
           <Stat label="Nuls" value={h.draws} tone="text-slate-200" />
-          <Stat label="Défaites" value={h.losses} tone="text-red-300" />
+          <Stat label="Défaites" value={h.losses} tone="text-rose-300" />
         </div>
         <StatRow label="Buts dans les duels" value={`${h.myGoals} – ${h.hisGoals}`} hint="toi – lui" />
         {n.meetings.length === 0 ? (
@@ -133,11 +133,11 @@ function RivalSection() {
         ) : (
           <ul className="mt-3 space-y-1.5 text-sm">
             {n.meetings.slice(0, 6).map((m, i) => (
-              <li key={i} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/50 px-2.5 py-1.5">
+              <li key={i} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 px-2.5 py-1.5">
                 <span className="min-w-0 truncate text-xs text-slate-400">
                   {m.season} · {m.competition}
                 </span>
-                <span className={`font-bold ${m.outcome === 'win' ? 'text-emerald-300' : m.outcome === 'loss' ? 'text-red-300' : 'text-slate-200'}`}>{m.score}</span>
+                <span className={`font-bold ${m.outcome === 'win' ? 'text-emerald-300' : m.outcome === 'loss' ? 'text-rose-300' : 'text-slate-200'}`}>{m.score}</span>
               </li>
             ))}
           </ul>
@@ -162,12 +162,12 @@ function RivalSection() {
               </thead>
               <tbody>
                 {[...n.history].reverse().map((s) => (
-                  <tr key={s.season} className="border-t border-slate-700/40">
+                  <tr key={s.season} className="border-t border-white/10">
                     <td className="py-1.5 text-slate-400">{s.season}</td>
                     <td className="py-1.5 text-right">{s.myGen}</td>
-                    <td className="py-1.5 text-right text-red-200">{s.gen}</td>
+                    <td className="py-1.5 text-right text-rose-200">{s.gen}</td>
                     <td className="py-1.5 text-right">{s.myGoals}</td>
-                    <td className="py-1.5 text-right text-red-200">{s.goals}</td>
+                    <td className="py-1.5 text-right text-rose-200">{s.goals}</td>
                     <td className="py-1.5 text-right">
                       {s.myBallonDorRank ? `${s.myBallonDorRank}e` : '—'} / {s.ballonDorRank ? `${s.ballonDorRank}e` : '—'}
                     </td>
@@ -186,8 +186,8 @@ function RivalSection() {
           <ul className="space-y-2">
             {n.quotes.map((q, i) => (
               <li key={i} className={`flex ${q.by === 'me' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${q.by === 'me' ? 'bg-emerald-500/15 text-emerald-100' : 'bg-red-500/10 text-red-100'}`}>
-                  <p className="text-[10px] uppercase tracking-wide opacity-60">
+                <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${q.by === 'me' ? 'bg-emerald-500/15 text-emerald-100' : 'bg-rose-500/10 text-rose-100'}`}>
+                  <p className="text-[10px] uppercase tracking-wider opacity-60">
                     {q.by === 'me' ? 'Toi' : n.lastName} · {q.season}, semaine {q.week}
                   </p>
                   <p>{q.text}</p>
@@ -203,7 +203,7 @@ function RivalSection() {
 
 function Stat({ label, value, tone }: { label: string; value: number | string; tone: string }) {
   return (
-    <div className="rounded-xl bg-slate-900/50 py-2">
+    <div className="rounded-xl bg-slate-950/60 py-2">
       <p className={`text-2xl font-black ${tone}`}>{value}</p>
       <p className="text-[10px] uppercase text-slate-500">{label}</p>
     </div>
@@ -247,10 +247,10 @@ function DataSection() {
             <table className="w-full text-xs">
               <tbody>
                 {RADAR_AXES.map((axis, i) => (
-                  <tr key={axis} className="border-t border-slate-700/40">
+                  <tr key={axis} className="border-t border-white/10">
                     <td className="py-1 text-slate-400">{axis}</td>
                     <td className="py-1 text-right font-semibold text-emerald-300">{me[i]}</td>
-                    {rival && <td className="py-1 text-right text-red-300">{rival[i]}</td>}
+                    {rival && <td className="py-1 text-right text-rose-300">{rival[i]}</td>}
                     <td className="py-1 text-right text-slate-400">{league[i]}</td>
                   </tr>
                 ))}
@@ -324,12 +324,12 @@ function LineChart({ points, metric }: { points: CareerPoint[]; metric: 'gen' | 
         ))}
       </svg>
       {hp && (
-        <div className="pointer-events-none absolute right-2 top-2 rounded-lg border border-slate-700 bg-slate-900/95 px-2.5 py-1.5 text-xs">
+        <div className="pointer-events-none absolute right-2 top-2 rounded-lg border border-white/10 bg-slate-900/95 px-2.5 py-1.5 text-xs">
           <p className="font-semibold">
             {hp.season} · {hp.age} ans{hp.current ? ' (en cours)' : ''}
           </p>
           <p className="text-emerald-300">{metric === 'gen' ? `GEN ${hp.gen}` : formatMoneyShort(hp.value)}</p>
-          {metric === 'gen' && hp.rivalGen !== null && <p className="text-red-300">Rival : {hp.rivalGen}</p>}
+          {metric === 'gen' && hp.rivalGen !== null && <p className="text-rose-300">Rival : {hp.rivalGen}</p>}
         </div>
       )}
     </div>
@@ -411,10 +411,10 @@ function CoachCard({ career }: { career: Career }) {
               <Progress value={roleProgress(career, role)} />
               <p className="mt-1 text-xs text-amber-200">Tant que le rôle n'est pas maîtrisé, tes chances de titularisation baissent nettement et ta relation avec le coach s'érode.</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={() => setTab('profile')}>
+                <Button variant="secondary" className="min-h-11 px-3 text-xs" onClick={() => setTab('profile')}>
                   Planifier « Rôle tactique »
                 </Button>
-                <Button variant="ghost" className="min-h-9 px-3 text-xs" disabled={!open || !!career.standoff} onClick={askForTransfer}>
+                <Button variant="ghost" className="min-h-11 px-3 text-xs" disabled={!open || !!career.standoff} onClick={askForTransfer}>
                   Forcer un départ{!open ? ' (mercato fermé)' : ''}
                 </Button>
               </div>
@@ -422,11 +422,11 @@ function CoachCard({ career }: { career: Career }) {
           )}
         </div>
       ) : (
-        <p className="rounded-xl bg-slate-900/50 p-3 text-sm text-slate-300">Ton poste naturel a toute sa place dans ce système : aucun rôle particulier exigé.</p>
+        <p className="rounded-xl bg-slate-950/60 p-3 text-sm text-slate-300">Ton poste naturel a toute sa place dans ce système : aucun rôle particulier exigé.</p>
       )}
       <ul className="mt-3 grid gap-2 sm:grid-cols-2">
         {Object.values(TACTICAL_ROLES).map((def) => (
-          <li key={def.id} className="rounded-lg bg-slate-900/50 px-3 py-2 text-xs">
+          <li key={def.id} className="rounded-lg bg-slate-950/60 px-3 py-2 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-slate-200">{def.name}</span>
               <span className="text-slate-400">{def.positions.join(', ')}</span>
@@ -493,7 +493,7 @@ function MentorCard({ career }: { career: Career }) {
 function Progress({ value, small, color = 'bg-emerald-400' }: { value: number; small?: boolean; color?: string }) {
   const v = Math.max(0, Math.min(100, value));
   return (
-    <div className={`mt-2 w-full overflow-hidden rounded-full bg-slate-700 ${small ? 'h-1.5' : 'h-2.5'}`} role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={`mt-2 w-full overflow-hidden rounded-full bg-slate-800 ${small ? 'h-1.5' : 'h-2.5'}`} role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100}>
       <div className={`h-full rounded-full ${color}`} style={{ width: `${v}%` }} />
     </div>
   );

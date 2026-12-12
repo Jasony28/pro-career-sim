@@ -45,7 +45,7 @@ function expectedStatus(gen: number, club: ClubDef): { label: string; className:
 }
 
 const inputClass =
-  'min-h-11 w-full rounded-xl border border-slate-600 bg-slate-800 px-3 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30';
+  'min-h-11 w-full rounded-xl border border-white/10 bg-slate-800 px-3 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30';
 
 export function CreationWizard() {
   const cancelCreation = useGameStore((s) => s.cancelCreation);
@@ -141,7 +141,7 @@ export function CreationWizard() {
         <ol className="mt-4 grid grid-cols-5 gap-1.5" aria-label="Étapes">
           {STEPS.map((label, i) => (
             <li key={label} className="space-y-1">
-              <div className={`h-1.5 rounded-full ${i <= step ? 'bg-emerald-500' : 'bg-slate-700'}`} />
+              <div className={`h-1.5 rounded-full ${i <= step ? 'bg-emerald-500' : 'bg-slate-800'}`} />
               <p className={`truncate text-[11px] ${i === step ? 'font-semibold text-emerald-300' : 'text-slate-500'}`}>{label}</p>
             </li>
           ))}
@@ -173,7 +173,7 @@ export function CreationWizard() {
                   ))}
                 </select>
               </label>
-              <div className="rounded-xl border border-slate-700 bg-slate-800/60 p-3">
+              <div className="rounded-xl border border-white/10 bg-slate-900/90 p-3">
                 <label className="flex min-h-11 items-center justify-between gap-3">
                   <span>
                     <span className="block text-sm font-semibold">Double nationalité</span>
@@ -190,7 +190,7 @@ export function CreationWizard() {
                     ))}
                   </select>
                 )}
-                {hasSecond && secondNationality === nationality && <p className="mt-1 text-xs text-red-400">Choisis une nationalité différente.</p>}
+                {hasSecond && secondNationality === nationality && <p className="mt-1 text-xs text-rose-400">Choisis une nationalité différente.</p>}
               </div>
               <div>
                 <p className="mb-1.5 text-sm text-slate-300">Pied fort</p>
@@ -222,10 +222,10 @@ export function CreationWizard() {
                     onClick={() => changeOrigin(o)}
                     aria-pressed={active}
                     className={`flex flex-col rounded-2xl border p-4 text-left transition-colors ${
-                      active ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-700 bg-slate-800/60 hover:border-slate-500'
+                      active ? 'border-emerald-500 bg-emerald-500/10' : 'border-white/10 bg-slate-900/90 hover:border-slate-500'
                     }`}
                   >
-                    <span className="text-xs uppercase tracking-wide text-emerald-400">{p.tagline}</span>
+                    <span className="text-xs uppercase tracking-wider text-emerald-400">{p.tagline}</span>
                     <span className="mt-1 text-lg font-bold">{p.name}</span>
                     <span className="mt-1 text-xs text-slate-400">Début à {p.startAge} ans</span>
                     <span className="mt-2 text-sm text-slate-300">{p.description}</span>
@@ -236,7 +236,7 @@ export function CreationWizard() {
                         </li>
                       ))}
                       {p.cons.map((x) => (
-                        <li key={x} className="text-red-300">
+                        <li key={x} className="text-rose-300">
                           − {x}
                         </li>
                       ))}
@@ -279,7 +279,7 @@ export function CreationWizard() {
                         onClick={() => setClubId(c.id)}
                         aria-pressed={active}
                         className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${
-                          active ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-700 bg-slate-800/60 hover:border-slate-500'
+                          active ? 'border-emerald-500 bg-emerald-500/10' : 'border-white/10 bg-slate-900/90 hover:border-slate-500'
                         }`}
                       >
                         <ClubCrest club={c} size={36} />
@@ -304,7 +304,7 @@ export function CreationWizard() {
 
           {step === 4 && selectedClub && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-slate-700 bg-slate-800/70 p-4">
+              <div className="rounded-2xl border border-white/10 bg-slate-900/90 p-4">
                 <div className="flex items-start gap-4">
                   <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl bg-slate-900">
                     <span className={`text-4xl font-black ${genColorClass(preview.gen)}`}>{preview.gen}</span>
@@ -338,7 +338,7 @@ export function CreationWizard() {
 
               <div className="grid gap-3 md:grid-cols-3">
                 {CATEGORIES.map((cat) => (
-                  <div key={cat} className="rounded-2xl border border-slate-700 bg-slate-800/60 p-3">
+                  <div key={cat} className="rounded-2xl border border-white/10 bg-slate-900/90 p-3">
                     <p className="mb-2 text-xs font-semibold uppercase text-slate-400">{CATEGORY_LABELS[cat]}</p>
                     <div className="space-y-2">
                       {attributesByCategory(cat).map((k) => (
@@ -385,7 +385,7 @@ export function CreationWizard() {
         </div>
       </div>
 
-      <div className="pb-safe fixed inset-x-0 bottom-0 border-t border-slate-700/60 bg-slate-900/95 backdrop-blur">
+      <div className="pb-safe fixed inset-x-0 bottom-0 border-t border-white/10 bg-slate-900/95 backdrop-blur">
         <div className="mx-auto flex max-w-4xl gap-2 px-4 py-3">
           {step > 0 && (
             <Button variant="secondary" icon={<ArrowLeft className="h-4 w-4" />} onClick={() => setStep((s) => s - 1)}>
@@ -413,7 +413,7 @@ function ScenarioOption({ active, onClick, title, text }: { active: boolean; onC
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-xl border p-3 text-left transition-colors ${active ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-slate-900/50 hover:border-slate-500'}`}
+      className={`rounded-xl border p-3 text-left transition-colors ${active ? 'border-amber-400 bg-amber-400/10' : 'border-white/10 bg-slate-950/60 hover:border-slate-500'}`}
     >
       <p className="text-sm font-semibold">{title}</p>
       <p className="mt-0.5 text-xs text-slate-400">{text}</p>

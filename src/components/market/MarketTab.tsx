@@ -93,7 +93,7 @@ function ContractCard() {
         </Button>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" icon={<Plane className="h-4 w-4" />} onClick={() => perform((c, rng) => requestLoan(c, rng))} disabled={!openWindow || contract.isLoan}>
-            Demander un prêt
+            Partir en prêt
           </Button>
           <Button variant="danger" icon={<Swords className="h-4 w-4" />} onClick={() => setConfirmTransfer(true)} disabled={!openWindow || contract.isLoan || !!career.standoff}>
             Transfert

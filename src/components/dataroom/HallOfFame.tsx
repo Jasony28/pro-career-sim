@@ -51,7 +51,7 @@ export function HallOfFame() {
                         {l.current} / {l.record}
                       </span>
                     </div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-700">
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800">
                       <div className={`h-full rounded-full ${done ? 'bg-amber-400' : 'bg-sky-400'}`} style={{ width: `${pct}%` }} />
                     </div>
                   </li>
@@ -67,7 +67,7 @@ export function HallOfFame() {
         ) : (
           <ul className="space-y-1.5 text-sm">
             {career.tributes.map((t, i) => (
-              <li key={i} className="rounded-lg bg-slate-900/50 px-3 py-2">
+              <li key={i} className="rounded-lg bg-slate-950/60 px-3 py-2">
                 {t.kind === 'retired_number' ? '👕' : t.kind === 'stand' ? '🏟️' : '🗿'} {t.label} <span className="text-xs text-slate-500">({getClub(t.clubId).shortName}, {t.season})</span>
               </li>
             ))}
@@ -96,7 +96,7 @@ export function HallOfFame() {
 
 function Tile({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl bg-slate-900/50 p-3 text-center">
+    <div className="rounded-xl bg-slate-950/60 p-3 text-center">
       <p className="text-2xl font-black">{value}</p>
       <p className="text-[10px] uppercase text-slate-500">{label}</p>
     </div>

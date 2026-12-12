@@ -63,7 +63,7 @@ function LeaderList({ leaders, metric, label }: { leaders: Leader[]; metric: 'go
   const row = (l: Leader, rank: number) => {
     const club = findClub(l.clubId);
     return (
-      <li key={l.key} className={`flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm ${l.me ? 'bg-emerald-500/15 font-semibold text-emerald-200' : ''}`}>
+      <li key={l.key} className={`flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm ${l.me ? 'bg-emerald-500/15 font-semibold text-emerald-200' : ''}`}>
         <span className="w-5 text-xs tabular-nums text-slate-500">{rank}</span>
         {club && <ClubCrest club={club} size={18} />}
         <span className="min-w-0 flex-1 truncate">{l.name}</span>

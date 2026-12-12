@@ -75,12 +75,11 @@ export function StandingsTable({ rows, league, highlight, onSelect }: { rows: St
               className={`border-l-[3px] border-t border-t-white/5 ${zoneClass(league, i, n)} ${mine ? 'bg-emerald-500/15' : onSelect ? 'cursor-pointer hover:bg-white/5' : ''}`}
             >
               <td className="py-2.5 pl-2 text-slate-500 tabular-nums">{i + 1}</td>
-              <td className="py-2.5">
+              <td className="w-full max-w-0 py-2.5">
                 <span className="flex min-w-0 items-center gap-2">
                   <ClubCrest club={club} size={20} />
                   <span className={`truncate ${mine ? 'font-semibold text-emerald-200' : ''}`}>
-                    <span className="lg:hidden">{club.shortName}</span>
-                    <span className="hidden lg:inline">{club.name}</span>
+                    {club.name}
                   </span>
                 </span>
               </td>

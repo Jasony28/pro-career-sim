@@ -28,7 +28,7 @@ export function SetPiecesCard() {
           const stats = sp.stats[kind];
           const preview = previewSetPieceAttempt(career, kind);
           return (
-            <li key={kind} className="rounded-xl border border-slate-700/60 bg-slate-900/50 p-3">
+            <li key={kind} className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold">{def.label}</span>
                 <span className={`text-xs font-semibold ${mine ? 'text-amber-300' : 'text-slate-400'}`}>{mine ? '🎯 Toi' : sp.starName}</span>
@@ -38,10 +38,10 @@ export function SetPiecesCard() {
               </p>
               {!mine && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <Button variant="secondary" className="min-h-9 px-3 text-xs" disabled={!preview.canAct || busy} onClick={() => claim(kind, 'negotiate')}>
+                  <Button variant="secondary" className="min-h-11 px-3 text-xs" disabled={!preview.canAct || busy} onClick={() => claim(kind, 'negotiate')}>
                     Négocier avec le coach ({Math.round(preview.negotiateChance * 100)} %)
                   </Button>
-                  <Button variant="ghost" className="min-h-9 px-3 text-xs" disabled={!preview.canAct || busy} onClick={() => claim(kind, 'challenge')}>
+                  <Button variant="ghost" className="min-h-11 px-3 text-xs" disabled={!preview.canAct || busy} onClick={() => claim(kind, 'challenge')}>
                     Défier la star ({Math.round(preview.challengeChance * 100)} %)
                   </Button>
                 </div>
@@ -82,23 +82,23 @@ export function NextMatchConditionsCard() {
         </span>
       </p>
       <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-lg bg-slate-900/60 p-2">
+        <div className="rounded-lg bg-slate-950/60 p-2">
           <dt className="text-slate-400">Météo annoncée</dt>
           <dd className="mt-0.5 font-semibold">
             {w.icon} {w.label}, {c.temperature} °C
           </dd>
         </div>
-        <div className="rounded-lg bg-slate-900/60 p-2">
+        <div className="rounded-lg bg-slate-950/60 p-2">
           <dt className="text-slate-400">Pelouse</dt>
           <dd className="mt-0.5 font-semibold">{p.label}</dd>
         </div>
-        <div className="rounded-lg bg-slate-900/60 p-2">
+        <div className="rounded-lg bg-slate-950/60 p-2">
           <dt className="text-slate-400">Ambiance</dt>
           <dd className="mt-0.5 font-semibold">{c.crowdLabel}</dd>
         </div>
-        <div className="rounded-lg bg-slate-900/60 p-2">
+        <div className="rounded-lg bg-slate-950/60 p-2">
           <dt className="text-slate-400">Sang-froid</dt>
-          <dd className={`mt-0.5 font-semibold ${loss > 0 ? 'text-red-300' : 'text-emerald-300'}`}>{loss > 0 ? `−${loss} (hostilité ${c.hostility})` : 'Aucun impact'}</dd>
+          <dd className={`mt-0.5 font-semibold ${loss > 0 ? 'text-rose-300' : 'text-emerald-300'}`}>{loss > 0 ? `−${loss} (hostilité ${c.hostility})` : 'Aucun impact'}</dd>
         </div>
       </dl>
       <p className="mt-2 text-xs text-slate-400">{w.description}</p>

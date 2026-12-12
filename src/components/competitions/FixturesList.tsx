@@ -34,7 +34,7 @@ export function FixturesList({ fixtures, currentWeek, clubId }: { fixtures: Fixt
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm">
                 <span className="text-slate-500">{f.home ? 'vs' : '@'}</span> {opp.name}
-                {f.derby && <span className="ml-1 text-[10px] font-bold text-red-300">DERBY</span>}
+                {f.derby && <span className="ml-1 text-[10px] font-bold text-rose-300">DERBY</span>}
               </p>
               <p className="truncate text-[11px] text-slate-500">
                 {f.competition} · {f.round}

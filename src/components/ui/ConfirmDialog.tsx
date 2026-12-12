@@ -29,7 +29,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, danger, onC
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
-        className="pb-safe w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-800 p-5 shadow-2xl"
+        className="pb-safe w-full max-w-sm rounded-2xl border border-white/10 bg-slate-800 p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 id="confirm-title" className="text-lg font-bold">

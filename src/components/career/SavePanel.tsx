@@ -52,7 +52,7 @@ export function SavePanel() {
         </Button>
       </div>
 
-      <div className="mt-4 rounded-xl bg-slate-900/50 p-3">
+      <div className="mt-4 rounded-xl bg-slate-950/60 p-3">
         <p className="text-sm font-semibold">Importer une carrière (.json)</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <label className="text-xs text-slate-400" htmlFor="import-slot">
@@ -62,7 +62,7 @@ export function SavePanel() {
             id="import-slot"
             value={importSlot}
             onChange={(e) => setImportSlot(Number(e.target.value))}
-            className="min-h-11 rounded-lg border border-slate-600 bg-slate-800 px-3 text-sm"
+            className="min-h-11 rounded-lg border border-white/10 bg-slate-800 px-3 text-sm"
           >
             {SLOTS.filter((s) => s !== activeSlot).map((s) => (
               <option key={s} value={s}>
@@ -102,7 +102,7 @@ export function SavePanel() {
                   key={speed}
                   type="button"
                   onClick={() => updateSettings({ matchSpeed: speed })}
-                  className={`min-h-9 rounded-md px-3 text-xs font-semibold ${settings.matchSpeed === speed ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-slate-100'}`}
+                  className={`min-h-11 rounded-md px-3 text-xs font-semibold ${settings.matchSpeed === speed ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-slate-100'}`}
                 >
                   {speed === 'instant' ? 'Instantané' : speed}
                 </button>
@@ -112,7 +112,7 @@ export function SavePanel() {
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-700/50 pt-4">
+      <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-4">
         <InstallPWAButton />
         <Button variant="ghost" icon={<LogOut className="h-4 w-4" />} onClick={quitToMenu}>
           Retour au menu principal

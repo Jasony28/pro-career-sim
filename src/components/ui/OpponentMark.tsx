@@ -8,7 +8,7 @@ export function OpponentMark({ fixture, size = 24 }: { fixture: Pick<Fixture, 'k
   if (fixture.kind === 'national') {
     const n = findNation(fixture.opponentId);
     return (
-      <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-700" style={{ width: size, height: size, fontSize: size * 0.55 }} aria-label={n?.name}>
+      <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-800" style={{ width: size, height: size, fontSize: size * 0.55 }} aria-label={n?.name}>
         {n?.flag ?? '🏳️'}
       </span>
     );

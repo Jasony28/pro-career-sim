@@ -44,7 +44,7 @@ export function BottomSheet({ open, onClose, title, children, footer, variant = 
             : `pb-safe animate-sheet-up max-h-[88vh] w-full rounded-t-3xl sm:rounded-3xl ${maxWidth}`
         }`}
       >
-        {!side && <span className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-700 sm:hidden" aria-hidden />}
+        {!side && <span className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-800 sm:hidden" aria-hidden />}
         {(title || onClose) && (
           <header className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-3">
             <h3 className="min-w-0 truncate text-base font-semibold">{title}</h3>

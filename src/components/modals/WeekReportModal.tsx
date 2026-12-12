@@ -10,7 +10,7 @@ import { Button } from '../ui/Button';
 
 const TONE_ICON: Record<ReportTone, ReactNode> = {
   good: <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />,
-  bad: <CircleAlert className="h-4 w-4 shrink-0 text-red-400" />,
+  bad: <CircleAlert className="h-4 w-4 shrink-0 text-rose-400" />,
   neutral: <Circle className="h-4 w-4 shrink-0 text-slate-500" />,
 };
 
@@ -18,7 +18,7 @@ function ReportBlock({ report, position }: { report: WeekReport; position: Param
   const gains = (Object.entries(report.gains) as Array<[AttributeKey, number]>).filter(([, v]) => v >= 0.05).sort((a, b) => b[1] - a[1]);
   return (
     <div className="space-y-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Semaine {report.week}</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Semaine {report.week}</p>
       {report.matches.length > 0 && (
         <ul className="space-y-2">
           {report.matches.map((m) => {
@@ -30,7 +30,7 @@ function ReportBlock({ report, position }: { report: WeekReport; position: Param
               <li key={m.fixtureId} className="rounded-xl bg-slate-800 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs text-slate-400">{m.label}</span>
-                  <span className={`rounded px-2 py-0.5 text-xs font-bold ${won ? 'bg-emerald-500 text-slate-950' : lost ? 'bg-red-500 text-white' : 'bg-slate-600'}`}>
+                  <span className={`rounded px-2 py-0.5 text-xs font-bold ${won ? 'bg-emerald-500 text-slate-950' : lost ? 'bg-rose-500 text-white' : 'bg-slate-600'}`}>
                     {won ? 'V' : lost ? 'D' : 'N'}
                   </span>
                 </div>
@@ -72,7 +72,7 @@ function ReportBlock({ report, position }: { report: WeekReport; position: Param
           {report.events.map((e, i) => (
             <li key={i} className="flex gap-2 text-sm">
               {TONE_ICON[e.tone]}
-              <span className={e.tone === 'good' ? 'text-emerald-200' : e.tone === 'bad' ? 'text-red-200' : 'text-slate-300'}>{e.text}</span>
+              <span className={e.tone === 'good' ? 'text-emerald-200' : e.tone === 'bad' ? 'text-rose-200' : 'text-slate-300'}>{e.text}</span>
             </li>
           ))}
         </ul>
@@ -109,7 +109,7 @@ export function WeekReportModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Bilan de la semaine"
-        className="pb-safe max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl scrollbar-thin sm:rounded-2xl"
+        className="pb-safe max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-white/10 bg-slate-900 p-4 shadow-2xl scrollbar-thin sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">

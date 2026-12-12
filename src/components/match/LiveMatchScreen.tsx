@@ -17,7 +17,7 @@ import { TacticalPitch } from './TacticalPitch';
 
 const LOG_STYLE: Record<LogEntry['type'], string> = {
   goal_for: 'bg-emerald-500/15 text-emerald-200 font-semibold',
-  goal_against: 'bg-rose-500/15 text-red-200 font-semibold',
+  goal_against: 'bg-rose-500/15 text-rose-200 font-semibold',
   chance_for: 'text-emerald-300/80',
   chance_against: 'text-rose-300/80',
   card: 'text-amber-300',
@@ -44,7 +44,7 @@ function TeamBadge({ clubId, flag, short }: { clubId: string | null; flag: strin
   const club = clubId ? findClub(clubId) : undefined;
   if (club) return <ClubCrest club={club} size={40} />;
   return (
-    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-700 text-lg" aria-label={short}>
+    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-800 text-lg" aria-label={short}>
       {flag ?? short.slice(0, 3)}
     </span>
   );
@@ -63,11 +63,11 @@ function ConditionsBar({ match }: { match: LiveMatch }) {
       key: 'h',
       text: match.conditions.hostility > 0 ? `📣 ${match.conditions.crowdLabel} (${match.conditions.hostility})` : `🏟️ ${match.conditions.crowdLabel}`,
       title: loss > 0 ? `Sang-froid −${loss} pendant ce match` : 'Aucun impact sur ton sang-froid',
-      tone: match.conditions.hostility >= 60 ? 'bg-rose-500/15 text-red-200' : 'bg-slate-800 text-slate-200',
+      tone: match.conditions.hostility >= 60 ? 'bg-rose-500/15 text-rose-200' : 'bg-slate-800 text-slate-200',
     },
   ];
   if (w.fatigueMult > 1.1) chips.push({ key: 'f', text: `🥵 Fatigue +${Math.round((w.fatigueMult - 1) * 100)} %`, title: 'La fatigue augmente pendant et après le match', tone: 'bg-orange-500/15 text-orange-200' });
-  if (loss > 0) chips.push({ key: 's', text: `🧠 Sang-froid −${loss}`, title: 'Effet de l\'hostilité du public adverse', tone: 'bg-red-500/10 text-red-200' });
+  if (loss > 0) chips.push({ key: 's', text: `🧠 Sang-froid −${loss}`, title: 'Effet de l\'hostilité du public adverse', tone: 'bg-rose-500/10 text-rose-200' });
   return (
     <ul className="mt-3 flex flex-wrap justify-center gap-1.5 text-[11px]" aria-label="Conditions du match">
       {chips.map((c) => (
@@ -118,7 +118,7 @@ function SetPiecePanel({ moment, onHighlight, onChoose }: { moment: KeyMoment; o
   return (
     <div className="mt-3 space-y-3">
       <div>
-        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">1. Zone visée</p>
+        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">1. Zone visée</p>
         <div className="grid gap-2 sm:grid-cols-2">
           {picker.zones.map((z) => (
             <button
@@ -131,7 +131,7 @@ function SetPiecePanel({ moment, onHighlight, onChoose }: { moment: KeyMoment; o
               }}
               onMouseEnter={() => onHighlight(z.id)}
               onFocus={() => onHighlight(z.id)}
-              className={`rounded-xl border p-2.5 text-left text-sm transition-colors ${zone === z.id ? 'border-amber-300 bg-amber-500/15' : 'border-slate-600 bg-slate-900 hover:border-amber-300/60'}`}
+              className={`rounded-xl border p-2.5 text-left text-sm transition-colors ${zone === z.id ? 'border-amber-300 bg-amber-500/15' : 'border-white/10 bg-slate-900 hover:border-amber-300/60'}`}
             >
               <span className="flex justify-between gap-2 font-semibold">
                 {z.label}
@@ -144,7 +144,7 @@ function SetPiecePanel({ moment, onHighlight, onChoose }: { moment: KeyMoment; o
         </div>
       </div>
       <div>
-        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">2. Effet</p>
+        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">2. Effet</p>
         <div className="grid gap-2 sm:grid-cols-3">
           {picker.effects.map((e) => {
             const prob = probFor(e.id);
@@ -155,7 +155,7 @@ function SetPiecePanel({ moment, onHighlight, onChoose }: { moment: KeyMoment; o
                 disabled={!zone}
                 aria-pressed={effect === e.id}
                 onClick={() => setEffect(e.id)}
-                className={`rounded-xl border p-2.5 text-left text-sm transition-colors disabled:opacity-40 ${effect === e.id ? 'border-amber-300 bg-amber-500/15' : 'border-slate-600 bg-slate-900 hover:border-amber-300/60'}`}
+                className={`rounded-xl border p-2.5 text-left text-sm transition-colors disabled:opacity-40 ${effect === e.id ? 'border-amber-300 bg-amber-500/15' : 'border-white/10 bg-slate-900 hover:border-amber-300/60'}`}
               >
                 <span className="flex justify-between gap-2 font-semibold">
                   {e.label}
@@ -237,7 +237,7 @@ function KeyMomentPanel({ match, pendingKey, onHighlight, onChoose }: { match: L
                   {o.risk && (
                     <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">{/carton|expuls/i.test(o.risk) ? 'Risque carton' : 'Risque'}</span>
                   )}
-                  <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{o.risk ?? o.description}</span>
+                  <span className="min-w-0 flex-1 line-clamp-2 text-xs text-slate-500">{o.risk ?? o.description}</span>
                 </span>
               </button>
             );
@@ -272,7 +272,7 @@ function PostMatch({ match }: { match: LiveMatch }) {
     <section className="rounded-2xl border border-white/10 bg-slate-900/90 p-4">
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Bilan du match</h3>
-        <span className={`rounded-lg px-3 py-1 text-sm font-semibold ${won ? 'bg-emerald-500 text-slate-950' : lost ? 'bg-rose-500 text-white' : 'bg-slate-700'}`}>{won ? 'Victoire' : lost ? 'Défaite' : 'Match nul'}</span>
+        <span className={`rounded-lg px-3 py-1 text-sm font-semibold ${won ? 'bg-emerald-500 text-slate-950' : lost ? 'bg-rose-500 text-white' : 'bg-slate-800'}`}>{won ? 'Victoire' : lost ? 'Défaite' : 'Match nul'}</span>
       </div>
       <div className="mt-4 flex items-center gap-4">
         <div className={`flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-3xl ${result.rating === null ? 'bg-slate-800' : ratingTone(rating)}`}>
@@ -443,14 +443,14 @@ export function LiveMatchScreen() {
                 {sp}
               </ActionPill>
             ))}
-            <ActionPill active={speed === 'key' && !paused} tone="sky" icon={<SkipForward className="h-3.5 w-3.5" />} onClick={() => { setSpeed('key'); setPaused(false); }}>
-              Moments clés
+            <ActionPill active={speed === 'key' && !paused} tone="sky" icon={<SkipForward className="h-3.5 w-3.5" />} onClick={() => { setSpeed('key'); setPaused(false); }} aria-label="Moments clés uniquement">
+              <span className="sm:hidden">Clés</span><span className="hidden sm:inline">Moments clés</span>
             </ActionPill>
-            <ActionPill active={paused} tone="amber" icon={paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />} onClick={() => setPaused((p) => !p)} disabled={!!match.pending}>
-              {paused ? 'Reprendre' : 'Pause'}
+            <ActionPill active={paused} tone="amber" icon={paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />} onClick={() => setPaused((p) => !p)} disabled={!!match.pending} aria-label={paused ? 'Reprendre' : 'Pause'}>
+              <span className="hidden sm:inline">{paused ? 'Reprendre' : 'Pause'}</span>
             </ActionPill>
-            <ActionPill icon={<FastForward className="h-3.5 w-3.5" />} onClick={autoFinish} className="ml-auto">
-              Simuler la fin
+            <ActionPill icon={<FastForward className="h-3.5 w-3.5" />} onClick={autoFinish} className="ml-auto" aria-label="Simuler la fin du match">
+              <span className="sm:hidden">Fin</span><span className="hidden sm:inline">Simuler la fin</span>
             </ActionPill>
           </div>
         )}
@@ -583,7 +583,7 @@ export function LiveMatchScreen() {
       {/* Mobile : tiroir du moment clé (le score et l'énergie restent visibles au-dessus). */}
       {match.pending && !match.finished && (
         <div className="pb-safe animate-sheet-up fixed inset-x-0 bottom-0 z-30 max-h-[62vh] overflow-y-auto rounded-t-3xl border-t border-amber-400/50 bg-slate-900 p-4 shadow-2xl shadow-black/60 lg:hidden" role="region" aria-label="Moment clé">
-          <span className="mx-auto mb-2 block h-1 w-10 rounded-full bg-slate-700" aria-hidden />
+          <span className="mx-auto mb-2 block h-1 w-10 rounded-full bg-slate-800" aria-hidden />
           <KeyMomentPanel match={match} pendingKey={pendingKey} onHighlight={setHighlight} onChoose={handleChoose} />
         </div>
       )}

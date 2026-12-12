@@ -141,7 +141,7 @@ function WeeklyActionsCard() {
       action={
         <span className="flex items-center gap-1.5" aria-label={`${used} Points d'Action planifiés sur ${ACTION_POINTS_PER_WEEK}`}>
           {planned.map((p, i) => (
-            <span key={i} className={`h-2.5 w-2.5 rounded-full ${p ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/70' : 'bg-slate-700'}`} />
+            <span key={i} className={`h-2.5 w-2.5 rounded-full ${p ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/70' : 'bg-slate-800'}`} />
           ))}
           <span className="ml-1 text-xs font-semibold tabular-nums text-slate-300">
             {used} / {ACTION_POINTS_PER_WEEK} PA

@@ -9,7 +9,7 @@ import { useUiStore } from './uiStore';
 
 function MiniIndicator({ icon, value, tone, label }: { icon: ReactNode; value: ReactNode; tone: string; label: string }) {
   return (
-    <span className="flex items-center gap-1 rounded-full border border-white/10 bg-slate-900/90 px-2 py-1 text-xs" title={label} aria-label={`${label} : ${String(value)}`}>
+    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-slate-900/90 px-1.5 py-1 text-xs min-[400px]:px-2" title={label} aria-label={`${label} : ${String(value)}`}>
       <span className="text-slate-500">{icon}</span>
       <span className={`font-semibold tabular-nums ${tone}`}>{value}</span>
     </span>
@@ -31,8 +31,9 @@ export function TopBar() {
       {/* Mobile / tablette */}
       <div className="flex h-14 items-center gap-2 px-3 lg:hidden">
         <span className="h-3.5 w-3.5 shrink-0 rounded-full ring-2 ring-white/10" style={{ background: `linear-gradient(135deg, ${club.colors.primary} 50%, ${club.colors.secondary} 50%)` }} aria-label={club.name} />
-        <span className="min-w-0 truncate text-xs font-semibold tabular-nums text-slate-300">
-          S{clock.week} • {seasonLabel(clock.year)}
+        <span className="flex min-w-0 flex-col leading-tight tabular-nums">
+          <span className="truncate text-xs font-semibold text-slate-200">Sem. {clock.week}</span>
+          <span className="truncate text-[10px] text-slate-500">{seasonLabel(clock.year)}</span>
         </span>
         <div className="ml-auto flex items-center gap-1">
           <MiniIndicator icon={<Battery className="h-3.5 w-3.5" />} value={`${Math.round(energy)}%`} tone={toneText(toneFor(energy))} label="Énergie" />

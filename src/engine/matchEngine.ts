@@ -345,7 +345,7 @@ function setPieceMoment(career: Career, m: LiveMatch, type: MomentType, kind: Se
   const def = getSetPieceDef(kind);
   const sp = traitMod(career, 'setPieceMod');
   const mods = conditionMods(m.conditions);
-  const score = `${m.goalsFor}–${m.goalsAgainst}`;
+  const score = scoreLine(m);
   const base =
     kind === 'penalty'
       ? probability(career, m, AVG(a('composure'), a('finishing')), 0.25, sp)
@@ -441,7 +441,7 @@ function baseMoment(career: Career, m: LiveMatch, type: MomentType): KeyMoment {
   const p = (stat: number, mod: number, trait = 0): number => probability(career, m, stat, mod, trait);
   const fin = traitMod(career, 'finishingMod');
   const pas = traitMod(career, 'passingMod');
-  const score = `${m.goalsFor}–${m.goalsAgainst}`;
+  const score = scoreLine(m);
   const base = { type, zone: zoneLabel(type), picker: null, scene: null };
   switch (type) {
     case 'one_on_one':
@@ -619,6 +619,11 @@ function baseMoment(career: Career, m: LiveMatch, type: MomentType): KeyMoment {
 // Résolution d'un choix
 // ---------------------------------------------------------------------------
 
+/** Score dans l'ordre du tableau d'affichage (domicile – extérieur). */
+function scoreLine(m: LiveMatch): string {
+  return m.home ? `${m.goalsFor}–${m.goalsAgainst}` : `${m.goalsAgainst}–${m.goalsFor}`;
+}
+
 function log(m: LiveMatch, text: string, type: LogType): void {
   m.log.unshift({ minute: m.minute, text, type });
 }
@@ -626,13 +631,13 @@ function log(m: LiveMatch, text: string, type: LogType): void {
 function scoreFor(m: LiveMatch, text: string): void {
   m.goalsFor++;
   m.momentum = clamp(m.momentum + 20, -50, 50);
-  log(m, `⚽ BUT pour ${m.myName} ! ${text} (${m.goalsFor}–${m.goalsAgainst})`, 'goal_for');
+  log(m, `⚽ BUT pour ${m.myName} ! ${text} (${scoreLine(m)})`, 'goal_for');
 }
 
 function scoreAgainst(m: LiveMatch, text: string): void {
   m.goalsAgainst++;
   m.momentum = clamp(m.momentum - 20, -50, 50);
-  log(m, `⚽ But de ${m.oppName}. ${text} (${m.goalsFor}–${m.goalsAgainst})`, 'goal_against');
+  log(m, `⚽ But de ${m.oppName}. ${text} (${scoreLine(m)})`, 'goal_against');
 }
 
 function playerGoal(m: LiveMatch, text: string, xg: number, rating = 1.0): void {

@@ -27,7 +27,7 @@ export function BottomNav({ badges }: { badges: Partial<Record<TabId, number>> }
                 <span className="relative">
                   <Icon className="h-5 w-5" />
                   {badge > 0 && (
-                    <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold leading-4 text-white tabular-nums">{badge}</span>
+                    <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold leading-4 text-white tabular-nums">{badge > 9 ? '9+' : badge}</span>
                   )}
                 </span>
                 <span>{item.short}</span>

@@ -17,8 +17,8 @@ function SlotCard({ summary, onDelete, onImport }: { summary: SlotSummary; onDel
 
   if (summary.empty) {
     return (
-      <div className="flex flex-col gap-3 rounded-2xl border border-dashed border-slate-600 bg-slate-800/40 p-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Emplacement {summary.slot}</p>
+      <div className="flex flex-col gap-3 rounded-2xl border border-dashed border-white/10 bg-slate-800/40 p-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Emplacement {summary.slot}</p>
         <p className="text-sm text-slate-400">Emplacement libre</p>
         <div className="mt-auto flex gap-2">
           <Button block icon={<Plus className="h-4 w-4" />} onClick={() => startCreation(summary.slot)}>
@@ -32,9 +32,9 @@ function SlotCard({ summary, onDelete, onImport }: { summary: SlotSummary; onDel
 
   if (summary.corrupted) {
     return (
-      <div className="flex flex-col gap-3 rounded-2xl border border-red-500/40 bg-red-500/5 p-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Emplacement {summary.slot}</p>
-        <p className="flex items-center gap-2 text-sm text-red-300">
+      <div className="flex flex-col gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/5 p-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Emplacement {summary.slot}</p>
+        <p className="flex items-center gap-2 text-sm text-rose-300">
           <AlertTriangle className="h-4 w-4" /> Sauvegarde illisible ou corrompue.
         </p>
         <div className="mt-auto flex gap-2">
@@ -48,9 +48,9 @@ function SlotCard({ summary, onDelete, onImport }: { summary: SlotSummary; onDel
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-800/80 p-4">
+    <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-slate-900/90 p-4">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Emplacement {summary.slot}</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Emplacement {summary.slot}</p>
         <p className="text-[11px] text-slate-500">{summary.sizeKb} Ko</p>
       </div>
       <div className="flex items-center gap-3">

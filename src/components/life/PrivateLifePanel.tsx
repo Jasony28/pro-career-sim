@@ -13,7 +13,7 @@ import { Button } from '../ui/Button';
 export function PrivateLifeCard() {
   const { career } = useCareerView();
   const life = career.privateLife;
-  const harmonyTone = life.harmony >= 65 ? 'bg-emerald-400' : life.harmony >= 35 ? 'bg-amber-400' : 'bg-red-400';
+  const harmonyTone = life.harmony >= 65 ? 'bg-emerald-400' : life.harmony >= 35 ? 'bg-amber-400' : 'bg-rose-400';
   return (
     <Card title="Vie privée" icon={<Heart className="h-4 w-4" />} action={<Badge className="bg-pink-500/15 text-pink-200">{relationshipLabel(life)}</Badge>}>
       {life.status === 'single' ? (
@@ -28,7 +28,7 @@ export function PrivateLifeCard() {
             <span>Harmonie du couple</span>
             <span className="font-semibold text-slate-200">{Math.round(life.harmony)}/100</span>
           </div>
-          <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-700" role="progressbar" aria-valuenow={Math.round(life.harmony)} aria-valuemin={0} aria-valuemax={100}>
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-800" role="progressbar" aria-valuenow={Math.round(life.harmony)} aria-valuemin={0} aria-valuemax={100}>
             <div className={`h-full rounded-full ${harmonyTone}`} style={{ width: `${life.harmony}%` }} />
           </div>
           <p className="mt-2 text-xs text-slate-500">« Temps en famille » renforce l'harmonie ; les sorties nocturnes l'abîment. Sous 20, {partnerWord(life)} pourrait partir.</p>
@@ -43,7 +43,7 @@ export function PrivateLifeCard() {
         ) : (
           <ul className="flex flex-wrap gap-1.5">
             {life.children.map((c, i) => (
-              <li key={`${c.firstName}-${i}`} className="rounded-full bg-slate-900/60 px-2.5 py-1 text-xs">
+              <li key={`${c.firstName}-${i}`} className="rounded-full bg-slate-950/60 px-2.5 py-1 text-xs">
                 {c.sex === 'F' ? '👧' : '👦'} {c.firstName} · {Math.max(0, career.clock.year - c.birthYear)} an(s)
               </li>
             ))}
@@ -60,11 +60,11 @@ export function CrisesCard() {
   const { career } = useCareerView();
   const { active, history } = career.crises;
   return (
-    <Card title="Crises" icon={<AlertTriangle className="h-4 w-4" />} action={active.length > 0 ? <Badge className="bg-red-500/20 text-red-200">{active.length} en cours</Badge> : <Badge>Aucune</Badge>}>
+    <Card title="Crises" icon={<AlertTriangle className="h-4 w-4" />} action={active.length > 0 ? <Badge className="bg-rose-500/20 text-rose-200">{active.length} en cours</Badge> : <Badge>Aucune</Badge>}>
       {active.length === 0 && history.length === 0 && <p className="text-sm text-slate-400">Aucune crise à l'horizon. Discipline, entourage sain et préparateur mental t'en protègent.</p>}
       {active.map((c) => (
-        <div key={c.id} className="mb-2 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm">
-          <p className="font-semibold text-red-200">
+        <div key={c.id} className="mb-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm">
+          <p className="font-semibold text-rose-200">
             {CRISES[c.id].icon} {CRISES[c.id].title}
           </p>
           <p className="text-xs text-slate-300">{CRISES[c.id].description}</p>
@@ -127,7 +127,7 @@ export function FoundationCard() {
       ) : (
         <ul className="space-y-1">
           {sorted.map((g) => (
-            <li key={g.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/50 px-2.5 py-1.5 text-xs">
+            <li key={g.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 px-2.5 py-1.5 text-xs">
               <span className="min-w-0 truncate">
                 {g.star ? '⭐ ' : ''}
                 <b>
@@ -152,7 +152,7 @@ export function ChallengeCard() {
   const s = career.scenario;
   if (!s) return null;
   const def = SCENARIOS[s.id];
-  const tone = s.status === 'success' ? 'border-emerald-500/50 bg-emerald-500/10' : s.status === 'failed' ? 'border-red-500/50 bg-red-500/10' : 'border-amber-500/50 bg-amber-500/10';
+  const tone = s.status === 'success' ? 'border-emerald-500/50 bg-emerald-500/10' : s.status === 'failed' ? 'border-rose-500/50 bg-rose-500/10' : 'border-amber-500/50 bg-amber-500/10';
   return (
     <section className={`rounded-2xl border p-4 ${tone}`}>
       <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide">

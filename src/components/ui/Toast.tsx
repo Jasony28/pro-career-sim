@@ -3,8 +3,8 @@ import { useGameStore } from '../../store/gameStore';
 
 const STYLES = {
   success: 'border-emerald-500/40 bg-emerald-950/90 text-emerald-100',
-  error: 'border-red-500/40 bg-red-950/90 text-red-100',
-  info: 'border-slate-600 bg-slate-800/95 text-slate-100',
+  error: 'border-rose-500/40 bg-rose-950/90 text-rose-100',
+  info: 'border-white/10 bg-slate-800/95 text-slate-100',
 } as const;
 
 export function ToastHost() {
