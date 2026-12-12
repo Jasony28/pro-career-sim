@@ -1,0 +1,1035 @@
+import type { AttributeKey, Career, Fixture, FixtureResult, MatchStats, Position } from '../store/types';
+import { getPositionInfo } from './progression';
+import { traitMod, traitMult } from './quickMatch';
+import { clamp, Rng } from './random';
+import { isBigMatch, isKnockout } from './calendar';
+import { myTeamName, myTeamStrength, opponentInfo, opponentStrength } from './teams';
+
+// ============================================================================
+// Moteur de match interactif : simulation minute par minute + moments clés.
+// P(succès) = clamp(0.15, 0.92, 0.50 + (StatJoueur − StatAdverse)/120 + ModFatigue + ModMoral + ModTrait)
+// ============================================================================
+
+export type LogType = 'goal_for' | 'goal_against' | 'chance_for' | 'chance_against' | 'card' | 'info' | 'key' | 'sub' | 'whistle';
+
+export interface LogEntry {
+  minute: number;
+  text: string;
+  type: LogType;
+}
+
+export type MomentType =
+  | 'one_on_one'
+  | 'edge_of_box'
+  | 'header'
+  | 'wing_duel'
+  | 'through_ball'
+  | 'long_shot'
+  | 'counter_stop'
+  | 'duel'
+  | 'aerial'
+  | 'buildup'
+  | 'gk_one_on_one'
+  | 'gk_cross'
+  | 'gk_long_shot'
+  | 'penalty_kick'
+  | 'penalty_save'
+  | 'muscle_warning';
+
+export interface KeyOption {
+  id: string;
+  label: string;
+  description: string;
+  /** Probabilité de réussite estimée (0–1). */
+  prob: number;
+  risk: string | null;
+}
+
+export interface KeyMoment {
+  type: MomentType;
+  title: string;
+  context: string;
+  zone: string;
+  options: KeyOption[];
+}
+
+export interface LiveMatch {
+  fixtureId: string;
+  kind: Fixture['kind'];
+  knockout: boolean;
+  competition: string;
+  round: string;
+  home: boolean;
+  derby: boolean;
+  bigMatch: boolean;
+  myName: string;
+  myShort: string;
+  oppName: string;
+  oppShort: string;
+  oppClubId: string | null;
+  oppFlag: string | null;
+  myStrength: number;
+  oppStrength: number;
+  minute: number;
+  addedTime: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  possession: number;
+  momentum: number;
+  participation: 'start' | 'sub';
+  enterMinute: number;
+  exitMinute: number;
+  onPitch: boolean;
+  energy: number;
+  instruction: string | null;
+  instructionContext: 'lead' | 'draw' | 'trail' | null;
+  keyMinutes: number[];
+  pending: KeyMoment | null;
+  log: LogEntry[];
+  stats: MatchStats;
+  goals: number;
+  assists: number;
+  ratingDelta: number;
+  yellow: boolean;
+  red: boolean;
+  forcedInjury: boolean;
+  warningShown: boolean;
+  penaltyUsed: boolean;
+  finished: boolean;
+  penalties: 'won' | 'lost' | null;
+  rngState: number;
+  /** Relations impactées en direct par les choix (ego vs collectif…). */
+  relationDelta: { coach: number; dressingRoom: number; fans: number };
+}
+
+const AVG = (a: number, b: number): number => (a + b) / 2;
+
+// ---------------------------------------------------------------------------
+// Création
+// ---------------------------------------------------------------------------
+
+function scheduleKeyMinutes(rng: Rng, from: number, to: number, count: number): number[] {
+  const span = Math.max(1, to - from);
+  const minutes = new Set<number>();
+  for (let i = 0; i < count; i++) {
+    const slice = span / count;
+    minutes.add(Math.min(to, Math.round(from + slice * i + rng.float(1, Math.max(1.5, slice - 1)))));
+  }
+  return [...minutes].sort((a, b) => a - b);
+}
+
+export function createLiveMatch(career: Career, fixture: Fixture, participation: { kind: 'start' | 'sub'; minutes: number }, rng: Rng): LiveMatch {
+  const opp = opponentInfo(fixture);
+  const me = myTeamName(career, fixture);
+  const isStart = participation.kind === 'start';
+  const enterMinute = isStart ? 0 : clamp(90 - participation.minutes, 55, 82);
+  const exitMinute = isStart ? participation.minutes : 90;
+  const count = isStart ? rng.int(3, 5) : rng.int(1, 2);
+  const bigMatch = isBigMatch(fixture);
+  return {
+    fixtureId: fixture.id,
+    kind: fixture.kind,
+    knockout: isKnockout(fixture),
+    competition: fixture.competition,
+    round: fixture.round,
+    home: fixture.home,
+    derby: fixture.derby,
+    bigMatch,
+    myName: me.name,
+    myShort: me.shortName,
+    oppName: opp.name,
+    oppShort: opp.shortName,
+    oppClubId: opp.clubId,
+    oppFlag: opp.flag,
+    myStrength: myTeamStrength(career, fixture) + (fixture.home ? 2 : 0),
+    oppStrength: opponentStrength(career, fixture) + (fixture.home ? 0 : 2),
+    minute: 0,
+    addedTime: rng.int(1, 5),
+    goalsFor: 0,
+    goalsAgainst: 0,
+    possession: 50,
+    momentum: 0,
+    participation: participation.kind,
+    enterMinute,
+    exitMinute,
+    onPitch: isStart,
+    energy: career.player.gauges.energy,
+    instruction: null,
+    instructionContext: null,
+    keyMinutes: scheduleKeyMinutes(rng, enterMinute + 3, Math.min(exitMinute, 90) - 1, count),
+    pending: null,
+    log: [{ minute: 0, text: `Coup d'envoi ! ${fixture.home ? me.name : opp.name} – ${fixture.home ? opp.name : me.name}.`, type: 'whistle' }],
+    stats: { shots: 0, shotsOnTarget: 0, passes: 0, passesCompleted: 0, defensive: 0, saves: 0, xg: 0 },
+    goals: 0,
+    assists: 0,
+    ratingDelta: 0,
+    yellow: false,
+    red: false,
+    forcedInjury: false,
+    warningShown: false,
+    penaltyUsed: false,
+    finished: false,
+    penalties: null,
+    rngState: rng.state,
+    relationDelta: { coach: 0, dressingRoom: 0, fans: 0 },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Probabilités
+// ---------------------------------------------------------------------------
+
+/** ModFatigue : nul au-dessus de 60 % d'énergie, jusqu'à −0,18 sous 25 %. */
+export function fatigueModifier(energy: number): number {
+  if (energy >= 60) return 0;
+  if (energy <= 25) return -0.18;
+  return -0.18 * ((60 - energy) / 35);
+}
+
+function moraleModifier(career: Career): number {
+  return (career.player.gauges.morale - 60) / 400;
+}
+
+function probability(career: Career, m: LiveMatch, stat: number, optionMod: number, traitBonus = 0): number {
+  const opp = m.oppStrength + 2;
+  const big = m.bigMatch ? traitMod(career, 'bigMatchMod') : 0;
+  return clamp(0.5 + (stat - opp) / 120 + optionMod + fatigueModifier(m.energy) + moraleModifier(career) + traitBonus + big, 0.15, 0.92);
+}
+
+function attr(career: Career, key: AttributeKey): number {
+  return career.player.attributes[key];
+}
+
+// ---------------------------------------------------------------------------
+// Génération des moments clés
+// ---------------------------------------------------------------------------
+
+function zoneLabel(type: MomentType): string {
+  switch (type) {
+    case 'one_on_one':
+    case 'header':
+    case 'penalty_kick':
+      return 'Surface adverse';
+    case 'edge_of_box':
+    case 'long_shot':
+      return 'Entrée de surface (25 m)';
+    case 'wing_duel':
+      return 'Couloir, dernier tiers';
+    case 'through_ball':
+      return 'Milieu offensif';
+    case 'counter_stop':
+      return 'Rond central';
+    case 'duel':
+    case 'aerial':
+      return 'Ta surface';
+    case 'buildup':
+      return 'Relance, propre camp';
+    case 'gk_one_on_one':
+    case 'gk_cross':
+    case 'gk_long_shot':
+    case 'penalty_save':
+      return 'Ta cage';
+    case 'muscle_warning':
+      return 'Banc de touche';
+  }
+}
+
+function pickMomentType(career: Career, m: LiveMatch, rng: Rng): MomentType {
+  const pos: Position = career.player.position;
+  const group = getPositionInfo(pos).group;
+  const late = m.minute >= 84;
+  const close = Math.abs(m.goalsFor - m.goalsAgainst) <= 1;
+  if (!m.warningShown && m.energy < 35 && m.minute < 85) return 'muscle_warning';
+  if (late && close && !m.penaltyUsed && rng.chance(0.3)) return group === 'GK' ? 'penalty_save' : 'penalty_kick';
+  if (group === 'GK') return rng.weighted<MomentType>(['gk_one_on_one', 'gk_cross', 'gk_long_shot'], [4, 3, 3]);
+  if (group === 'DEF') {
+    if (pos === 'DC') return rng.weighted<MomentType>(['duel', 'aerial', 'buildup', 'counter_stop'], [4, 3, 2, 1]);
+    return rng.weighted<MomentType>(['duel', 'wing_duel', 'buildup', 'counter_stop'], [4, 2, 2, 2]);
+  }
+  if (pos === 'MOC') return rng.weighted<MomentType>(['through_ball', 'edge_of_box', 'one_on_one', 'long_shot'], [4, 3, 1, 2]);
+  if (group === 'MIL') return rng.weighted<MomentType>(['through_ball', 'long_shot', 'counter_stop', 'buildup'], [3, 2, 3, 2]);
+  if (pos === 'BU') return rng.weighted<MomentType>(['one_on_one', 'edge_of_box', 'header'], [3, 4, 3]);
+  return rng.weighted<MomentType>(['wing_duel', 'one_on_one', 'edge_of_box'], [5, 2, 3]);
+}
+
+function opt(id: string, label: string, description: string, prob: number, risk: string | null = null): KeyOption {
+  return { id, label, description, prob, risk };
+}
+
+export function buildMoment(career: Career, m: LiveMatch, type: MomentType): KeyMoment {
+  const p = (stat: number, mod: number, trait = 0): number => probability(career, m, stat, mod, trait);
+  const fin = traitMod(career, 'finishingMod');
+  const pas = traitMod(career, 'passingMod');
+  const sp = traitMod(career, 'setPieceMod');
+  const score = `${m.goalsFor}–${m.goalsAgainst}`;
+  const base = { type, zone: zoneLabel(type) };
+  switch (type) {
+    case 'one_on_one':
+      return {
+        ...base,
+        title: 'Face-à-face !',
+        context: `Appel parfait dans le dos de la défense : tu te retrouves seul face au gardien. Score : ${score}.`,
+        options: [
+          opt('finesse', 'Frappe en finesse', 'Plat du pied placé, à ras de terre.', p(AVG(attr(career, 'finishing'), attr(career, 'composure')), 0.05, fin)),
+          opt('power', 'Frappe en force', 'Tout dans le ballon, au premier poteau.', p(AVG(attr(career, 'finishing'), attr(career, 'strength')), 0, fin)),
+          opt('dribble', 'Dribbler le gardien', 'Le crochet qui rend fou… ou qui fait perdre le ballon.', p(AVG(attr(career, 'dribbling'), attr(career, 'agility')), -0.08), 'Perte de balle si échec'),
+          opt('pass', 'Servir le coéquipier', 'Un partenaire est démarqué à côté : le choix du collectif.', p(AVG(attr(career, 'passing'), attr(career, 'vision')), 0.12, pas)),
+        ],
+      };
+    case 'edge_of_box':
+      return {
+        ...base,
+        title: 'Ballon à l\'entrée de la surface',
+        context: `Tu reçois dos au but à 20 mètres, deux défenseurs reculent. Score : ${score}.`,
+        options: [
+          opt('curl', 'Frappe enroulée', 'Lucarne opposée, geste de grande classe.', p(AVG(attr(career, 'finishing'), attr(career, 'vision')), -0.12, fin)),
+          opt('cut', 'Crochet puis frappe', 'Éliminer un défenseur avant de tirer.', p(AVG(attr(career, 'dribbling'), attr(career, 'finishing')), -0.05, fin), 'Perte de balle si échec'),
+          opt('layoff', 'Décaler un partenaire', 'Ouvrir pour le latéral qui monte.', p(AVG(attr(career, 'passing'), attr(career, 'vision')), 0.12, pas)),
+        ],
+      };
+    case 'header':
+      return {
+        ...base,
+        title: 'Centre dans la surface',
+        context: `Un centre tendu arrive au point de penalty. Score : ${score}.`,
+        options: [
+          opt('header', 'Tête smashée', 'Attaquer le ballon plus haut que tout le monde.', p(AVG(attr(career, 'strength'), attr(career, 'finishing')), -0.1, fin)),
+          opt('knockdown', 'Remise de la tête', 'Remettre pour un partenaire lancé.', p(AVG(attr(career, 'vision'), attr(career, 'passing')), 0.05, pas)),
+          opt('volley', 'Reprise de volée', 'Le geste fou qui peut finir dans les tribunes… ou en lucarne.', p(AVG(attr(career, 'finishing'), attr(career, 'agility')), -0.2, fin)),
+        ],
+      };
+    case 'wing_duel':
+      return {
+        ...base,
+        title: 'Duel sur l\'aile',
+        context: `Ballon dans le couloir, un défenseur face à toi. Score : ${score}.`,
+        options: [
+          opt('dribble', 'Dribble en un-contre-un', 'Passer son vis-à-vis et filer vers le but.', p(AVG(attr(career, 'dribbling'), attr(career, 'pace')), 0), 'Perte de balle si échec'),
+          opt('cross', 'Centre tendu', 'Ballon fuyant entre le gardien et la défense.', p(AVG(attr(career, 'passing'), attr(career, 'vision')), 0.05, pas)),
+          opt('cutin', 'Repiquer et frapper', 'Rentrer sur ton bon pied et tenter ta chance.', p(AVG(attr(career, 'finishing'), attr(career, 'agility')), -0.1, fin)),
+        ],
+      };
+    case 'through_ball':
+      return {
+        ...base,
+        title: 'Une ouverture se dessine',
+        context: `L'attaquant fait un appel en profondeur, la ligne défensive est haute. Score : ${score}.`,
+        options: [
+          opt('laser', 'Passe laser risquée', 'Dans l\'intervalle, au millimètre.', p(AVG(attr(career, 'vision'), attr(career, 'passing')), -0.12, pas), 'Contre adverse si interceptée'),
+          opt('keep', 'Conserver le ballon', 'Temporiser et faire tourner.', p(AVG(attr(career, 'passing'), attr(career, 'composure')), 0.2, pas)),
+          opt('shot25', 'Frappe de 25 mètres', 'Surprendre le gardien de loin.', p(AVG(attr(career, 'finishing'), attr(career, 'strength')), -0.2, fin)),
+        ],
+      };
+    case 'long_shot':
+      return {
+        ...base,
+        title: 'Espace devant toi',
+        context: `Personne ne sort sur toi à 25 mètres. Score : ${score}.`,
+        options: [
+          opt('shot', 'Frappe lointaine', 'Tenter le coup de canon.', p(AVG(attr(career, 'finishing'), attr(career, 'strength')), -0.18, fin)),
+          opt('switch', 'Renverser le jeu', 'Transversale vers l\'ailier opposé.', p(AVG(attr(career, 'vision'), attr(career, 'passing')), 0.05, pas)),
+          opt('carry', 'Percussion balle au pied', 'Avancer et provoquer.', p(AVG(attr(career, 'dribbling'), attr(career, 'pace')), -0.05)),
+        ],
+      };
+    case 'counter_stop':
+      return {
+        ...base,
+        title: 'Contre-attaque adverse !',
+        context: `Ballon perdu, trois adversaires lancés à toute vitesse. Score : ${score}.`,
+        options: [
+          opt('foul', 'Faute tactique', 'Casser le contre, quitte à prendre un carton.', p(AVG(attr(career, 'defending'), attr(career, 'composure')), 0.25), m.yellow ? 'Déjà averti : risque d\'expulsion !' : 'Carton jaune probable'),
+          opt('delay', 'Temporiser', 'Reculer et attendre le retour des coéquipiers.', p(AVG(attr(career, 'defending'), attr(career, 'agility')), 0), 'Occasion adverse si échec'),
+          opt('tackle', 'Tacler', 'Aller au contact pour récupérer le ballon.', p(AVG(attr(career, 'defending'), attr(career, 'strength')), -0.05), 'Grosse occasion adverse si raté'),
+        ],
+      };
+    case 'duel':
+      return {
+        ...base,
+        title: 'Attaquant lancé vers ta surface',
+        context: `L'ailier adverse entre dans ta surface balle au pied. Score : ${score}.`,
+        options: [
+          opt('slide', 'Tacle glissé', 'Tout ou rien : ballon… ou penalty.', p(AVG(attr(career, 'defending'), attr(career, 'strength')), -0.05), 'Penalty / carton si raté'),
+          opt('contain', 'Contenir l\'attaquant', 'Rester debout, fermer l\'angle.', p(AVG(attr(career, 'defending'), attr(career, 'agility')), 0.1)),
+          opt('clear', 'Dégagement / relance longue', 'Récupérer et relancer vite vers l\'avant.', p(AVG(attr(career, 'passing'), attr(career, 'vision')), 0.05), 'Perte de balle si échec'),
+        ],
+      };
+    case 'aerial':
+      return {
+        ...base,
+        title: 'Corner adverse',
+        context: `Le ballon tombe dans ta zone, leur grand attaquant prend son élan. Score : ${score}.`,
+        options: [
+          opt('header', 'Duel aérien', 'S\'imposer dans les airs.', p(AVG(attr(career, 'strength'), attr(career, 'defending')), 0.05)),
+          opt('anticipate', 'Anticiper la trajectoire', 'Couper la course avant le contact.', p(AVG(attr(career, 'vision'), attr(career, 'defending')), 0)),
+          opt('hold', 'Retenir le maillot', 'Petit vice… sous l\'œil de l\'arbitre.', p(AVG(attr(career, 'composure'), attr(career, 'strength')), 0.15), 'Penalty si l\'arbitre voit'),
+        ],
+      };
+    case 'buildup':
+      return {
+        ...base,
+        title: 'Pressing adverse sur la relance',
+        context: `Deux joueurs fondent sur toi au moment de relancer. Score : ${score}.`,
+        options: [
+          opt('short', 'Relance courte risquée', 'Casser la première ligne de pressing.', p(AVG(attr(career, 'passing'), attr(career, 'composure')), -0.05), 'Occasion adverse si interceptée'),
+          opt('long', 'Relance longue', 'Chercher l\'attaquant dans le dos de la défense.', p(AVG(attr(career, 'passing'), attr(career, 'vision')), 0.05)),
+          opt('safe', 'Dégager en touche', 'Aucun risque, mais ballon rendu.', p(attr(career, 'strength'), 0.3)),
+        ],
+      };
+    case 'gk_one_on_one':
+      return {
+        ...base,
+        title: 'Attaquant seul face à toi !',
+        context: `La défense est prise de vitesse, l'attaquant arrive lancé. Score : ${score}.`,
+        options: [
+          opt('rush', 'Sortie dans les pieds', 'Fermer l\'angle au maximum.', p(AVG(attr(career, 'finishing'), attr(career, 'agility')), 0), 'Penalty possible si mal timée'),
+          opt('stay', 'Rester sur ta ligne', 'Attendre la frappe et réagir.', p(AVG(attr(career, 'finishing'), attr(career, 'defending')), -0.05)),
+        ],
+      };
+    case 'gk_cross':
+      return {
+        ...base,
+        title: 'Centre dangereux',
+        context: `Un centre flottant arrive dans tes six mètres. Score : ${score}.`,
+        options: [
+          opt('catch', 'Sortir capter', 'Saisir le ballon au point le plus haut.', p(AVG(attr(career, 'agility'), attr(career, 'composure')), 0.05)),
+          opt('punch', 'Boxer', 'Repousser loin des poings.', p(attr(career, 'strength'), 0.1), 'Second ballon dangereux'),
+          opt('line', 'Rester sur ta ligne', 'Laisser la défense gérer.', p(attr(career, 'defending'), -0.1)),
+        ],
+      };
+    case 'gk_long_shot':
+      return {
+        ...base,
+        title: 'Frappe puissante !',
+        context: `Un missile part de 25 mètres vers ta lucarne. Score : ${score}.`,
+        options: [
+          opt('dive', 'Plongeon spectaculaire', 'Claquette au-dessus de la barre.', p(AVG(attr(career, 'agility'), attr(career, 'finishing')), 0)),
+          opt('parry', 'Repousser sur le côté', 'Sécuriser… si le rebond n\'est pas repris.', p(AVG(attr(career, 'finishing'), attr(career, 'defending')), 0.08), 'Rebond dangereux'),
+        ],
+      };
+    case 'penalty_kick': {
+      const stat = AVG(attr(career, 'composure'), attr(career, 'finishing'));
+      return {
+        ...base,
+        title: `Penalty décisif à la ${m.minute}e !`,
+        context: `L'arbitre désigne le point de penalty. Le stade retient son souffle. Score : ${score}.`,
+        options: [
+          opt('left', 'Côté gauche', 'Prendre le gardien à contre-pied.', p(stat, 0.25, sp)),
+          opt('right', 'Côté droit', 'Ton côté naturel, en force.', p(stat, 0.25, sp)),
+          opt('panenka', 'Panenka', 'La légende… ou le ridicule.', p(stat, 0.1, sp), 'Humiliation si raté'),
+        ],
+      };
+    }
+    case 'penalty_save': {
+      const stat = AVG(attr(career, 'finishing'), attr(career, 'agility'));
+      const save = clamp(0.3 + (stat - m.oppStrength) / 120 + fatigueModifier(m.energy), 0.1, 0.55);
+      return {
+        ...base,
+        title: `Penalty contre toi à la ${m.minute}e !`,
+        context: `Tu fais face au tireur. Choisis ton côté. Score : ${score}.`,
+        options: [
+          opt('left', 'Plonger à gauche', 'Le tireur a tendance à ouvrir son pied.', clamp(0.42 * (save + 0.3) + 0.08, 0.05, 0.6)),
+          opt('center', 'Rester au centre', 'Parier sur une Panenka ou une frappe axiale.', clamp(0.16 * (save + 0.5) + 0.08, 0.05, 0.6)),
+          opt('right', 'Plonger à droite', 'Prendre le côté fort du tireur.', clamp(0.42 * (save + 0.3) + 0.08, 0.05, 0.6)),
+        ],
+      };
+    }
+    case 'muscle_warning': {
+      const injuryRisk = clamp(0.2 * traitMult(career, 'injuryRiskMult') + (35 - m.energy) / 100, 0.1, 0.6);
+      return {
+        ...base,
+        title: 'Alerte musculaire',
+        context: `Tu ressens une pointe à l'arrière de la cuisse (énergie ${Math.round(m.energy)} %). Le banc te regarde.`,
+        options: [
+          opt('continue', 'Serrer les dents et continuer', 'Rester sur le terrain pour l\'équipe.', 1 - injuryRisk, 'Risque de blessure sérieuse'),
+          opt('sub', 'Demander le changement', 'Sortir par précaution.', 0.98),
+        ],
+      };
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Résolution d'un choix
+// ---------------------------------------------------------------------------
+
+function log(m: LiveMatch, text: string, type: LogType): void {
+  m.log.unshift({ minute: m.minute, text, type });
+}
+
+function scoreFor(m: LiveMatch, text: string): void {
+  m.goalsFor++;
+  m.momentum = clamp(m.momentum + 20, -50, 50);
+  log(m, `⚽ BUT pour ${m.myName} ! ${text} (${m.goalsFor}–${m.goalsAgainst})`, 'goal_for');
+}
+
+function scoreAgainst(m: LiveMatch, text: string): void {
+  m.goalsAgainst++;
+  m.momentum = clamp(m.momentum - 20, -50, 50);
+  log(m, `⚽ But de ${m.oppName}. ${text} (${m.goalsFor}–${m.goalsAgainst})`, 'goal_against');
+}
+
+function playerGoal(m: LiveMatch, text: string, xg: number, rating = 1.0): void {
+  m.goals++;
+  m.stats.shots++;
+  m.stats.shotsOnTarget++;
+  m.stats.xg += xg;
+  m.ratingDelta += rating;
+  m.relationDelta.fans += 1;
+  scoreFor(m, text);
+}
+
+/** Tir réussi : la qualité du geste ne garantit pas le but (parade, poteau). */
+function shotOrGoal(m: LiveMatch, rng: Rng, text: string, xg: number, rating = 1.0): void {
+  if (rng.chance(clamp(0.36 + xg, 0.4, 0.92))) {
+    playerGoal(m, text, xg, rating);
+    return;
+  }
+  m.stats.shots++;
+  m.stats.shotsOnTarget++;
+  m.stats.xg += xg;
+  m.ratingDelta += 0.15;
+  log(m, rng.chance(0.3) ? 'Le ballon s\'écrase sur le poteau !' : 'Bon geste, mais le gardien sort une parade réflexe.', 'chance_for');
+}
+
+function opponentChance(m: LiveMatch, rng: Rng, rawConv: number, text: string): void {
+  const conv = rawConv * 0.7;
+  if (rng.chance(conv)) scoreAgainst(m, text);
+  else log(m, `${m.oppName} se procure une occasion… qui ne donne rien.`, 'chance_against');
+}
+
+function giveYellow(m: LiveMatch, reason: string): void {
+  if (m.yellow) {
+    m.red = true;
+    m.onPitch = false;
+    m.exitMinute = m.minute;
+    m.ratingDelta -= 1.5;
+    m.relationDelta.coach -= 4;
+    log(m, `🟥 Second carton jaune : tu es expulsé ! (${reason})`, 'card');
+  } else {
+    m.yellow = true;
+    m.ratingDelta -= 0.2;
+    log(m, `🟨 Carton jaune pour toi (${reason}).`, 'card');
+  }
+}
+
+export function resolveMoment(career: Career, input: LiveMatch, optionId: string): LiveMatch {
+  const m: LiveMatch = structuredClone(input);
+  const moment = m.pending;
+  if (!moment) return m;
+  const option = moment.options.find((o) => o.id === optionId);
+  if (!option) return m;
+  const rng = new Rng(m.rngState);
+  const ok = rng.chance(option.prob);
+  m.pending = null;
+  m.energy = clamp(m.energy - 1.5 * traitMult(career, 'staminaDrainMult'), 0, 100);
+  log(m, `🎯 ${moment.title} — ${option.label}…`, 'key');
+
+  switch (moment.type) {
+    case 'one_on_one':
+      if (option.id === 'pass') {
+        m.stats.passes++;
+        if (ok) {
+          m.stats.passesCompleted++;
+          m.ratingDelta += 0.3;
+          m.relationDelta.dressingRoom += 2;
+          if (!rng.chance(0.8)) {
+            log(m, 'Ton coéquipier, seul au second poteau, rate l\'immanquable !', 'chance_for');
+            break;
+          }
+          m.assists++;
+          m.ratingDelta += 0.4;
+          scoreFor(m, 'Ton coéquipier n\'a plus qu\'à pousser le ballon au fond après ton offrande.');
+        } else {
+          m.ratingDelta -= 0.2;
+          log(m, 'Ta passe est interceptée in extremis par un défenseur.', 'chance_for');
+        }
+      } else if (ok) {
+        shotOrGoal(m, rng, option.id === 'dribble' ? 'Tu effaces le gardien et marques dans le but vide !' : option.id === 'finesse' ? 'Frappe placée imparable.' : 'Frappe surpuissante sous la barre !', 0.45, option.id === 'dribble' ? 1.2 : 1.0);
+        m.relationDelta.dressingRoom -= option.id === 'dribble' ? 0 : 0.5;
+      } else {
+        m.stats.shots++;
+        m.stats.xg += 0.45;
+        if (option.id !== 'dribble') m.stats.shotsOnTarget++;
+        m.ratingDelta -= option.id === 'dribble' ? 0.4 : 0.25;
+        log(m, option.id === 'dribble' ? 'Le gardien plonge dans tes pieds et récupère le ballon.' : 'Le gardien s\'interpose avec une parade décisive !', 'chance_for');
+      }
+      break;
+    case 'edge_of_box':
+      if (option.id === 'layoff') {
+        m.stats.passes++;
+        if (ok) {
+          m.stats.passesCompleted++;
+          m.ratingDelta += 0.2;
+          if (rng.chance(0.25)) {
+            m.assists++;
+            m.ratingDelta += 0.6;
+            m.relationDelta.dressingRoom += 1;
+            scoreFor(m, 'Le latéral reprend parfaitement ton décalage.');
+          } else log(m, 'Ton décalage amène une frappe repoussée par le gardien.', 'chance_for');
+        } else {
+          m.ratingDelta -= 0.15;
+          log(m, 'Passe trop appuyée, ballon perdu.', 'info');
+        }
+      } else if (ok) {
+        shotOrGoal(m, rng, option.id === 'curl' ? 'Une frappe enroulée somptueuse en pleine lucarne !' : 'Crochet dévastateur et frappe au ras du poteau.', 0.08, option.id === 'curl' ? 1.2 : 1.0);
+      } else {
+        m.stats.shots++;
+        m.stats.xg += 0.08;
+        m.ratingDelta -= 0.15;
+        log(m, option.id === 'cut' ? 'Le défenseur ne se laisse pas éliminer.' : 'La frappe frôle le montant.', 'chance_for');
+      }
+      break;
+    case 'header':
+      if (option.id === 'knockdown') {
+        if (ok && rng.chance(0.25)) {
+          m.assists++;
+          m.ratingDelta += 0.7;
+          scoreFor(m, 'Ta remise de la tête est reprise de volée !');
+        } else if (ok) {
+          m.ratingDelta += 0.1;
+          log(m, 'Bonne remise, mais la frappe qui suit est contrée.', 'chance_for');
+        } else {
+          m.ratingDelta -= 0.1;
+          log(m, 'La défense dégage avant toi.', 'info');
+        }
+      } else if (ok) {
+        shotOrGoal(m, rng, option.id === 'volley' ? 'Une reprise de volée d\'anthologie !' : 'Tête rageuse au premier poteau !', option.id === 'volley' ? 0.1 : 0.15, option.id === 'volley' ? 1.3 : 1.0);
+      } else {
+        m.stats.shots++;
+        m.stats.xg += 0.12;
+        m.ratingDelta -= 0.15;
+        log(m, 'Le ballon passe au-dessus de la transversale.', 'chance_for');
+      }
+      break;
+    case 'wing_duel':
+      if (option.id === 'dribble') {
+        if (ok) {
+          m.ratingDelta += 0.25;
+          if (rng.chance(0.45)) shotOrGoal(m, rng, 'Tu passes ton défenseur et conclus toi-même !', 0.3);
+          else if (rng.chance(0.4)) {
+            m.assists++;
+            m.ratingDelta += 0.6;
+            scoreFor(m, 'Après ton raid, ton centre en retrait est transformé.');
+          } else log(m, 'Ton dribble crée le danger, la défense dégage en corner.', 'chance_for');
+        } else {
+          m.ratingDelta -= 0.2;
+          log(m, 'Le défenseur te subtilise le ballon.', 'info');
+        }
+      } else if (option.id === 'cross') {
+        m.stats.passes++;
+        if (ok) {
+          m.stats.passesCompleted++;
+          if (rng.chance(0.35)) {
+            m.assists++;
+            m.ratingDelta += 0.7;
+            scoreFor(m, 'Ton centre tendu trouve la tête de l\'attaquant !');
+          } else {
+            m.ratingDelta += 0.1;
+            log(m, 'Bon centre, la reprise passe à côté.', 'chance_for');
+          }
+        } else {
+          m.ratingDelta -= 0.1;
+          log(m, 'Centre contré.', 'info');
+        }
+      } else if (ok) shotOrGoal(m, rng, 'Tu repiques dans l\'axe et enroules dans le petit filet.', 0.12, 1.1);
+      else {
+        m.stats.shots++;
+        m.stats.xg += 0.1;
+        m.ratingDelta -= 0.15;
+        log(m, 'Frappe contrée par un défenseur.', 'chance_for');
+      }
+      break;
+    case 'through_ball':
+      m.stats.passes++;
+      if (option.id === 'laser') {
+        if (ok) {
+          m.stats.passesCompleted++;
+          if (rng.chance(0.7)) {
+            m.assists++;
+            m.ratingDelta += 0.8;
+            scoreFor(m, 'Ta passe laser met l\'attaquant seul face au but : il ne tremble pas.');
+          } else {
+            m.ratingDelta += 0.25;
+            log(m, 'Passe géniale, mais l\'attaquant bute sur le gardien.', 'chance_for');
+          }
+        } else {
+          m.ratingDelta -= 0.3;
+          log(m, 'Passe interceptée, contre adverse !', 'info');
+          opponentChance(m, rng, 0.35, 'Le contre est parfaitement conclu.');
+        }
+      } else if (option.id === 'keep') {
+        if (ok) {
+          m.stats.passesCompleted++;
+          m.ratingDelta += 0.1;
+          m.possession = clamp(m.possession + 3, 25, 75);
+          m.momentum = clamp(m.momentum + 6, -50, 50);
+          log(m, 'Tu fais tourner proprement, ton équipe garde le contrôle.', 'info');
+        } else {
+          m.ratingDelta -= 0.15;
+          log(m, 'Tu perds le ballon sous la pression.', 'info');
+        }
+      } else if (ok) shotOrGoal(m, rng, 'Frappe de 25 mètres qui fusille le gardien !', 0.04, 1.3);
+      else {
+        m.stats.shots++;
+        m.stats.xg += 0.04;
+        m.ratingDelta -= 0.1;
+        log(m, 'La frappe s\'envole au-dessus.', 'chance_for');
+      }
+      break;
+    case 'long_shot':
+      if (option.id === 'shot') {
+        if (ok) shotOrGoal(m, rng, 'Un coup de canon qui termine sous la barre !', 0.05, 1.3);
+        else {
+          m.stats.shots++;
+          m.stats.xg += 0.05;
+          m.ratingDelta -= 0.1;
+          log(m, 'Le gardien capte sans difficulté.', 'chance_for');
+        }
+      } else if (option.id === 'switch') {
+        m.stats.passes++;
+        if (ok) {
+          m.stats.passesCompleted++;
+          m.ratingDelta += 0.15;
+          m.momentum = clamp(m.momentum + 5, -50, 50);
+          log(m, 'Superbe transversale, ton équipe s\'installe dans le camp adverse.', 'info');
+        } else {
+          m.ratingDelta -= 0.1;
+          log(m, 'Transversale trop longue.', 'info');
+        }
+      } else if (ok) {
+        m.ratingDelta += 0.3;
+        if (rng.chance(0.3)) shotOrGoal(m, rng, 'Percussion plein axe et frappe croisée !', 0.2);
+        else log(m, 'Ta percussion provoque une faute bien placée.', 'chance_for');
+      } else {
+        m.ratingDelta -= 0.15;
+        log(m, 'Tu es stoppé net.', 'info');
+      }
+      break;
+    case 'counter_stop':
+      m.stats.defensive++;
+      if (option.id === 'foul') {
+        m.relationDelta.coach += 1;
+        if (rng.chance(m.yellow ? 0.5 : 0.65)) giveYellow(m, 'faute tactique');
+        if (ok) {
+          m.ratingDelta += 0.1;
+          log(m, 'Faute intelligente, le contre est cassé.', 'info');
+        } else opponentChance(m, rng, 0.25, 'Le coup franc qui suit fait mouche.');
+      } else if (ok) {
+        m.ratingDelta += option.id === 'tackle' ? 0.35 : 0.2;
+        m.momentum = clamp(m.momentum + 5, -50, 50);
+        log(m, option.id === 'tackle' ? 'Tacle parfait, ballon récupéré !' : 'Tu temporises juste assez, la défense est revenue.', 'info');
+      } else {
+        m.ratingDelta -= 0.3;
+        opponentChance(m, rng, option.id === 'tackle' ? 0.45 : 0.35, 'Le contre est mené à son terme.');
+      }
+      break;
+    case 'duel':
+      m.stats.defensive++;
+      if (ok) {
+        m.ratingDelta += option.id === 'slide' ? 0.35 : 0.25;
+        if (option.id === 'clear' && rng.chance(0.25)) {
+          m.ratingDelta += 0.2;
+          log(m, 'Ta relance longue lance un contre éclair…', 'info');
+          if (rng.chance(0.35)) scoreFor(m, 'Contre conclu après ta relance !');
+        } else log(m, option.id === 'slide' ? 'Tacle glissé chirurgical, le danger est écarté !' : 'Tu contiens parfaitement l\'attaquant.', 'info');
+      } else if (option.id === 'slide') {
+        if (rng.chance(0.3)) {
+          m.ratingDelta -= 0.9;
+          m.relationDelta.coach -= 2;
+          if (rng.chance(0.4)) giveYellow(m, 'tacle dans la surface');
+          log(m, 'Penalty pour l\'adversaire ! Ton tacle arrive trop tard.', 'card');
+          opponentChance(m, rng, 0.78, 'Le penalty est transformé.');
+        } else {
+          m.ratingDelta -= 0.4;
+          opponentChance(m, rng, 0.4, 'L\'attaquant s\'est joué de toi.');
+        }
+      } else {
+        m.ratingDelta -= 0.3;
+        opponentChance(m, rng, option.id === 'clear' ? 0.25 : 0.3, 'La frappe adverse fait mouche.');
+      }
+      break;
+    case 'aerial':
+      m.stats.defensive++;
+      if (ok) {
+        m.ratingDelta += 0.3;
+        log(m, 'Tu repousses le ballon de la tête, impérial dans les airs.', 'info');
+      } else if (option.id === 'hold' && rng.chance(0.45)) {
+        m.ratingDelta -= 0.9;
+        giveYellow(m, 'tirage de maillot');
+        opponentChance(m, rng, 0.78, 'Penalty transformé.');
+      } else {
+        m.ratingDelta -= 0.35;
+        opponentChance(m, rng, 0.45, 'Tête imparable de l\'attaquant adverse.');
+      }
+      break;
+    case 'buildup':
+      m.stats.passes++;
+      if (ok) {
+        m.stats.passesCompleted++;
+        m.ratingDelta += option.id === 'short' ? 0.3 : option.id === 'long' ? 0.2 : 0;
+        if (option.id !== 'safe') m.momentum = clamp(m.momentum + 6, -50, 50);
+        log(m, option.id === 'safe' ? 'Ballon dégagé en touche, sans risque.' : 'Relance propre qui casse le pressing.', 'info');
+      } else {
+        m.ratingDelta -= option.id === 'short' ? 0.6 : 0.2;
+        if (option.id === 'short') opponentChance(m, rng, 0.5, 'Ta relance est interceptée et punie.');
+        else log(m, 'Relance imprécise, ballon rendu.', 'info');
+      }
+      break;
+    case 'gk_one_on_one':
+      if (ok) {
+        m.stats.saves++;
+        m.ratingDelta += 0.6;
+        log(m, option.id === 'rush' ? 'Sortie héroïque dans les pieds de l\'attaquant !' : 'Parade réflexe décisive !', 'info');
+      } else if (option.id === 'rush' && rng.chance(0.2)) {
+        m.ratingDelta -= 0.8;
+        giveYellow(m, 'sortie non maîtrisée');
+        opponentChance(m, rng, 0.78, 'Penalty transformé.');
+      } else {
+        m.ratingDelta -= 0.4;
+        opponentChance(m, rng, 0.7, 'L\'attaquant te bat d\'une frappe croisée.');
+      }
+      break;
+    case 'gk_cross':
+      if (ok) {
+        if (option.id !== 'line') m.stats.saves++;
+        m.ratingDelta += 0.3;
+        log(m, 'Tu règnes sur ta surface.', 'info');
+      } else {
+        m.ratingDelta -= 0.35;
+        opponentChance(m, rng, option.id === 'punch' ? 0.3 : 0.5, 'Le second ballon est repris victorieusement.');
+      }
+      break;
+    case 'gk_long_shot':
+      if (ok) {
+        m.stats.saves++;
+        m.ratingDelta += 0.5;
+        log(m, 'Arrêt spectaculaire !', 'info');
+        if (option.id === 'parry' && rng.chance(0.15)) opponentChance(m, rng, 0.4, 'Le rebond est repris.');
+      } else {
+        m.ratingDelta -= 0.3;
+        opponentChance(m, rng, 0.55, 'Une frappe imparable.');
+      }
+      break;
+    case 'penalty_kick':
+      m.penaltyUsed = true;
+      if (ok) {
+        playerGoal(m, option.id === 'panenka' ? 'PANENKA ! Le stade explose !' : 'Penalty transformé avec sang-froid !', 0.78, option.id === 'panenka' ? 1.4 : 1.1);
+        m.relationDelta.fans += 2;
+      } else {
+        m.stats.shots++;
+        m.stats.xg += 0.78;
+        m.ratingDelta -= option.id === 'panenka' ? 1.2 : 0.8;
+        if (option.id === 'panenka') m.relationDelta.fans -= 3;
+        log(m, option.id === 'panenka' ? 'La Panenka est captée par le gardien… humiliation.' : 'Penalty arrêté !', 'chance_for');
+      }
+      break;
+    case 'penalty_save':
+      m.penaltyUsed = true;
+      if (ok) {
+        m.stats.saves++;
+        m.ratingDelta += 1.1;
+        m.relationDelta.fans += 2;
+        log(m, 'PENALTY ARRÊTÉ ! Tu as deviné le bon côté !', 'info');
+      } else {
+        m.ratingDelta -= 0.2;
+        scoreAgainst(m, 'Penalty transformé.');
+      }
+      break;
+    case 'muscle_warning':
+      m.warningShown = true;
+      if (option.id === 'sub') {
+        m.onPitch = false;
+        m.exitMinute = m.minute;
+        m.relationDelta.coach += 1;
+        log(m, 'Tu sors par précaution. Le staff médical apprécie.', 'sub');
+      } else if (ok) {
+        m.relationDelta.dressingRoom += 1;
+        log(m, 'Tu serres les dents et tu restes sur le terrain.', 'info');
+      } else {
+        m.forcedInjury = true;
+        m.onPitch = false;
+        m.exitMinute = m.minute;
+        log(m, 'Ta cuisse lâche… tu sors sur blessure.', 'sub');
+      }
+      break;
+  }
+  m.rngState = rng.state;
+  return m;
+}
+
+// ---------------------------------------------------------------------------
+// Minute par minute
+// ---------------------------------------------------------------------------
+
+const GROUP_PASS_RATE: Record<string, number> = { ATT: 0.32, MIL: 0.62, DEF: 0.5, GK: 0.25 };
+
+function instructionFor(m: LiveMatch): { text: string; ctx: LiveMatch['instructionContext'] } {
+  if (m.goalsFor > m.goalsAgainst) return { text: 'Préserve le score : reste discipliné et gère les temps faibles.', ctx: 'lead' };
+  if (m.goalsFor < m.goalsAgainst) return { text: 'Va chercher l\'égalisation : prends tes responsabilités !', ctx: 'trail' };
+  return { text: 'Fais la différence : on a besoin d\'un exploit.', ctx: 'draw' };
+}
+
+/** Avance d'une minute. Peut créer un moment clé (m.pending) ou terminer le match. */
+export function tickMinute(career: Career, input: LiveMatch): LiveMatch {
+  const m: LiveMatch = structuredClone(input);
+  if (m.finished || m.pending) return m;
+  const rng = new Rng(m.rngState);
+  m.minute++;
+  const group = getPositionInfo(career.player.position).group;
+
+  // Entrée en jeu
+  if (!m.onPitch && m.participation === 'sub' && m.minute === m.enterMinute && !m.red && !m.forcedInjury && m.exitMinute === 90) {
+    m.onPitch = true;
+    const ins = instructionFor(m);
+    m.instruction = ins.text;
+    m.instructionContext = ins.ctx;
+    log(m, `🔁 Tu entres en jeu ! Consigne du coach : « ${ins.text} »`, 'sub');
+  }
+  // Sortie programmée
+  if (m.onPitch && m.participation === 'start' && m.minute === m.exitMinute && m.exitMinute < 90) {
+    m.onPitch = false;
+    log(m, '🔁 Le coach te fait sortir sous les applaudissements.', 'sub');
+  }
+  if (m.minute === 46) log(m, 'Mi-temps. Les équipes rentrent aux vestiaires.', 'whistle');
+
+  // Fatigue du joueur
+  if (m.onPitch) {
+    const drain = 0.33 * (1.15 - career.player.attributes.stamina / 300) * traitMult(career, 'staminaDrainMult');
+    m.energy = clamp(m.energy - drain, 0, 100);
+    if (rng.chance(GROUP_PASS_RATE[group] ?? 0.4)) {
+      m.stats.passes++;
+      if (rng.chance(clamp(0.6 + (career.player.attributes.passing - m.oppStrength) / 200 + 0.2, 0.55, 0.95))) m.stats.passesCompleted++;
+    }
+    if ((group === 'DEF' || career.player.position === 'MDC') && rng.chance(0.04)) m.stats.defensive++;
+  }
+
+  // Possession & momentum
+  const diff = m.myStrength - m.oppStrength;
+  m.possession = clamp(m.possession + (50 + diff * 0.8 - m.possession) * 0.05 + rng.float(-1.5, 1.5), 25, 75);
+  m.momentum = clamp(m.momentum * 0.94 + rng.float(-4, 4) + diff * 0.05, -50, 50);
+
+  // Moment clé du joueur
+  if (m.onPitch && m.keyMinutes.length > 0 && m.minute >= (m.keyMinutes[0] ?? 999)) {
+    m.keyMinutes.shift();
+    const type = pickMomentType(career, m, rng);
+    m.pending = buildMoment(career, m, type);
+    m.rngState = rng.state;
+    return m;
+  }
+
+  // Occasions collectives
+  // Les moments clés du joueur « remplacent » une partie des occasions collectives de sa zone.
+  const attacking = group === 'ATT' || career.player.position === 'MOC';
+  const defending = group === 'DEF' || group === 'GK';
+  const baseFor = m.onPitch ? (attacking ? 0.03 : 0.043) : 0.05;
+  const baseAgainst = m.onPitch ? (group === 'GK' ? 0.028 : defending ? 0.034 : 0.045) : 0.05;
+  const pFor = baseFor * Math.exp(diff / 22) * (1 + m.momentum / 120);
+  const pAgainst = baseAgainst * Math.exp(-diff / 22) * (1 - m.momentum / 120);
+  if (rng.chance(pFor)) {
+    if (rng.chance(0.3)) {
+      // Contribution éventuelle du joueur sur un but collectif
+      if (m.onPitch && group !== 'GK' && rng.chance(group === 'DEF' ? 0.05 : 0.09)) {
+        m.assists++;
+        m.ratingDelta += 0.5;
+        scoreFor(m, 'Tu es à l\'origine de l\'action avec une passe décisive.');
+      } else scoreFor(m, 'Action collective bien menée.');
+    } else log(m, `Occasion pour ${m.myName}, le gardien adverse veille.`, 'chance_for');
+  }
+  if (rng.chance(pAgainst)) {
+    let conv = 0.3;
+    if (m.onPitch && group === 'GK') {
+      conv = clamp(0.3 - (AVG(career.player.attributes.finishing, career.player.attributes.defending) - m.oppStrength) / 300, 0.15, 0.45);
+    }
+    if (rng.chance(conv)) {
+      if (m.onPitch && (group === 'GK' || group === 'DEF')) m.ratingDelta -= group === 'GK' ? 0.25 : 0.1;
+      scoreAgainst(m, 'L\'adversaire trouve la faille.');
+    } else {
+      if (m.onPitch && group === 'GK') {
+        m.stats.saves++;
+        m.ratingDelta += 0.15;
+        log(m, 'Arrêt solide de ta part.', 'chance_against');
+      } else log(m, `${m.oppName} tente sa chance, sans succès.`, 'chance_against');
+    }
+  }
+  if (rng.chance(0.012)) log(m, `🟨 Carton jaune pour un joueur de ${rng.chance(0.5) ? m.myName : m.oppName}.`, 'card');
+
+  // Fin du match
+  if (m.minute >= 90 + m.addedTime) {
+    m.finished = true;
+    if (m.knockout && m.goalsFor === m.goalsAgainst) {
+      const won = rng.chance(clamp(0.5 + (m.myStrength - m.oppStrength) / 100, 0.25, 0.75));
+      m.penalties = won ? 'won' : 'lost';
+      log(m, won ? 'Séance de tirs au but… victoire !' : 'Séance de tirs au but… défaite cruelle.', 'whistle');
+    }
+    log(m, `Coup de sifflet final : ${m.myName} ${m.goalsFor}–${m.goalsAgainst} ${m.oppName}.`, 'whistle');
+  }
+  m.rngState = rng.state;
+  return m;
+}
+
+/** Avance jusqu'au prochain moment clé ou la fin (vitesse « Instantané »). */
+export function runUntilPause(career: Career, input: LiveMatch): LiveMatch {
+  let m = input;
+  let guard = 0;
+  while (!m.finished && !m.pending && guard < 200) {
+    m = tickMinute(career, m);
+    guard++;
+  }
+  return m;
+}
+
+/** Résout automatiquement les moments restants (choix le plus probable) et termine le match. */
+export function autoFinish(career: Career, input: LiveMatch): LiveMatch {
+  let m = input;
+  let guard = 0;
+  while (!m.finished && guard < 300) {
+    if (m.pending) {
+      const rng = new Rng(m.rngState);
+      const choice = rng.weighted(m.pending.options, m.pending.options.map((o) => o.prob));
+      m = resolveMoment(career, { ...m, rngState: rng.state }, choice.id);
+    } else m = tickMinute(career, m);
+    guard++;
+  }
+  return m;
+}
+
+/** Minutes jouées par le joueur. */
+export function minutesPlayed(m: LiveMatch): number {
+  const end = Math.min(m.exitMinute, 90);
+  return Math.max(0, end - m.enterMinute);
+}
+
+/** Convertit le match terminé en résultat (note, homme du match, statistiques). */
+export function finalizeMatch(career: Career, m: LiveMatch): FixtureResult {
+  const rng = new Rng(m.rngState);
+  const group = getPositionInfo(career.player.position).group;
+  const minutes = minutesPlayed(m);
+  const won = m.goalsFor > m.goalsAgainst || m.penalties === 'won';
+  const lost = m.goalsFor < m.goalsAgainst || m.penalties === 'lost';
+  let rating = 6.2 + m.ratingDelta + (won ? 0.3 : lost ? -0.3 : 0);
+  const cleanSheet = m.goalsAgainst === 0 && minutes >= 60;
+  if ((group === 'DEF' || group === 'GK') && cleanSheet) rating += 0.5;
+  if (m.instructionContext === 'lead' && won) rating += 0.2;
+  if (m.instructionContext === 'trail' && !lost) rating += 0.3;
+  rating += rng.normal(0, 0.2);
+  if (minutes < 30) rating = 6.2 + (rating - 6.2) * 0.7;
+  rating = Math.round(clamp(rating, 3, 10) * 10) / 10;
+  const motm = !lost && (rating >= 8.8 || (rating >= 8 && (m.goals > 0 || cleanSheet || m.assists > 0)));
+  return {
+    goalsFor: m.goalsFor,
+    goalsAgainst: m.goalsAgainst,
+    penalties: m.penalties,
+    played: minutes > 0,
+    started: m.participation === 'start',
+    minutes,
+    goals: m.goals,
+    assists: m.assists,
+    rating: minutes > 0 ? rating : null,
+    yellow: m.yellow && !m.red,
+    red: m.red,
+    motm,
+    absence: null,
+    forcedInjury: m.forcedInjury,
+    stats: { ...m.stats, xg: Math.round(m.stats.xg * 100) / 100 },
+  };
+}

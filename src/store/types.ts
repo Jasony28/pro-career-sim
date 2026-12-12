@@ -1,0 +1,946 @@
+// ============================================================================
+// PRO CAREER SIM — Types TypeScript stricts partagés par le moteur, les données et l'UI.
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Joueur : postes & attributs
+// ---------------------------------------------------------------------------
+
+export type Position = 'BU' | 'AG' | 'AD' | 'MOC' | 'MC' | 'MDC' | 'DC' | 'DG' | 'DD' | 'G';
+
+export type PositionGroup = 'ATT' | 'MIL' | 'DEF' | 'GK';
+
+export type AttributeKey =
+  | 'finishing'
+  | 'passing'
+  | 'dribbling'
+  | 'defending'
+  | 'pace'
+  | 'stamina'
+  | 'strength'
+  | 'agility'
+  | 'vision'
+  | 'composure'
+  | 'leadership'
+  | 'consistency';
+
+export type AttributeCategory = 'technique' | 'physique' | 'mental';
+
+export type Attributes = Record<AttributeKey, number>;
+
+export type Origin = 'academy' | 'amateur' | 'street';
+
+export type PreferredFoot = 'right' | 'left' | 'both';
+
+export type SquadStatus = 'reserve' | 'substitute' | 'rotation' | 'starter' | 'star';
+
+export type ReputationTier = 'local' | 'national' | 'continental' | 'superstar' | 'legend';
+
+export type TraitId =
+  | 'killer_box'
+  | 'metronome'
+  | 'clutch'
+  | 'iron_lungs'
+  | 'born_captain'
+  | 'crowd_favorite'
+  | 'set_piece'
+  | 'glass'
+  | 'mercenary'
+  | 'hothead'
+  | 'party_animal'
+  | 'nervous';
+
+export interface VitalGauges {
+  /** 0–100 : sous 35 = risque de blessure élevé. */
+  energy: number;
+  /** 0–100 : rythme / forme du moment. */
+  form: number;
+  /** 0–100 */
+  morale: number;
+  /** 0–100 : Locale → Légende. */
+  reputation: number;
+}
+
+export interface Relations {
+  coach: number;
+  dressingRoom: number;
+  fans: number;
+  media: number;
+}
+
+export interface Injury {
+  name: string;
+  weeksRemaining: number;
+  severity: 'légère' | 'moyenne' | 'grave';
+}
+
+export interface Player {
+  firstName: string;
+  lastName: string;
+  nationality: string;
+  secondNationality: string | null;
+  /** Sélection nationale définitivement choisie (null tant que non tranché). */
+  nationalTeam: string | null;
+  origin: Origin;
+  position: Position;
+  secondaryPositions: Position[];
+  /** Progression (0–100) vers la maîtrise d'un poste secondaire. */
+  secondaryProgress: Partial<Record<Position, number>>;
+  preferredFoot: PreferredFoot;
+  age: number;
+  /** Semaine de la saison où le joueur fête son anniversaire (1–46). */
+  birthWeek: number;
+  attributes: Attributes;
+  /** Potentiel dynamique (plafond de GEN) entre 70 et 99. */
+  potential: number;
+  traits: TraitId[];
+  gauges: VitalGauges;
+  relations: Relations;
+  /** Discipline cachée (0–100) : influence cartons, retards, relation coach. */
+  discipline: number;
+  injury: Injury | null;
+  squadStatus: SquadStatus;
+  /** Porte le brassard de capitaine. */
+  isCaptain: boolean;
+  /** Matchs de suspension restants. */
+  suspension: number;
+}
+
+// ---------------------------------------------------------------------------
+// Monde : nations, ligues, clubs
+// ---------------------------------------------------------------------------
+
+export type NamePool = 'fr' | 'en' | 'es' | 'it' | 'de' | 'nl' | 'pt' | 'br' | 'ar' | 'maghreb' | 'afr' | 'gulf' | 'us' | 'slav';
+
+export interface NationDef {
+  code: string;
+  name: string;
+  /** Gentilé masculin (« Français »). */
+  demonym: string;
+  flag: string;
+  namePool: NamePool;
+  /** Force de la sélection nationale (1–100). */
+  teamStrength: number;
+  confederation: 'UEFA' | 'CONMEBOL' | 'CAF' | 'AFC' | 'CONCACAF';
+}
+
+export type TacticalStyle = 'possession' | 'counter' | 'pressing' | 'lowblock';
+
+export interface LeagueDef {
+  id: string;
+  name: string;
+  shortName: string;
+  country: string;
+  countryCode: string;
+  flag: string;
+  tier: number;
+  teamCount: number;
+  /** Taux d'imposition moyen sur les salaires (0–1). */
+  taxRate: number;
+  /** Multiplicateur des salaires par rapport à une référence Serie A = 1. */
+  wageFactor: number;
+  /** Multiplicateur de richesse des clubs (budgets). */
+  wealth: number;
+  /** CoefLigue de la formule de valeur marchande. */
+  valueCoef: number;
+  promotesTo: string | null;
+  promotionSpots: number;
+  relegatesTo: string | null;
+  relegationSpots: number;
+  europeanSpots: { ucl: number; uel: number };
+  /** Indique une ligue « exotique » (gros salaires, impact sur la sélection). */
+  exotic: boolean;
+  description: string;
+}
+
+export interface ClubColors {
+  primary: string;
+  secondary: string;
+}
+
+export interface ClubDef {
+  id: string;
+  name: string;
+  shortName: string;
+  leagueId: string;
+  country: string;
+  /** 1–100 */
+  prestige: number;
+  /** 1–5 étoiles */
+  facilities: number;
+  style: TacticalStyle;
+  colors: ClubColors;
+  /** GEN moyen de l'effectif. */
+  avgGen: number;
+  /** Budget annuel (en euros). */
+  budget: number;
+}
+
+// ---------------------------------------------------------------------------
+// Traits
+// ---------------------------------------------------------------------------
+
+export interface TraitEffects {
+  injuryRiskMult?: number;
+  cardRiskMult?: number;
+  recoveryMult?: number;
+  staminaDrainMult?: number;
+  /** Bonus/malus de probabilité lors des grands matchs (finales, derbys). */
+  bigMatchMod?: number;
+  /** Bonus de probabilité sur les moments clés de frappe dans la surface. */
+  finishingMod?: number;
+  /** Bonus de probabilité sur les moments clés de passe. */
+  passingMod?: number;
+  setPieceMod?: number;
+  fansGainMult?: number;
+  captaincyBonus?: number;
+  wageDemandMult?: number;
+  /** Régularité des notes de match (réduit la variance). */
+  ratingVarianceMult?: number;
+}
+
+export type TraitUnlockRule =
+  | { kind: 'seasonGoals'; min: number }
+  | { kind: 'seasonAssists'; min: number }
+  | { kind: 'decisiveBigMatches'; min: number }
+  | { kind: 'attributeAtLeast'; attribute: AttributeKey; min: number }
+  | { kind: 'captainSeasons'; min: number }
+  | { kind: 'relationAtLeast'; relation: keyof Relations; min: number }
+  | { kind: 'setPieceGoals'; min: number }
+  | { kind: 'injuriesCount'; min: number }
+  | { kind: 'transfersForMoney'; min: number }
+  | { kind: 'redCards'; min: number }
+  | { kind: 'nightOuts'; min: number }
+  | { kind: 'bigMatchFailures'; min: number }
+  | { kind: 'origin'; origin: Origin };
+
+export interface TraitDef {
+  id: TraitId;
+  name: string;
+  kind: 'positive' | 'negative';
+  description: string;
+  effects: TraitEffects;
+  unlock: TraitUnlockRule;
+  /** Texte lisible de la condition d'obtention. */
+  unlockText: string;
+}
+
+// ---------------------------------------------------------------------------
+// Agents, contrats & finances
+// ---------------------------------------------------------------------------
+
+export type AgentTier = 'family' | 'local' | 'international' | 'super';
+
+export interface AgentDef {
+  tier: AgentTier;
+  name: string;
+  title: string;
+  commission: number;
+  /** Réseau (0–100) : nombre et qualité des offres générées. */
+  network: number;
+  /** Prestige maximal des clubs atteignables. */
+  maxClubPrestige: number;
+  /** Multiplicateur appliqué aux salaires négociés. */
+  wageBoost: number;
+  /** Réputation minimale pour que l'agent accepte de te représenter. */
+  minReputation: number;
+  description: string;
+}
+
+export type ContractRole = 'Jeune / Réserve' | 'Remplaçant' | 'Rotation' | 'Titulaire' | 'Joueur clé';
+
+export interface Contract {
+  clubId: string;
+  weeklyWage: number;
+  /** Année civile de début de la première saison du contrat (ex : 2026 pour 2026/27). */
+  startYear: number;
+  /** Année civile de fin (le contrat expire à la fin de la saison endYear-1/endYear). */
+  endYear: number;
+  signingBonus: number;
+  releaseClause: number | null;
+  promisedRole: ContractRole;
+  bonuses: { goal: number; assist: number; cleanSheet: number };
+  isLoan: boolean;
+  /** Club propriétaire en cas de prêt. */
+  parentClubId: string | null;
+}
+
+export type HousingId = 'studio' | 'apartment' | 'house' | 'villa' | 'palace';
+export type StaffId = 'chef' | 'trainer' | 'physio';
+
+export interface HousingDef {
+  id: HousingId;
+  name: string;
+  weeklyCost: number;
+  purchasePrice: number;
+  moraleBonus: number;
+  recoveryBonus: number;
+  description: string;
+}
+
+export interface StaffDef {
+  id: StaffId;
+  name: string;
+  weeklyCost: number;
+  description: string;
+  effects: { recoveryBonus?: number; progressionMult?: number; injuryRiskMult?: number; declineReduction?: number };
+}
+
+export type InvestmentKind = 'realEstate' | 'stocks' | 'startup' | 'brand' | 'clubShares';
+
+export interface InvestmentProductDef {
+  id: string;
+  kind: InvestmentKind;
+  name: string;
+  minAmount: number;
+  /** Rendement annuel moyen attendu (ex : 0.05 = 5 %). */
+  expectedYield: number;
+  /** Volatilité annuelle (écart-type). */
+  volatility: number;
+  /** Revenu passif hebdomadaire par euro investi (immobilier locatif). */
+  weeklyIncomeRate: number;
+  minReputation: number;
+  minAge: number;
+  description: string;
+}
+
+export interface Lifestyle {
+  housing: HousingId;
+  staff: StaffId[];
+}
+
+export type TransactionCategory = 'salaire' | 'prime' | 'impôts' | 'agent' | 'train de vie' | 'sponsor' | 'investissement' | 'divers';
+
+export interface Transaction {
+  season: number;
+  week: number;
+  label: string;
+  amount: number;
+  category: TransactionCategory;
+}
+
+export interface Finances {
+  balance: number;
+  /** Uniquement les 40 dernières transactions (hygiène mémoire). */
+  transactions: Transaction[];
+  totalEarned: number;
+}
+
+// ---------------------------------------------------------------------------
+// Concurrence & effectif
+// ---------------------------------------------------------------------------
+
+export interface Rival {
+  id: string;
+  firstName: string;
+  lastName: string;
+  nationality: string;
+  age: number;
+  position: Position;
+  gen: number;
+  /** 0–100 */
+  form: number;
+  /** Relation avec toi (0–100). */
+  relation: number;
+  /** Semaines d'indisponibilité restantes (blessure). */
+  injuredWeeks: number;
+}
+
+// ---------------------------------------------------------------------------
+// Calendrier & matchs
+// ---------------------------------------------------------------------------
+
+export type FixtureKind = 'league' | 'cup' | 'friendly' | 'europe' | 'national';
+
+export interface FixtureResult {
+  goalsFor: number;
+  goalsAgainst: number;
+  /** Tirs au but (coupe) : vainqueur après prolongation/penalties. */
+  penalties: 'won' | 'lost' | null;
+  played: boolean;
+  started: boolean;
+  minutes: number;
+  goals: number;
+  assists: number;
+  rating: number | null;
+  yellow: boolean;
+  red: boolean;
+  motm: boolean;
+  /** Raison de l'absence éventuelle (blessure, suspension, choix du coach). */
+  absence: string | null;
+  /** Blessure provoquée pendant le match (alerte musculaire ignorée). */
+  forcedInjury?: boolean;
+  /** Statistiques détaillées (matchs joués en direct). */
+  stats?: MatchStats;
+}
+
+export interface MatchStats {
+  shots: number;
+  shotsOnTarget: number;
+  passes: number;
+  passesCompleted: number;
+  defensive: number;
+  saves: number;
+  xg: number;
+}
+
+export interface Fixture {
+  id: string;
+  week: number;
+  /** Ordre dans la semaine (1 = week-end, 2 = milieu de semaine). */
+  slot: number;
+  kind: FixtureKind;
+  competition: string;
+  round: string;
+  opponentId: string;
+  home: boolean;
+  derby: boolean;
+  result: FixtureResult | null;
+}
+
+export interface SeasonState {
+  fixtures: Fixture[];
+  cupName: string;
+  /** Encore qualifié en coupe nationale. */
+  cupAlive: boolean;
+  /** Compétition européenne disputée cette saison. */
+  europe: 'ucl' | 'uel' | null;
+  europeAlive: boolean;
+  /** Tournoi international de l'été (fin de saison), si sélectionné. */
+  tournament: { name: string; alive: boolean; groupPoints: number } | null;
+}
+
+// ---------------------------------------------------------------------------
+// Actions hebdomadaires (3 PA)
+// ---------------------------------------------------------------------------
+
+export type ActionCategory = 'training' | 'recovery' | 'relations' | 'private';
+
+export type ActionId =
+  | 'train_technique'
+  | 'train_physique'
+  | 'train_mental'
+  | 'train_position'
+  | 'train_intensive'
+  | 'train_secondary'
+  | 'rest_physio'
+  | 'rest_cryo'
+  | 'rest_rehab'
+  | 'coach_playtime'
+  | 'coach_captaincy'
+  | 'team_outing'
+  | 'fan_signing'
+  | 'media_training'
+  | 'family_rest'
+  | 'night_out';
+
+export interface ActionDef {
+  id: ActionId;
+  category: ActionCategory;
+  name: string;
+  description: string;
+  /** Variation d'énergie indicative (affichage). */
+  energy: number;
+  /** Coût en euros. */
+  cost: number;
+  /** healthy : interdit si blessé ; injured : uniquement si blessé. */
+  requires: 'any' | 'healthy' | 'injured';
+  /** Une seule fois par semaine. */
+  oncePerWeek: boolean;
+}
+
+export interface PlannedAction {
+  id: ActionId;
+  /** Paramètre éventuel (poste secondaire visé). */
+  param: Position | null;
+}
+
+export interface CareerCounters {
+  nightOuts: number;
+  injuries: number;
+  seriousInjuries: number;
+  redCards: number;
+  setPieceGoals: number;
+  decisiveBigMatches: number;
+  bigMatchFailures: number;
+  transfersForMoney: number;
+  captainSeasons: number;
+}
+
+export type ReportTone = 'good' | 'bad' | 'neutral';
+
+export interface WeekReportMatch {
+  fixtureId: string;
+  label: string;
+  opponentId: string;
+  home: boolean;
+  result: FixtureResult;
+}
+
+export interface WeekReport {
+  season: number;
+  week: number;
+  actions: Array<{ label: string; outcome: string; tone: ReportTone }>;
+  gains: Partial<Record<AttributeKey, number>>;
+  matches: WeekReportMatch[];
+  events: Array<{ text: string; tone: ReportTone }>;
+  net: number;
+  bonuses: number;
+  energyBefore: number;
+  energyAfter: number;
+  genBefore: number;
+  genAfter: number;
+  seasonEnded: boolean;
+  /** Multiplicateur de risque de blessure de la semaine (récupération). */
+  riskMult: number;
+}
+
+// ---------------------------------------------------------------------------
+// Boîte de réception
+// ---------------------------------------------------------------------------
+
+export type InboxCategory = 'club' | 'coach' | 'agent' | 'médias' | 'finances' | 'sélection' | 'système';
+
+export interface InboxMessage {
+  id: string;
+  season: number;
+  week: number;
+  from: string;
+  subject: string;
+  body: string;
+  category: InboxCategory;
+  read: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Historique & palmarès (résumés légers uniquement)
+// ---------------------------------------------------------------------------
+
+export interface SeasonStats {
+  appearances: number;
+  starts: number;
+  minutes: number;
+  goals: number;
+  assists: number;
+  cleanSheets: number;
+  yellowCards: number;
+  redCards: number;
+  ratingSum: number;
+  ratedMatches: number;
+  manOfTheMatch: number;
+}
+
+export interface SeasonRecord {
+  season: number;
+  age: number;
+  clubId: string;
+  leagueId: string;
+  isLoan: boolean;
+  genStart: number;
+  genEnd: number;
+  stats: SeasonStats;
+  leaguePosition: number | null;
+  marketValue: number;
+  awards: string[];
+  /** Classement au Ballon d'Or (top 30), null si hors classement. */
+  ballonDorRank?: number | null;
+}
+
+export interface Trophy {
+  id: string;
+  name: string;
+  season: number;
+  clubId: string | null;
+  kind: 'league' | 'cup' | 'europe' | 'national' | 'individual';
+}
+
+// ---------------------------------------------------------------------------
+// Paramètres & sauvegarde
+// ---------------------------------------------------------------------------
+
+export type MatchSpeed = 'x1' | 'x2' | 'instant';
+
+export interface Settings {
+  matchSpeed: MatchSpeed;
+  autoSave: boolean;
+  confirmSimulation: boolean;
+}
+
+export interface SeasonClock {
+  /** Année civile de début de saison (2026 = saison 2026/27). */
+  year: number;
+  /** Semaine 1–46. */
+  week: number;
+}
+
+export interface Career {
+  id: string;
+  createdAt: string;
+  seed: number;
+  rngState: number;
+  player: Player;
+  contract: Contract;
+  agent: AgentTier;
+  clubId: string;
+  rivals: Rival[];
+  clock: SeasonClock;
+  /** Statistiques de la saison en cours. */
+  seasonStats: SeasonStats;
+  /** GEN au début de la saison en cours. */
+  seasonGenStart: number;
+  inbox: InboxMessage[];
+  finances: Finances;
+  lifestyle: Lifestyle;
+  history: SeasonRecord[];
+  trophies: Trophy[];
+  /** Nombre de générations (Mode Héritage). 1 = première carrière. */
+  generation: number;
+  settings: Settings;
+  /** Calendrier de la saison en cours (matchs du club). */
+  season: SeasonState;
+  /** Les 3 Points d'Action planifiés pour la semaine à venir. */
+  plannedActions: Array<PlannedAction | null>;
+  counters: CareerCounters;
+  /** Pression accumulée vers un changement de statut (+ = promotion, - = rétrogradation). */
+  statusPressure: number;
+  /** Index absolu (année × 100 + semaine) de la dernière discussion avec le coach. */
+  lastCoachTalk: number | null;
+  /** Poste secondaire en cours d'apprentissage. */
+  secondaryTarget: Position | null;
+  /** Monde simulé : appartenance aux ligues, classements, stars. */
+  world: WorldState;
+  /** Dirigeants du club actuel (noms générés). */
+  clubStaff: { coach: string; president: string };
+  /** Offres de transfert / prêt / prolongation en cours. */
+  offers: TransferOffer[];
+  /** Contrat du club propriétaire pendant un prêt. */
+  parentContract: Contract | null;
+  /** Bras de fer en cours avec le club (demande de transfert). */
+  standoff: { since: number; targetOfferId: string | null } | null;
+  /** Dernier changement d'agent (index absolu de semaine). */
+  lastAgentChange: number | null;
+  national: NationalState;
+  /** Décisions en attente (événements narratifs, choix de sélection, conférences…). */
+  pendingEvents: PendingEvent[];
+  /** Événements programmés (arcs narratifs). */
+  scheduledEvents: Array<{ eventId: string; at: number; context: Record<string, string> }>;
+  /** Drapeaux narratifs persistants. */
+  flags: Record<string, number>;
+  /** Dernière occurrence de chaque événement (index absolu de semaine). */
+  eventLog: Record<string, number>;
+  /** Contrats de sponsoring actifs. */
+  sponsors: ActiveSponsor[];
+  /** Investissements et biens. */
+  assets: Assets;
+  /** Carrières passées (Mode Héritage). */
+  legacy: LegacyRecord[];
+  /** Carrière terminée (retraite) : bilan affiché. */
+  retired: boolean;
+  /** Transferts réalisés. */
+  transfers: TransferRecord[];
+}
+
+export type OfferKind = 'transfer' | 'loan' | 'extension';
+
+export interface OfferTerms {
+  weeklyWage: number;
+  years: number;
+  signingBonus: number;
+  releaseClause: number | null;
+  role: ContractRole;
+}
+
+export interface TransferOffer {
+  id: string;
+  kind: OfferKind;
+  clubId: string;
+  /** Indemnité proposée au club actuel. */
+  fee: number;
+  terms: OfferTerms;
+  /** Limites cachées du club (négociation). */
+  limits: { maxWage: number; maxYears: number; minYears: number; maxBonus: number; minClause: number; bestRole: ContractRole };
+  /** Patience restante du club (0–100). */
+  patience: number;
+  /** Semaine absolue d'expiration. */
+  expires: number;
+  status: 'open' | 'agreed' | 'refused' | 'expired' | 'blocked';
+  pitch: string;
+  log: string[];
+  rounds: number;
+}
+
+export interface TransferRecord {
+  season: number;
+  week: number;
+  fromClubId: string;
+  toClubId: string;
+  fee: number;
+  kind: OfferKind | 'return';
+  age: number;
+}
+
+export interface NationalState {
+  caps: number;
+  goals: number;
+  assists: number;
+  /** Sélectionné pour la trêve en cours / le tournoi. */
+  calledUp: boolean;
+  /** Nombre de convocations chez les Espoirs. */
+  youthCaps: number;
+  /** Semaine absolue de la dernière convocation. */
+  lastCallUp: number | null;
+  tournaments: string[];
+}
+
+export interface EventOption {
+  id: string;
+  label: string;
+  hint: string | null;
+}
+
+export interface PendingEvent {
+  uid: string;
+  eventId: string;
+  title: string;
+  body: string;
+  from: string;
+  options: EventOption[];
+  context: Record<string, string>;
+  /** Conférence de presse : affichage spécifique. */
+  style: 'event' | 'press' | 'national' | 'mercato';
+}
+
+export interface ActiveSponsor {
+  id: string;
+  /** Semaine absolue de fin. */
+  until: number;
+  progress: number;
+  /** Objectif atteint pour la saison en cours. */
+  achieved: boolean;
+}
+
+export interface Assets {
+  /** Logement acheté (plus de loyer). */
+  ownedHousing: HousingId[];
+  /** Placements : produit → montant investi. */
+  investments: Record<string, number>;
+}
+
+export interface LegacyRecord {
+  name: string;
+  generation: number;
+  position: Position;
+  nationality: string;
+  retiredAge: number;
+  seasons: number;
+  goals: number;
+  assists: number;
+  appearances: number;
+  trophies: number;
+  ballonsDor: number;
+  peakGen: number;
+  legendScore: number;
+  title: string;
+}
+
+export const SAVE_VERSION = 3;
+
+// ---------------------------------------------------------------------------
+// Monde simulé
+// ---------------------------------------------------------------------------
+
+export interface StandingRow {
+  clubId: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  points: number;
+  /** 5 derniers résultats (V/N/D), le plus récent en dernier. */
+  form: string;
+}
+
+export interface StarPlayer {
+  id: string;
+  firstName: string;
+  lastName: string;
+  nationality: string;
+  age: number;
+  position: Position;
+  clubId: string;
+  gen: number;
+  goals: number;
+  assists: number;
+  matches: number;
+  ratingSum: number;
+}
+
+export interface WorldState {
+  /** Ligue de chaque club pour la saison en cours. */
+  membership: Record<string, string>;
+  /** Classements triés de chaque ligue. */
+  standings: Record<string, StandingRow[]>;
+  /** Graine du calendrier de chaque ligue (calendrier recalculé à la demande). */
+  leagueSeeds: Record<string, number>;
+  /** Forme saisonnière de chaque club (−4 à +4 points de GEN). */
+  clubForm: Record<string, number>;
+  /** Champions de la saison précédente par ligue. */
+  lastChampions: Record<string, string>;
+  /** Clubs qualifiés en Ligue des Champions / Ligue Europa cette saison. */
+  europe: { ucl: string[]; uel: string[] };
+  /** Vainqueurs européens de la saison précédente. */
+  lastEuropeWinners?: { ucl: string | null; uel: string | null };
+  /** Meilleurs joueurs du monde (concurrents pour les trophées individuels). */
+  stars: StarPlayer[];
+  /** Top 10 du dernier Ballon d'Or. */
+  lastBallonDor?: Array<{ name: string; clubId: string; nationality: string; score: number; isPlayer: boolean }>;
+}
+
+export interface SaveFile {
+  app: 'pro-career-sim';
+  version: number;
+  savedAt: string;
+  career: Career;
+}
+
+export interface SlotSummary {
+  slot: number;
+  empty: boolean;
+  playerName?: string;
+  age?: number;
+  position?: Position;
+  gen?: number;
+  clubId?: string;
+  seasonLabel?: string;
+  week?: number;
+  savedAt?: string;
+  sizeKb?: number;
+  corrupted?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Création de personnage
+// ---------------------------------------------------------------------------
+
+export interface CreationInput {
+  firstName: string;
+  lastName: string;
+  nationality: string;
+  secondNationality: string | null;
+  origin: Origin;
+  position: Position;
+  preferredFoot: PreferredFoot;
+  clubId: string;
+  seed: number;
+}
+
+export type TabId = 'home' | 'training' | 'competitions' | 'market' | 'life' | 'career';
+
+// ---------------------------------------------------------------------------
+// Événements narratifs (données déclaratives)
+// ---------------------------------------------------------------------------
+
+export type EventEffect =
+  | { kind: 'gauge'; key: keyof VitalGauges; delta: number }
+  | { kind: 'relation'; key: keyof Relations; delta: number }
+  | { kind: 'money'; amount: number; label: string }
+  /** Montant exprimé en semaines de salaire brut (positif ou négatif). */
+  | { kind: 'wages'; weeks: number; label: string }
+  | { kind: 'attribute'; key: AttributeKey; delta: number }
+  | { kind: 'potential'; delta: number }
+  | { kind: 'discipline'; delta: number }
+  | { kind: 'injury'; maxSeverity: 'légère' | 'moyenne' | 'grave' }
+  | { kind: 'flag'; key: string; value: number }
+  | { kind: 'counter'; key: keyof CareerCounters; delta: number }
+  | { kind: 'status'; delta: number }
+  | { kind: 'rival'; delta: number }
+  | { kind: 'schedule'; eventId: string; inWeeks: number }
+  | { kind: 'trait'; id: TraitId }
+  | { kind: 'captain' };
+
+export interface EventOutcome {
+  effects: EventEffect[];
+  text: string;
+}
+
+export interface EventChoiceDef {
+  id: string;
+  label: string;
+  hint?: string;
+  /** Effets certains. */
+  effects?: EventEffect[];
+  text?: string;
+  /** Issue aléatoire : probabilité de base, modulée par un attribut ou une jauge. */
+  chance?: {
+    base: number;
+    stat?: AttributeKey | 'reputation' | 'discipline' | 'morale';
+    success: EventOutcome;
+    failure: EventOutcome;
+  };
+}
+
+export interface EventCondition {
+  minAge?: number;
+  maxAge?: number;
+  minRep?: number;
+  maxRep?: number;
+  minGen?: number;
+  status?: SquadStatus[];
+  injured?: boolean;
+  seriousInjury?: boolean;
+  flag?: string;
+  noFlag?: string;
+  minBalance?: number;
+  weeks?: [number, number];
+  hasRival?: boolean;
+  captain?: boolean;
+  trait?: TraitId;
+  minMorale?: number;
+  maxMorale?: number;
+  maxRelation?: { key: keyof Relations; value: number };
+  minRelation?: { key: keyof Relations; value: number };
+  matchWeek?: boolean;
+  nationalTeam?: boolean;
+  /** Derby dans les 2 prochaines semaines. */
+  derbySoon?: boolean;
+  /** Le club dispute une coupe d'Europe. */
+  europeSeason?: boolean;
+  /** Dernier match officiel gagné / perdu. */
+  lastResult?: 'win' | 'loss';
+  /** Agent actuel. */
+  agent?: AgentTier[];
+}
+
+export type EventCategory = 'vie privée' | 'vestiaire' | 'médias' | 'club' | 'santé' | 'carrière' | 'presse' | 'famille' | 'business';
+
+export interface EventTemplate {
+  id: string;
+  category: EventCategory;
+  title: string;
+  from: string;
+  /** Texte avec variables : {prenom}, {club}, {coach}, {president}, {rival}, {agent}, {derby}, {nation}. */
+  body: string;
+  /** Poids de tirage (0 = uniquement déclenché par un arc). */
+  weight: number;
+  /** Délai minimal (semaines) avant de revoir l'événement. */
+  cooldown: number;
+  once?: boolean;
+  when?: EventCondition;
+  style?: 'event' | 'press';
+  choices: EventChoiceDef[];
+}
+
+export interface SponsorDef {
+  id: string;
+  brand: string;
+  category: 'crampons' | 'boisson' | 'montres' | 'automobile' | 'jeux vidéo' | 'mode' | 'télécom' | 'banque';
+  minReputation: number;
+  weeklyPay: number;
+  signingFee: number;
+  seasons: number;
+  objective: { kind: 'goals' | 'assists' | 'appearances' | 'rating' | 'reputation' | 'cleanSheets' | 'contributions'; target: number };
+  bonus: number;
+  description: string;
+}

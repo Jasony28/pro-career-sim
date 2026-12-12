@@ -1,0 +1,33 @@
+# Pro Career Sim
+
+PWA de simulation de carrière de footballeur (React + TypeScript + Vite + Tailwind + Zustand), 100 % hors-ligne.
+
+```bash
+npm install
+npm run dev        # développement (http://localhost:5173)
+npm run build      # typecheck + build de production + service worker
+npm run preview    # tester la PWA buildée (installation, hors-ligne)
+npm run icons      # régénérer les icônes PNG depuis scripts/generate-icons.mjs
+npx tsx scripts/simulate.ts 20 academy BU lyon   # simulation headless d'une carrière (équilibrage)
+npx tsx scripts/match-test.ts BU 78                # statistiques du moteur de match
+```
+
+## Jouer en ligne
+
+Le jeu est publié sur GitHub Pages à chaque push sur `main` (workflow `.github/workflows/deploy.yml`). Ouvre l'URL une fois, puis installe-le (« Ajouter à l'écran d'accueil ») : il fonctionne ensuite entièrement hors-ligne.
+
+## Architecture
+
+- `src/data/` : ligues, clubs (274), nations, traits, agents, train de vie, noms — données pures et éditables.
+- `src/engine/` : logique métier — progression, semaine, match minute par minute, monde, Europe, sélection, mercato/négociation, événements narratifs, patrimoine, distinctions et Bilan de Légende.
+- `src/store/` : types stricts, store Zustand, sauvegarde localStorage (3 emplacements) + export/import JSON.
+- `src/components/` : menu, création, layout (TopBar, BottomNav, Sidebar, Inbox, InstallPWA) et onglets.
+
+## État d'avancement
+
+- [x] Phase 1 — Socle PWA, données & création de joueur
+- [x] Phase 2 — Boucle hebdomadaire, entraînement & concurrence
+- [x] Phase 3 — Moteur de match & simulation mondiale
+- [x] Phase 4 — Mercato, contrats, coupes d'Europe & sélection
+- [x] Phase 5 — Moteur narratif, médias, sponsors & vie privée
+- [x] Phase 6 — Palmarès, Ballon d'Or, retraite & audit PWA
