@@ -8,6 +8,7 @@ import { formatMoney, formatMoneyShort, weeklyBreakdown } from '../../engine/fin
 import { describeObjective, sponsorProgress } from '../../engine/eventEngine';
 import { housingWeeklyCost, netWorth, weeklyPassiveIncome } from '../../engine/wealth';
 import { Badge, Card, EmptyState, StatRow } from '../ui/Card';
+import { CrisesCard, FoundationCard, PrivateLifeCard } from './PrivateLifePanel';
 import { Button } from '../ui/Button';
 
 const KIND_LABEL: Record<string, string> = {
@@ -81,6 +82,11 @@ export function LifeTab() {
 
   return (
     <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <PrivateLifeCard />
+        <CrisesCard />
+      </div>
+      <FoundationCard />
       <Card title="Patrimoine" icon={<Wallet className="h-4 w-4" />}>
         <div className="grid gap-3 sm:grid-cols-3">
           <div>

@@ -29,6 +29,10 @@ import { applyQuickSetPieces, recordSetPieces, reviewSetPieceRoles } from './set
 import { recordNemesisMeeting, weeklyNemesis } from './nemesis';
 import { mentorSession, weeklyMentee } from './mentorship';
 import { takeUefaCourse } from './afterCareer';
+import { weeklyPrivateLife } from './privateLife';
+import { weeklyCrises } from './crises';
+import { checkRecords, trackMatchRecords } from './legacy';
+import { checkScenario } from './scenarios';
 import { tacticalMismatch, trainTacticalRole, updateChemistry, weeklyTactics } from './tactics';
 import { getWeather } from '../data/conditions';
 import { clamp, Rng } from './random';
@@ -391,6 +395,7 @@ function playFixture(ctx: WeekContext, fixture: Fixture, provided?: FixtureResul
     career.counters.setPieceGoals += setPieceGoals;
     event(ctx, `${setPieceGoals > 1 ? `${setPieceGoals} buts` : 'But'} sur coup de pied arrêté contre ${opp.shortName}.`, 'good');
   }
+  trackMatchRecords(career, fixture, result);
   const duel = recordNemesisMeeting(career, fixture, result, rng);
   if (duel) event(ctx, duel, 'neutral');
   if (official && !national) {
@@ -707,6 +712,7 @@ export function startWeek(input: Career): AdvanceResult {
   const actions = planned.length > 0 ? planned : autoPlan(career);
   if (planned.length === 0) report.events.push({ text: 'Aucune action planifiée : programme automatique appliqué.', tone: 'neutral' });
   for (const a of actions) applyAction(ctx, a);
+  weeklyPrivateLife(career, actions.map((a) => a.id));
   saveCtx(ctx);
   return { career, report };
 }
@@ -742,6 +748,10 @@ export function finishWeek(career: Career, report: WeekReport): void {
   const rows = career.world.standings[myLeague] ?? [];
   const pos = rows.findIndex((r) => r.clubId === career.clubId);
   for (const e of weeklyTactics(career, pos >= 0 ? pos + 1 : null, rows.length, rng)) report.events.push(e);
+  for (const e of weeklyCrises(career, rng)) report.events.push(e);
+  for (const e of checkRecords(career, rng)) report.events.push(e);
+  const challenge = checkScenario(career);
+  if (challenge) report.events.push({ text: challenge, tone: 'good' });
   const playedOfficial = report.matches.some((m) => m.result.played && career.season.fixtures.find((f) => f.id === m.fixtureId)?.kind !== 'friendly');
 
   // Match de réserve pour les joueurs non utilisés

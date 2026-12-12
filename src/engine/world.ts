@@ -1,4 +1,5 @@
 import type { Career, Position, ReportTone, StandingRow, StarPlayer, WorldState } from '../store/types';
+import { customStars } from './editor';
 import { CLUBS, getClub } from '../data/clubs';
 import { getLeague, LEAGUES } from '../data/leagues';
 import { NATIONS } from '../data/nations';
@@ -57,7 +58,8 @@ export function createStars(rng: Rng): StarPlayer[] {
     const top = club.prestige >= 88;
     stars.push(createStar(rng, club.id, top ? 85 : 81, top ? 93 : 88));
   }
-  return stars;
+  // Joueurs personnalisés de l'éditeur (pack actif)
+  return [...stars, ...customStars()];
 }
 
 function initialEurope(membership: Record<string, string>): { ucl: string[]; uel: string[] } {

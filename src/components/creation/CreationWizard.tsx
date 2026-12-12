@@ -24,6 +24,8 @@ import { AttributeBar } from '../ui/AttributeBar';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Card';
 import { ClubCrest } from '../ui/ClubCrest';
+import type { ScenarioId } from '../../store/types';
+import { SCENARIOS } from '../../data/dynasty';
 import { PositionPicker } from './PositionPicker';
 
 const STEPS = ['Identité', 'Parcours', 'Poste', 'Club', 'Signature'] as const;
@@ -52,7 +54,7 @@ export function CreationWizard() {
   const heritage = useGameStore((s) => s.heritage);
 
   const [step, setStep] = useState(0);
-  const [firstName, setFirstName] = useState('');
+  const [firstName, setFirstName] = useState(heritage?.childFirstName ?? '');
   const [lastName, setLastName] = useState(heritage?.lastName ?? '');
   const [nationality, setNationality] = useState(heritage?.nationality ?? 'FRA');
   const [hasSecond, setHasSecond] = useState(false);
@@ -61,6 +63,7 @@ export function CreationWizard() {
   const [origin, setOrigin] = useState<Origin>('academy');
   const [position, setPosition] = useState<Position>('BU');
   const [clubId, setClubId] = useState<string | null>(null);
+  const [scenario, setScenario] = useState<ScenarioId | null>(null);
   const [countryFilter, setCountryFilter] = useState<string>('Tous');
   const [search, setSearch] = useState('');
   const [seed, setSeed] = useState<number>(() => randomSeed());
@@ -111,6 +114,7 @@ export function CreationWizard() {
       preferredFoot: foot,
       clubId: selectedClub.id,
       seed,
+      scenario: heritage ? null : scenario,
     });
   };
 
@@ -363,6 +367,19 @@ export function CreationWizard() {
                   brut / semaine · Statut probable : <Badge className={expectedStatus(preview.gen, selectedClub).className}>{expectedStatus(preview.gen, selectedClub).label}</Badge>
                 </p>
               </div>
+
+              {!heritage && (
+                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
+                  <p className="text-sm font-bold">Mode de jeu</p>
+                  <p className="mb-3 text-xs text-slate-400">Un défi remplace le club choisi et impose des conditions de départ particulières.</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <ScenarioOption active={scenario === null} onClick={() => setScenario(null)} title="Carrière libre" text="Ton club, ton rythme, tes règles." />
+                    {(Object.keys(SCENARIOS) as ScenarioId[]).map((id) => (
+                      <ScenarioOption key={id} active={scenario === id} onClick={() => setScenario(id)} title={`Défi : ${SCENARIOS[id].name}`} text={`${SCENARIOS[id].description} Objectif : ${SCENARIOS[id].objective}`} />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -387,5 +404,19 @@ export function CreationWizard() {
         </div>
       </div>
     </div>
+  );
+}
+
+function ScenarioOption({ active, onClick, title, text }: { active: boolean; onClick: () => void; title: string; text: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-xl border p-3 text-left transition-colors ${active ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-slate-900/50 hover:border-slate-500'}`}
+    >
+      <p className="text-sm font-semibold">{title}</p>
+      <p className="mt-0.5 text-xs text-slate-400">{text}</p>
+    </button>
   );
 }

@@ -13,6 +13,7 @@ import { useCareerView } from '../../hooks/useCareerView';
 import { AGENTS, getAgent } from '../../data/agents';
 import { formatMoney, formatMoneyShort } from '../../engine/finance';
 import { ageCoefficient, baseGenValue, contractCoefficient } from '../../engine/transferEngine';
+import { transferWarning } from '../../engine/privateLife';
 import { Badge, Card, StatRow } from '../ui/Card';
 
 export function MarketTab() {
@@ -82,6 +83,7 @@ export function MarketTab() {
                     </Badge>
                   </div>
                   <p className="mt-2 text-xs text-slate-300">{o.pitch}</p>
+                  {o.kind !== 'extension' && transferWarning(career, o.clubId) && <p className="mt-1 text-xs text-pink-300">💔 {transferWarning(career, o.clubId)}</p>}
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
                     {o.fee > 0 && <span>Indemnité {formatMoneyShort(o.fee)}</span>}
                     <span>{formatMoney(o.terms.weeklyWage)}/sem.</span>

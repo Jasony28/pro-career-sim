@@ -271,7 +271,7 @@ export interface Contract {
 }
 
 export type HousingId = 'studio' | 'apartment' | 'house' | 'villa' | 'palace';
-export type StaffId = 'chef' | 'trainer' | 'physio';
+export type StaffId = 'chef' | 'trainer' | 'physio' | 'mental';
 
 export interface HousingDef {
   id: HousingId;
@@ -685,6 +685,119 @@ export interface Career {
   diplomas: CoachingDiplomas;
   /** Après-carrière jouable (v3) : null tant qu'aucun mode n'a été choisi. */
   afterCareer: AfterCareerState | null;
+  /** Vie privée (v3). */
+  privateLife: PrivateLife;
+  /** Crises majeures en cours et passées (v3). */
+  crises: CrisisState;
+  /** Académie / fondation dans la ville natale (v3). */
+  foundation: Foundation | null;
+  /** Records et Hall of Fame (v3). */
+  records: RecordsState;
+  /** Hommages reçus des clubs (v3). */
+  tributes: Tribute[];
+  /** Scénario de défi (v3). */
+  scenario: ScenarioState | null;
+}
+
+// ---------------------------------------------------------------------------
+// Extension v3 : vie privée, crises, académie, records, hommages, défis
+// ---------------------------------------------------------------------------
+
+export type RelationshipStatus = 'single' | 'dating' | 'couple' | 'married';
+
+export interface FamilyChild {
+  firstName: string;
+  sex: 'F' | 'M';
+  birthYear: number;
+}
+
+export interface PrivateLife {
+  status: RelationshipStatus;
+  partnerName: string | null;
+  partnerSex: 'F' | 'M' | null;
+  partnerJob: string | null;
+  /** Pays d'attache du/de la partenaire : un départ à l'étranger le/la contrarie. */
+  partnerRoots: string | null;
+  /** Bonheur du couple (0–100). */
+  harmony: number;
+  /** Semaine absolue du début de la relation. */
+  since: number | null;
+  children: FamilyChild[];
+  /** Ruptures et divorces. */
+  breakups: number;
+}
+
+export type CrisisId = 'doping' | 'tax_audit' | 'burnout' | 'toxic_entourage';
+
+export interface ActiveCrisis {
+  id: CrisisId;
+  since: number;
+  weeksLeft: number;
+  /** Personne de l'entourage toxique, produit dopant, etc. */
+  detail: string;
+}
+
+export interface CrisisState {
+  active: ActiveCrisis[];
+  history: Array<{ id: CrisisId; season: number; outcome: string }>;
+}
+
+export interface AcademyGraduate {
+  id: string;
+  firstName: string;
+  lastName: string;
+  position: Position;
+  birthYear: number;
+  gen: number;
+  potential: number;
+  /** Club professionnel (null tant qu'il est à l'académie). */
+  clubId: string | null;
+  status: 'academy' | 'pro' | 'retired';
+  /** Devenu une star mondiale (présent dans le monde simulé). */
+  star: boolean;
+}
+
+export interface Foundation {
+  city: string;
+  foundedYear: number;
+  level: number;
+  graduates: AcademyGraduate[];
+  /** Total des diplômés passés pros. */
+  pros: number;
+}
+
+export interface RecordBroken {
+  id: string;
+  label: string;
+  value: number;
+  previous: number;
+  season: number;
+}
+
+export interface RecordsState {
+  broken: RecordBroken[];
+  /** Records dont l'approche a déjà été signalée. */
+  alerted: string[];
+  /** Buts en coupe d'Europe par saison (records de compétition). */
+  europeGoals: Record<string, number>;
+}
+
+export interface Tribute {
+  clubId: string;
+  kind: 'retired_number' | 'stand' | 'statue';
+  label: string;
+  season: number;
+}
+
+export type ScenarioId = 'redemption' | 'impossible' | 'survival';
+
+export interface ScenarioState {
+  id: ScenarioId;
+  startYear: number;
+  deadlineYear: number;
+  status: 'active' | 'success' | 'failed';
+  /** Club de départ du défi. */
+  clubId: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -1086,9 +1199,10 @@ export interface LegacyRecord {
  * 1–2 : socle et monde simulé ; 3 : extension v2 (mercato, événements, héritage) ;
  * 4 : extension v3 « Dynastie » (tireurs, conditions de match…) ;
  * 5 : rival de génération, mentorat, rôles tactiques, chimie de duo ;
- * 6 : diplômes d'entraîneur et après-carrière jouable.
+ * 6 : diplômes d'entraîneur et après-carrière jouable ;
+ * 7 : vie privée, crises, académie, records, hommages et défis.
  */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 // ---------------------------------------------------------------------------
 // Monde simulé
@@ -1179,6 +1293,8 @@ export interface CreationInput {
   preferredFoot: PreferredFoot;
   clubId: string;
   seed: number;
+  /** Défi optionnel (v3). */
+  scenario?: ScenarioId | null;
 }
 
 export type TabId = 'home' | 'training' | 'competitions' | 'market' | 'life' | 'career' | 'dataroom';

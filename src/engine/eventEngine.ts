@@ -16,6 +16,8 @@ import { applyInjury } from './weekEngine';
 import type { ProgressEvent } from './europe';
 import { answerNemesis, maybeNemesisPress } from './nemesis';
 import { maybeMentorOffer, startMentorship } from './mentorship';
+import { maybePrivateEvent, resolvePrivateEvent } from './privateLife';
+import { maybeCrisis, resolveCrisisEvent } from './crises';
 
 // ============================================================================
 // Moteur d'événements : tirage pondéré, conditions, arcs chaînés, résolution.
@@ -158,6 +160,18 @@ export function weeklyNarrative(career: Career, rng: Rng): ProgressEvent[] {
   if (career.pendingEvents.length > 0) return events;
 
   // Offre de sponsor
+  // Crises majeures et vie privée
+  const crisis = maybeCrisis(career, rng);
+  if (crisis) {
+    career.pendingEvents.push(crisis);
+    return events;
+  }
+  const life = maybePrivateEvent(career, rng);
+  if (life) {
+    career.pendingEvents.push(life);
+    return events;
+  }
+
   // Rival de génération : déclarations croisées
   const press = maybeNemesisPress(career, rng);
   if (press) {
@@ -409,6 +423,17 @@ function resolveSpecial(career: Career, ev: PendingEvent, optionId: string, rng:
       return resolveDualNationality(career, optionId, rng);
     case 'nemesis_press':
       return answerNemesis(career, optionId);
+    case 'life_meet':
+    case 'life_move_in':
+    case 'life_proposal':
+    case 'life_baby':
+    case 'life_crisis':
+      return resolvePrivateEvent(career, ev.eventId, optionId, ev.context, rng) ?? '';
+    case 'crisis_doping':
+    case 'crisis_tax_audit':
+    case 'crisis_burnout':
+    case 'crisis_toxic_entourage':
+      return resolveCrisisEvent(career, ev.eventId, optionId, ev.context, rng) ?? '';
     case 'mentor_offer':
       return optionId === 'accept' ? startMentorship(career, ev.context, rng) : 'Tu déclines poliment : ta carrière reste ta priorité.';
     case 'sponsor_offer': {

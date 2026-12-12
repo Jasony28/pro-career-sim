@@ -16,6 +16,8 @@ import { retireCareer, seasonAwards } from './awards';
 import { endSeasonNemesis } from './nemesis';
 import { endSeasonMentee } from './mentorship';
 import { installNewCoach } from './tactics';
+import { endSeasonAcademy, grantTributes } from './legacy';
+import { endSeasonScenario } from './scenarios';
 import { simulateEuropeWinners } from './europe';
 import { returnFromLoan } from './mercato';
 import { evaluateSponsors } from './eventEngine';
@@ -171,6 +173,7 @@ export function endSeason(career: Career, rng: Rng): { events: SeasonEvent[] } {
   }
   const menteeNews = endSeasonMentee(career, rng);
   if (menteeNews) events.push({ text: menteeNews, tone: 'good' });
+  for (const text of endSeasonAcademy(career, rng)) events.push({ text, tone: 'good' });
 
   const world = endWorldSeason(career, rng);
   events.push(...world.events);
@@ -181,6 +184,8 @@ export function endSeason(career: Career, rng: Rng): { events: SeasonEvent[] } {
   }
   if (world.promoted) record.awards.push('Promotion');
 
+  const challenge = endSeasonScenario(career);
+  if (challenge) events.push({ text: challenge, tone: challenge.startsWith('DÉFI RÉUSSI') ? 'good' : 'bad' });
   if (player.isCaptain) career.counters.captainSeasons++;
   career.world.lastEuropeWinners = europeWinners;
   events.push(...returnFromLoan(career, rng));
@@ -192,6 +197,7 @@ export function endSeason(career: Career, rng: Rng): { events: SeasonEvent[] } {
   // Retraite forcée à 40 ans, ou quand le corps ne suit plus
   const genNow = computeGen(player.attributes, player.position);
   if (player.age >= 40 || (player.age >= 36 && genNow < 55)) {
+    for (const text of grantTributes(career, career.clubId, rng)) events.push({ text, tone: 'good' });
     const legacy = retireCareer(career);
     events.push({ text: `Ton corps a dit stop : fin de carrière à ${player.age} ans. Bilan de Légende : ${legacy.title} (${legacy.legendScore} pts).`, tone: 'neutral' });
     return { events };

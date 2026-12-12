@@ -72,6 +72,13 @@ export const STAFF: StaffDef[] = [
     description: 'Soins quotidiens : risque de blessure réduit et retours plus rapides.',
     effects: { injuryRiskMult: 0.8, declineReduction: 1 },
   },
+  {
+    id: 'mental',
+    name: 'Préparateur mental',
+    weeklyCost: 1_800,
+    description: 'Gestion de la pression médiatique : protège du burn-out et accélère la sortie de crise.',
+    effects: {},
+  },
 ];
 
 /** Placements financiers disponibles. */

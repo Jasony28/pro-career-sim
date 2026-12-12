@@ -13,6 +13,8 @@ import { contractYearsLeft, marketValue, referenceWeeklyWage, roundMoney, sugges
 import { clubLeagueId, leagueClubIds } from './world';
 import { resetSetPiecesForClub } from './setPieces';
 import { createDuo, installNewCoach } from './tactics';
+import { onTransfer } from './privateLife';
+import { grantTributes } from './legacy';
 import type { ProgressEvent } from './europe';
 
 // ============================================================================
@@ -426,6 +428,10 @@ function newContract(career: Career, offer: TransferOffer, clubId: string): Cont
 /** Installe le joueur dans un nouveau club (transfert, prêt ou retour de prêt). */
 export function moveToClub(career: Career, clubId: string, role: ContractRole, rng: Rng): void {
   const club = getClub(clubId);
+  const previousClub = career.clubId;
+  if (previousClub !== clubId && !career.contract.isLoan) grantTributes(career, previousClub, rng);
+  const coupleNote = onTransfer(career, clubId);
+  if (coupleNote) pushMessage(career, rng, { from: 'Vie privée', category: 'club', subject: 'Un déménagement difficile', body: coupleNote });
   const leagueId = clubLeagueId(career, clubId);
   const week = career.clock.week;
   const keep = career.season.fixtures.filter((f) => f.result || f.kind === 'national');

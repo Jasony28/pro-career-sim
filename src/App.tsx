@@ -5,6 +5,7 @@ import { GameLayout } from './components/layout/GameLayout';
 import { ToastHost } from './components/ui/Toast';
 import { LegendScreen } from './components/career/LegendScreen';
 import { AfterCareerScreen } from './components/aftercareer/AfterCareerScreen';
+import { EditorScreen } from './components/editor/EditorScreen';
 
 export default function App() {
   const screen = useGameStore((s) => s.screen);
@@ -16,6 +17,7 @@ export default function App() {
     <>
       {screen === 'menu' && <MainMenu />}
       {screen === 'creation' && <CreationWizard />}
+      {screen === 'editor' && <EditorScreen />}
       {screen === 'game' && hasCareer && !retired && <GameLayout />}
       {screen === 'game' && hasCareer && retired && !afterActive && <LegendScreen />}
       {screen === 'game' && hasCareer && retired && afterActive && <AfterCareerScreen />}

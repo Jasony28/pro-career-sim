@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AlertTriangle, Download, Play, Plus, Trash2, Upload } from 'lucide-react';
+import { Braces, AlertTriangle, Download, Play, Plus, Trash2, Upload } from 'lucide-react';
 import type { SlotSummary } from '../../store/types';
 import { useGameStore } from '../../store/gameStore';
 import { findClub } from '../../data/clubs';
@@ -79,6 +79,7 @@ function SlotCard({ summary, onDelete, onImport }: { summary: SlotSummary; onDel
 }
 
 export function MainMenu() {
+  const openEditor = useGameStore((s) => s.openEditor);
   const slots = useGameStore((s) => s.slots);
   const deleteCareer = useGameStore((s) => s.deleteCareer);
   const importIntoSlot = useGameStore((s) => s.importIntoSlot);
@@ -124,6 +125,9 @@ export function MainMenu() {
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onFile(e)} />
 
         <div className="mt-8 flex flex-col items-center gap-3">
+          <Button variant="secondary" icon={<Braces className="h-4 w-4" />} onClick={() => openEditor(true)}>
+            Éditeur de données (clubs, joueurs, packs JSON)
+          </Button>
           <InstallPWAButton />
           <p className="text-center text-xs text-slate-600">100 % hors-ligne · Sauvegarde locale sur cet appareil · Export / import .json</p>
         </div>

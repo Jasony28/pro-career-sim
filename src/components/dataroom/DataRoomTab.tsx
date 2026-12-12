@@ -17,13 +17,15 @@ import { transferWindow } from '../../engine/mercato';
 import { Badge, Card, EmptyState, StatRow } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { NationLabel } from '../ui/Flag';
+import { HallOfFame } from './HallOfFame';
 
-type Section = 'rival' | 'data' | 'tactics';
+type Section = 'rival' | 'data' | 'tactics' | 'hall';
 
 const SECTIONS: Array<{ id: Section; label: string }> = [
   { id: 'rival', label: 'Rival de génération' },
   { id: 'data', label: 'Data Room' },
   { id: 'tactics', label: 'Vestiaire & tactique' },
+  { id: 'hall', label: 'Hall of Fame' },
 ];
 
 /** Onglet « Rival & Data » : Némésis, courbes de carrière, rôles tactiques, duo et mentorat. */
@@ -48,6 +50,7 @@ export function DataRoomTab() {
       {section === 'rival' && <RivalSection />}
       {section === 'data' && <DataSection />}
       {section === 'tactics' && <TacticsSection />}
+      {section === 'hall' && <HallOfFame />}
     </div>
   );
 }

@@ -15,6 +15,9 @@ import { getLeague } from '../data/leagues';
 import { createSetPieceState } from '../engine/setPieces';
 import { createNemesis } from '../engine/nemesis';
 import { createDuo, pickCoachSystem } from '../engine/tactics';
+import { emptyPrivateLife } from '../engine/privateLife';
+import { emptyCrises } from '../engine/crises';
+import { emptyRecords } from '../engine/legacy';
 import { hashString } from '../engine/conditions';
 
 export const SLOT_COUNT = 3;
@@ -62,6 +65,7 @@ export function isCareer(value: unknown): value is Career {
   if (!isRecord(value.setPieces) || !isRecord(value.setPieces.roles) || !isRecord(value.setPieces.stats)) return false;
   if (typeof value.coachSystem !== 'string' || !isRecord(value.tacticalRoles) || !isRecord(value.duo)) return false;
   if (!isRecord(value.diplomas)) return false;
+  if (!isRecord(value.privateLife) || !isRecord(value.crises) || !isRecord(value.records) || !Array.isArray(value.tributes)) return false;
   return true;
 }
 
@@ -167,6 +171,21 @@ function migrateV5(career: Career): Career {
   };
 }
 
+/** Format 6 → 7 : vie privée, crises, académie, records, hommages, défis. Idempotent. */
+function migrateV6(career: Career): Career {
+  const c = career as Partial<Career>;
+  const records = isRecord(c.records) ? (c.records as Career['records']) : emptyRecords();
+  return {
+    ...career,
+    privateLife: isRecord(c.privateLife) ? (c.privateLife as Career['privateLife']) : emptyPrivateLife(),
+    crises: isRecord(c.crises) ? (c.crises as Career['crises']) : emptyCrises(),
+    foundation: isRecord(c.foundation) ? (c.foundation as Career['foundation']) : null,
+    records: { ...emptyRecords(), ...records },
+    tributes: Array.isArray(c.tributes) ? c.tributes : [],
+    scenario: isRecord(c.scenario) ? (c.scenario as Career['scenario']) : null,
+  };
+}
+
 /**
  * Migration des anciennes versions de sauvegarde vers la version courante.
  * Chaque étape est cumulative : une sauvegarde v1 passe par toutes les étapes.
@@ -181,6 +200,7 @@ export function migrateSaveData(file: SaveFile): SaveFile {
   if (file.version < 4 && isRecord(career)) career = migrateV3(career);
   if (file.version < 5 && isRecord(career)) career = migrateV4(career);
   if (file.version < 6 && isRecord(career)) career = migrateV5(career);
+  if (file.version < 7 && isRecord(career)) career = migrateV6(career);
   return { ...file, career, version: SAVE_VERSION };
 }
 

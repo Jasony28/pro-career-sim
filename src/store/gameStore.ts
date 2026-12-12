@@ -7,6 +7,8 @@ import { netWorth } from '../engine/wealth';
 import type { LegacyRecord } from './types';
 import { acceptTerms, changeAgent, finalizeAgreedOffer, negotiate, requestTransfer } from '../engine/mercato';
 import { advanceAfterCareer } from '../engine/afterCareer';
+import { grantTributes } from '../engine/legacy';
+import { applyScenario, scenarioClub } from '../engine/scenarios';
 import { buyHousing, invest, moveHousing, sellHousing, toggleStaff, withdraw } from '../engine/wealth';
 import { advanceWeek, finishWeek, pendingFixtures, playWeekFixture, shouldStopSimulation, startWeek } from '../engine/weekEngine';
 import type { LiveMatch } from '../engine/matchEngine';
@@ -21,7 +23,7 @@ import { computeGen } from '../engine/progression';
 import { contractYearsLeft, marketValue } from '../engine/transferEngine';
 import { deleteSlot, downloadCareer, listSlots, parseSave, readSlot, writeSlot } from './saveManager';
 
-export type Screen = 'menu' | 'creation' | 'game';
+export type Screen = 'menu' | 'creation' | 'game' | 'editor';
 
 export interface Toast {
   id: number;
@@ -37,6 +39,8 @@ export interface HeritageContext {
   potentialBonus: number;
   reputationBonus: number;
   inheritance: number;
+  /** Prénom de l'enfant qui reprend le flambeau (vie privée). */
+  childFirstName?: string;
 }
 
 interface GameState {
@@ -81,6 +85,8 @@ interface GameState {
   askForTransfer: () => void;
   /** Revendiquer un rôle de tireur : négociation avec le coach ou défi de la star du vestiaire. */
   claimSetPiece: (kind: SetPieceKind, mode: 'negotiate' | 'challenge') => void;
+  /** Applique une action ponctuelle du moteur (académie, vie privée…) et affiche son compte rendu. */
+  perform: (fn: (career: Career, rng: Rng) => string | void) => void;
   /** Après-carrière : applique une action du moteur et affiche son compte rendu. */
   afterCareerAct: (fn: (career: Career, rng: Rng) => string | void) => void;
   /** Après-carrière : avance d'une semaine (ou jusqu'à la fin de saison). */
@@ -99,6 +105,8 @@ interface GameState {
   deleteCareer: (slot: number) => void;
   saveNow: () => void;
   quitToMenu: () => void;
+  /** Ouvre (ou ferme) l'éditeur de packs depuis le menu principal. */
+  openEditor: (open: boolean) => void;
   setTab: (tab: TabId) => void;
   markMessageRead: (id: string) => void;
   markAllRead: () => void;
@@ -191,6 +199,9 @@ export const useGameStore = create<GameState>()((set, get) => {
       const { career } = get();
       if (!career || career.retired || get().pendingWeek || get().liveMatch) return;
       const next: Career = structuredClone(career);
+      const rng = new Rng(next.rngState);
+      grantTributes(next, next.clubId, rng);
+      next.rngState = rng.state;
       retireCareer(next);
       commit(next);
     },
@@ -211,6 +222,7 @@ export const useGameStore = create<GameState>()((set, get) => {
           potentialBonus: bonus.potential,
           reputationBonus: bonus.reputation,
           inheritance: Math.max(0, Math.round(netWorth(career) * bonus.savingsShare)),
+          childFirstName: [...career.privateLife.children].sort((a, b) => a.birthYear - b.birthYear)[0]?.firstName,
         },
       });
     },
@@ -267,6 +279,11 @@ export const useGameStore = create<GameState>()((set, get) => {
     askForTransfer: () => {
       const msg = mutate((c) => requestTransfer(c));
       get().showToast(msg, 'info');
+    },
+
+    perform: (fn) => {
+      const msg = mutate(fn);
+      if (msg) get().showToast(msg, 'info');
     },
 
     afterCareerAct: (fn) => {
@@ -417,7 +434,8 @@ export const useGameStore = create<GameState>()((set, get) => {
 
     createNewCareer: (input) => {
       const slot = get().pendingSlot ?? 1;
-      const career = createCareer(input);
+      const career = createCareer(input.scenario ? { ...input, clubId: scenarioClub(input) } : input);
+      if (input.scenario) applyScenario(career, input.scenario);
       const heritage = get().heritage;
       if (heritage) {
         career.generation = heritage.generation;
@@ -460,6 +478,8 @@ export const useGameStore = create<GameState>()((set, get) => {
       commit(career, true);
       get().showToast('Partie sauvegardée.', 'success');
     },
+
+    openEditor: (open) => set({ screen: open ? 'editor' : 'menu' }),
 
     quitToMenu: () => {
       const { career } = get();

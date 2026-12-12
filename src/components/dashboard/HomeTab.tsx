@@ -9,6 +9,7 @@ import { PlayerHero } from './PlayerHero';
 import { RelationsCard, VitalGaugesCard } from './GaugesCard';
 import { RivalsCard } from './RivalsCard';
 import { NextMatchConditionsCard, SetPiecesCard } from './SetPiecesCard';
+import { ChallengeCard } from '../life/PrivateLifePanel';
 import { WeekPanel } from './WeekPanel';
 
 const STYLE_LABELS = { possession: 'Possession', counter: 'Contre-attaque', pressing: 'Pressing haut', lowblock: 'Bloc bas' } as const;
@@ -21,6 +22,8 @@ export function HomeTab() {
   return (
     <div className="space-y-4">
       <PlayerHero />
+
+      <ChallengeCard />
 
       <WeekPanel />
 

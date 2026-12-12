@@ -199,7 +199,8 @@ export const EVENTS: EventTemplate[] = [
     title: 'Une rencontre',
     from: 'Vie privée',
     body: 'Lors d\'un événement caritatif, tu rencontres quelqu\'un qui te plaît vraiment. Vous échangez vos numéros.',
-    weight: 3,
+    // Remplacé par la vie privée détaillée (engine/privateLife.ts) : conservé pour les sauvegardes en cours d'arc.
+    weight: 0,
     cooldown: 60,
     once: true,
     when: { minAge: 19, noFlag: 'in_relationship' },

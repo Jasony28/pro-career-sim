@@ -128,6 +128,13 @@ export function LegendScreen() {
           )}
           {totals.bestBallonDorRank !== null && <p className="mt-1">Meilleur classement au Ballon d'Or : {totals.bestBallonDorRank === 1 ? 'vainqueur' : `${totals.bestBallonDorRank}e`}.</p>}
           <p className="mt-1">Patrimoine final : {formatMoneyShort(netWorth(career))}.</p>
+          {career.tributes.map((t, i) => (
+            <p key={i} className="mt-1 text-amber-200">
+              {t.kind === 'retired_number' ? '👕' : t.kind === 'stand' ? '🏟️' : '🗿'} {t.label}
+            </p>
+          ))}
+          {career.records.broken.length > 0 && <p className="mt-1">Records battus : {career.records.broken.map((r) => r.label).join(' · ')}.</p>}
+          {career.privateLife.children.length > 0 && <p className="mt-1">Enfants : {career.privateLife.children.map((c) => c.firstName).join(', ')} — l'aîné·e peut reprendre le flambeau.</p>}
         </section>
 
         {career.legacy.length > 1 && (

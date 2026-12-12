@@ -15,6 +15,9 @@ import { marketValue, referenceWeeklyWage, roundMoney } from './transferEngine';
 import { createSetPieceState } from './setPieces';
 import { createNemesis } from './nemesis';
 import { createDuo, pickCoachSystem } from './tactics';
+import { emptyPrivateLife } from './privateLife';
+import { emptyCrises } from './crises';
+import { emptyRecords } from './legacy';
 
 /** Clubs proposés au départ selon l'origine (hors ligues exotiques). */
 export function getStartingClubOptions(origin: Origin): ClubDef[] {
@@ -283,6 +286,12 @@ export function createCareer(input: CreationInput): Career {
     duo,
     diplomas: { level: 0, progress: 0 },
     afterCareer: null,
+    privateLife: emptyPrivateLife(),
+    crises: emptyCrises(),
+    foundation: null,
+    records: emptyRecords(),
+    tributes: [],
+    scenario: null,
   };
   career.plannedActions = autoPlan(career);
   return career;
