@@ -13,6 +13,7 @@ import { Button } from '../ui/Button';
 import { ActionPill } from '../ui/ActionPill';
 import { formatMoney } from '../../engine/finance';
 import { TacticalPitch } from './TacticalPitch';
+import { Deck } from '../ui/Deck';
 
 
 const LOG_STYLE: Record<LogEntry['type'], string> = {
@@ -274,7 +275,7 @@ function HighlightsReel({ match, position, myColor, oppColor }: { match: LiveMat
           {label} · {(index % list.length) + 1}/{list.length}
         </span>
       </div>
-      <div className="max-lg:[&_canvas]:max-h-[26vh] lg:[&_canvas]:max-h-[36vh]">
+      <div className="max-lg:[&_canvas]:max-h-[40vh] max-lg:[&_svg]:max-h-[40vh] lg:[&_canvas]:max-h-[30vh] lg:[&_svg]:max-h-[30vh]">
         <TacticalPitch match={view} position={position} highlight={null} myColor={myColor} oppColor={oppColor} />
       </div>
       {list.length > 1 && (
@@ -590,15 +591,15 @@ export function LiveMatchScreen() {
   );
 
   const commentary = (
-    <section className="rounded-2xl border border-white/10 bg-slate-900/90 p-3">
-      <h4 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
+    <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-white/10 bg-slate-900/90 p-3">
+      <h4 className="mb-2 flex shrink-0 items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
         Faits marquants
         <span className="flex items-center gap-2 text-[10px] font-normal normal-case tracking-normal">
           <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: myColor }} /> {match.myShort}</span>
           <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: oppColor }} /> {match.oppShort}</span>
         </span>
       </h4>
-      <ol ref={logRef} className="scrollbar-thin max-h-72 space-y-1 overflow-y-auto pr-1 text-sm lg:max-h-[calc(100vh-26rem)]" aria-live="polite">
+      <ol ref={logRef} className="no-scrollbar min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain text-sm" aria-live="polite">
         {highlights.length === 0 && <li className="px-2 py-1 text-slate-500">Coup d'envoi imminent…</li>}
         {highlights.map((l, i) => {
           const side = l.type.endsWith('_for') ? myColor : l.type.endsWith('_against') ? oppColor : null;
@@ -614,20 +615,37 @@ export function LiveMatchScreen() {
   );
 
   return (
-    <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-950 scrollbar-thin" role="dialog" aria-modal="true" aria-label="Match en direct">
-      {scoreboard}
-      <div className="pb-safe mx-auto max-w-7xl p-3 lg:grid lg:grid-cols-12 lg:items-start lg:gap-5 lg:p-6">
-        {/* Mobile : perf → terrain → commentaires. PC : colonne gauche 7 / droite 5. */}
-        <div className="space-y-3 lg:col-span-7 lg:space-y-5">
-          <div className="lg:hidden">{perfBand}</div>
+    <div className="fixed inset-0 z-[60] flex h-[100dvh] flex-col overflow-hidden bg-slate-950" role="dialog" aria-modal="true" aria-label="Match en direct">
+      <div className="shrink-0">{scoreboard}</div>
+      {/* Mobile : un seul écran (perf → terrain → faits marquants) ; après le match, pages à faire glisser. */}
+      <div className="pb-safe flex min-h-0 flex-1 flex-col gap-2 p-2 lg:hidden">
+        {match.finished ? (
+          <Deck
+            id="post-match"
+            pages={[
+              { id: 'bilan', label: 'Bilan', content: <PostMatch match={match} /> },
+              ...((match.highlights?.length ?? 0) > 0
+                ? [{ id: 'reel', label: 'Actions décisives', content: <HighlightsReel match={match} position={career.player.position} myColor={myColor} oppColor={oppColor} /> }]
+                : []),
+              { id: 'log', label: 'Faits marquants', content: <div className="flex h-full min-h-0 flex-col">{commentary}</div> },
+            ]}
+          />
+        ) : (
+          <>
+            <div className="shrink-0">{perfBand}</div>
+            <div className="shrink-0">{pitch}</div>
+            {commentary}
+          </>
+        )}
+      </div>
+      <div className="mx-auto hidden min-h-0 w-full max-w-7xl flex-1 grid-cols-12 gap-5 p-5 lg:grid">
+        <div className="no-scrollbar col-span-7 flex min-h-0 flex-col gap-4 overflow-y-auto">
           {match.finished && (match.highlights?.length ?? 0) > 0 ? (
             <HighlightsReel match={match} position={career.player.position} myColor={myColor} oppColor={oppColor} />
           ) : (
             pitch
           )}
-          {match.finished ? (
-            <PostMatch match={match} />
-          ) : (
+          {match.finished ? null : (
             <section className={`hidden min-h-[13rem] rounded-2xl border p-4 lg:block ${match.pending ? 'border-amber-400/60 bg-amber-500/5' : 'border-white/10 bg-slate-900/90'}`} aria-label="Moment clé">
               {match.pending ? (
                 <KeyMomentPanel match={match} pendingKey={pendingKey} onHighlight={setHighlight} onChoose={handleChoose} />
@@ -640,13 +658,18 @@ export function LiveMatchScreen() {
             </section>
           )}
         </div>
-        <div className="mt-3 space-y-3 lg:col-span-5 lg:mt-0 lg:space-y-5">
-          <div className="hidden lg:block">{perfBand}</div>
-          <div className="hidden lg:block">{statsCard}</div>
+        <div className="col-span-5 flex min-h-0 flex-col gap-4">
+          {match.finished ? (
+            <div className="shrink-0">
+              <PostMatch match={match} />
+            </div>
+          ) : (
+            <>
+              <div className="shrink-0">{perfBand}</div>
+              <div className="shrink-0">{statsCard}</div>
+            </>
+          )}
           {commentary}
-          <div className="lg:hidden">
-            <ConditionsBar match={match} />
-          </div>
         </div>
       </div>
 

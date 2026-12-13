@@ -11,11 +11,11 @@ import { housingWeeklyCost, netWorth, weeklyPassiveIncome } from '../../engine/w
 import { Badge, Card, EmptyState, StatRow, StatTile } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { StatBar } from '../ui/StatBar';
-import { SubTabs } from '../ui/SubTabs';
+import { Deck } from '../ui/Deck';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { CrisesCard, FoundationCard, PrivateLifeCard } from './PrivateLifePanel';
 import { TeammatesCard } from './TeammatesCard';
 
-type Section = 'finances' | 'sponsors' | 'private';
 const WEEKS_PER_MONTH = 52 / 12;
 
 const KIND_LABEL: Record<string, string> = {
@@ -265,29 +265,16 @@ function TransactionsCard() {
   );
 }
 
-function FinancesSection() {
+function InvestmentsCard() {
   return (
-    <div className="space-y-3 lg:space-y-5">
-      <FinanceKpis />
-      <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-5">
-        <div className="space-y-3 lg:space-y-5">
-          <BudgetCard />
-          <StaffCard />
-          <HousingCard />
-        </div>
-        <div className="space-y-3 lg:space-y-5">
-          <Card title="Investissements" icon={<LineChart className="h-4 w-4" />}>
-            <p className="mb-3 text-xs text-slate-400">Rendements calculés en fin de saison. L'immobilier locatif verse des loyers chaque semaine. Un retrait anticipé entraîne des frais.</p>
-            <ul className="space-y-2">
-              {INVESTMENT_PRODUCTS.map((p) => (
-                <InvestRow key={p.id} productId={p.id} />
-              ))}
-            </ul>
-          </Card>
-          <TransactionsCard />
-        </div>
-      </div>
-    </div>
+    <Card title="Investissements" icon={<LineChart className="h-4 w-4" />}>
+      <p className="mb-3 text-xs text-slate-400">Rendements calculés en fin de saison. L'immobilier locatif verse des loyers chaque semaine. Un retrait anticipé entraîne des frais.</p>
+      <ul className="space-y-2">
+        {INVESTMENT_PRODUCTS.map((p) => (
+          <InvestRow key={p.id} productId={p.id} />
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -369,38 +356,102 @@ function SponsorsSection() {
   );
 }
 
-function PrivateSection() {
-  return (
-    <div className="space-y-3 lg:space-y-5">
-      <div className="grid gap-3 lg:grid-cols-2 lg:gap-5">
-        <PrivateLifeCard />
-        <CrisesCard />
-      </div>
-      <div className="grid gap-3 lg:grid-cols-2 lg:gap-5">
-        <TeammatesCard />
-        <FoundationCard />
-      </div>
-    </div>
-  );
-}
-
-/** Écran 5 (partie Vie) : Vie & finances, sponsors, vie privée. */
+/** Écran Vie : finances, placements, sponsors, vie privée, vestiaire (pages à faire glisser). */
 export function LifeTab() {
-  const [section, setSection] = useState<Section>('finances');
-  return (
-    <div className="space-y-3 lg:space-y-5">
-      <SubTabs
-        value={section}
-        onChange={setSection}
-        tabs={[
-          { id: 'finances', label: 'Vie & Finances', icon: <Wallet className="h-4 w-4" /> },
-          { id: 'sponsors', label: 'Sponsors', icon: <BadgeDollarSign className="h-4 w-4" /> },
-          { id: 'private', label: 'Vie privée', icon: <Heart className="h-4 w-4" /> },
+  const desktop = useIsDesktop();
+  if (desktop) {
+    return (
+      <Deck
+        id="life-pc"
+        pages={[
+          {
+            id: 'finances',
+            label: 'Finances',
+            icon: <Wallet className="h-4 w-4" />,
+            content: (
+              <div className="flex h-full min-h-0 flex-col gap-5">
+                <div className="shrink-0">
+                  <FinanceKpis />
+                </div>
+                <div className="grid min-h-0 flex-1 grid-cols-3 items-start gap-5">
+                  <div className="stack-slot h-full min-h-0">
+                    <BudgetCard />
+                  </div>
+                  <div className="stack-slot h-full min-h-0">
+                    <StaffCard />
+                  </div>
+                  <div className="stack-slot h-full min-h-0">
+                    <HousingCard />
+                  </div>
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'invest',
+            label: 'Placements',
+            icon: <LineChart className="h-4 w-4" />,
+            content: (
+              <div className="grid h-full min-h-0 grid-cols-2 items-start gap-5">
+                <div className="stack-slot h-full min-h-0">
+                  <InvestmentsCard />
+                </div>
+                <div className="stack-slot h-full min-h-0">
+                  <TransactionsCard />
+                </div>
+              </div>
+            ),
+          },
+          { id: 'sponsors', label: 'Sponsors', icon: <BadgeDollarSign className="h-4 w-4" />, content: <SponsorsSection /> },
+          {
+            id: 'private',
+            label: 'Vie privée',
+            icon: <Heart className="h-4 w-4" />,
+            content: (
+              <div className="grid grid-cols-2 items-start gap-5">
+                <PrivateLifeCard />
+                <CrisesCard />
+              </div>
+            ),
+          },
+          {
+            id: 'mates',
+            label: 'Vestiaire & fondation',
+            content: (
+              <div className="grid grid-cols-2 items-start gap-5">
+                <TeammatesCard />
+                <FoundationCard />
+              </div>
+            ),
+          },
         ]}
       />
-      {section === 'finances' && <FinancesSection />}
-      {section === 'sponsors' && <SponsorsSection />}
-      {section === 'private' && <PrivateSection />}
-    </div>
+    );
+  }
+  return (
+    <Deck
+      id="life"
+      pages={[
+        {
+          id: 'finances',
+          label: 'Finances',
+          content: (
+            <div className="space-y-3">
+              <FinanceKpis />
+              <BudgetCard />
+            </div>
+          ),
+        },
+        { id: 'staff', label: 'Staff', content: <StaffCard /> },
+        { id: 'housing', label: 'Logement', content: <HousingCard /> },
+        { id: 'invest', label: 'Placements', content: <InvestmentsCard /> },
+        { id: 'tx', label: 'Transactions', content: <TransactionsCard /> },
+        { id: 'sponsors', label: 'Sponsors', content: <SponsorsSection /> },
+        { id: 'private', label: 'Vie privée', content: <PrivateLifeCard /> },
+        { id: 'crises', label: 'Crises', content: <CrisesCard /> },
+        { id: 'mates', label: 'Vestiaire', content: <TeammatesCard /> },
+        { id: 'foundation', label: 'Fondation', content: <FoundationCard /> },
+      ]}
+    />
   );
 }

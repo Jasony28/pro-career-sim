@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CardStack } from '../ui/CardStack';
 import { BarChart3, GraduationCap, Handshake, Map as MapIcon, Swords } from 'lucide-react';
 import { useCareerView } from '../../hooks/useCareerView';
 import { useGameStore } from '../../store/gameStore';
@@ -59,7 +60,7 @@ export function DataRoomTab() {
 // Rival de génération
 // ---------------------------------------------------------------------------
 
-function RivalSection() {
+export function RivalSection() {
   const { career } = useCareerView();
   const n = career.nemesis;
   if (!n) {
@@ -86,7 +87,7 @@ function RivalSection() {
     ['Titres collectifs', myTrophies, n.totals.trophies, myTrophies === n.totals.trophies ? null : myTrophies > n.totals.trophies],
   ];
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <CardStack className="grid gap-4 lg:grid-cols-2">
       <Card title="Le duel d'une génération" icon={<Swords className="h-4 w-4" />} action={n.retired ? <Badge>Retraité</Badge> : <Badge className="bg-rose-500/20 text-rose-300">Actif</Badge>}>
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -197,7 +198,7 @@ function RivalSection() {
           </ul>
         )}
       </Card>
-    </div>
+    </CardStack>
   );
 }
 
@@ -214,7 +215,7 @@ function Stat({ label, value, tone }: { label: string; value: number | string; t
 // Data Room
 // ---------------------------------------------------------------------------
 
-function DataSection() {
+export function DataSection() {
   const { career } = useCareerView();
   const points = useMemo(() => careerCurve(career), [career]);
   const me = profileFromAttributes(career.player.attributes);
@@ -225,15 +226,15 @@ function DataSection() {
   const peakValue = points.reduce((m, p) => Math.max(m, p.value), 0);
   const peakGen = points.reduce((m, p) => Math.max(m, p.gen), 0);
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Courbe de GEN (16 → 40 ans)" icon={<BarChart3 className="h-4 w-4" />} action={<Badge>Pic {peakGen}</Badge>} className="lg:col-span-2">
+    <CardStack className="grid gap-4 lg:grid-cols-3 lg:items-start">
+      <Card title="Courbe de GEN (16 → 40 ans)" icon={<BarChart3 className="h-4 w-4" />} action={<Badge>Pic {peakGen}</Badge>}>
         <LineChart points={points} metric="gen" />
         <Legend items={[{ color: '#34d399', label: 'Ta GEN' }, ...(n ? [{ color: '#f87171', label: `GEN de ${n.lastName}` }] : [])]} />
       </Card>
-      <Card title="Valeur marchande" icon={<BarChart3 className="h-4 w-4" />} action={<Badge>Pic {formatMoneyShort(peakValue)}</Badge>} className="lg:col-span-2">
+      <Card title="Valeur marchande" icon={<BarChart3 className="h-4 w-4" />} action={<Badge>Pic {formatMoneyShort(peakValue)}</Badge>}>
         <LineChart points={points} metric="value" />
       </Card>
-      <Card title="Radar comparatif" icon={<MapIcon className="h-4 w-4" />} className="lg:col-span-2">
+      <Card title="Radar comparatif" icon={<MapIcon className="h-4 w-4" />}>
         <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <Radar series={[{ profile: league, color: '#64748b' }, ...(rival ? [{ profile: rival, color: '#f87171' }] : []), { profile: me, color: '#34d399' }]} />
           <div className="space-y-2 text-sm">
@@ -259,7 +260,7 @@ function DataSection() {
           </div>
         </div>
       </Card>
-    </div>
+    </CardStack>
   );
 }
 
@@ -374,14 +375,14 @@ function Radar({ series }: { series: Array<{ profile: RadarProfile; color: strin
 // Vestiaire & tactique : système du coach, rôles, duo, mentorat
 // ---------------------------------------------------------------------------
 
-function TacticsSection() {
+export function TacticsSection() {
   const { career } = useCareerView();
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <CardStack className="grid gap-4 lg:grid-cols-2" labels={["Coach", "Duo", "Mentor"]}>
       <CoachCard career={career} />
       <DuoCard career={career} />
       <MentorCard career={career} />
-    </div>
+    </CardStack>
   );
 }
 

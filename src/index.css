@@ -35,7 +35,12 @@ body {
   color: #f1f5f9;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-  overscroll-behavior-y: none;
+  overscroll-behavior: none;
+  /* Jeu verrouillé : pas de zoom au double-tap, pas de défilement horizontal parasite. */
+  touch-action: manipulation;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 button,
@@ -129,4 +134,30 @@ html.reduce-motion *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+/* ---------------------------------------------------------------------------
+   Écrans verrouillés (Deck) : une carte seule dans une page tient dans le cadre ;
+   si sa liste est trop longue, elle défile À L'INTÉRIEUR de la carte.
+   --------------------------------------------------------------------------- */
+.deck {
+  touch-action: pan-x pan-y;
+}
+.deck-page > section:only-child {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.deck-page > section:only-child::-webkit-scrollbar {
+  display: none;
+}
+.stack-slot > section {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.stack-slot > section::-webkit-scrollbar {
+  display: none;
 }

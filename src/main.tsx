@@ -34,3 +34,15 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+// Safari iOS ignore « user-scalable=no » : on bloque aussi le pincement (gesture*) et le zoom à deux doigts.
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+document.addEventListener(
+  'touchmove',
+  (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  },
+  { passive: false },
+);

@@ -15,7 +15,7 @@ const CATEGORY_STYLES: Record<InboxCategory, string> = {
 };
 
 /** Boîte de réception : messages du club, du coach, de l'agent, des médias… */
-export function Inbox({ limit, scroll }: { limit?: number; scroll?: boolean }) {
+export function Inbox({ limit, scroll, fill }: { limit?: number; scroll?: boolean; fill?: boolean }) {
   const inbox = useGameStore((s) => s.career?.inbox ?? []);
   const markRead = useGameStore((s) => s.markMessageRead);
   const markAllRead = useGameStore((s) => s.markAllRead);
@@ -33,6 +33,7 @@ export function Inbox({ limit, scroll }: { limit?: number; scroll?: boolean }) {
 
   return (
     <Card
+      fill={fill}
       title={`Actualités${unread > 0 ? ` (${unread})` : ''}`}
       icon={<Mail className="h-4 w-4" />}
       action={

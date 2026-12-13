@@ -14,12 +14,12 @@ import { ActionPill } from '../ui/ActionPill';
 import { BottomSheet } from '../ui/BottomSheet';
 import { ClubCrest } from '../ui/ClubCrest';
 import { OpponentMark } from '../ui/OpponentMark';
-import { SubTabs } from '../ui/SubTabs';
+import { Deck } from '../ui/Deck';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { FixturesList } from './FixturesList';
 import { StandingsTable, ZoneLegend } from './StandingsTable';
 import { NationalPanel } from './NationalPanel';
 
-type Segment = 'league' | 'cup' | 'europe' | 'national' | 'calendar';
 const STYLE_LABELS = { possession: 'Possession', counter: 'Contre-attaque', pressing: 'Pressing haut', lowblock: 'Bloc bas' } as const;
 
 interface Leader {
@@ -208,9 +208,9 @@ function LeagueSection() {
   );
 
   return (
-    <div className="grid gap-3 lg:grid-cols-12 lg:items-start lg:gap-5">
-      <div className="space-y-3 lg:col-span-8">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex h-full min-h-0 flex-col gap-3 lg:grid lg:grid-cols-12 lg:gap-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:col-span-8">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           <LeagueSelect value={league.id} onChange={setLeagueId} />
           <div className="flex gap-1 lg:hidden">
             <ActionPill active={view === 'table'} onClick={() => setView('table')} icon={<ListOrdered className="h-3.5 w-3.5" />}>
@@ -221,8 +221,8 @@ function LeagueSection() {
             </ActionPill>
           </div>
         </div>
-        <div className={view === 'table' ? '' : 'hidden lg:block'}>
-          <Card title={`${league.flag} ${league.name}`} icon={<Trophy className="h-4 w-4" />} action={<span className="text-[11px] text-slate-500">Niveau {league.tier}</span>}>
+        <div className={view === 'table' ? 'flex min-h-0 flex-1 flex-col' : 'hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col'}>
+          <Card fill title={`${league.flag} ${league.name}`} icon={<Trophy className="h-4 w-4" />} action={<span className="text-[11px] text-slate-500">Niveau {league.tier}</span>}>
             {rows.length === 0 ? (
               <EmptyState icon={<Trophy className="h-6 w-6" />} title="Classement indisponible" />
             ) : (
@@ -235,9 +235,9 @@ function LeagueSection() {
             {league.exotic && <p className="mt-2 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-300">Ligue exotique : salaires très élevés, exposition réduite.</p>}
           </Card>
         </div>
-        <div className={view === 'stats' ? 'lg:hidden' : 'hidden'}>{leadersCard}</div>
+        <div className={view === 'stats' ? 'no-scrollbar min-h-0 flex-1 overflow-y-auto lg:hidden' : 'hidden'}>{leadersCard}</div>
       </div>
-      <div className="hidden space-y-5 lg:col-span-4 lg:block">
+      <div className="no-scrollbar hidden min-h-0 space-y-5 overflow-y-auto lg:col-span-4 lg:block">
         {leadersCard}
         <UpcomingCard />
       </div>
@@ -346,20 +346,26 @@ function EuropeTableCard({ comp }: { comp: 'ucl' | 'uel' }) {
   );
 }
 
-function EuropeSection() {
+function EuropeSection({ part }: { part: 'summary' | 'table' | 'knockout' }) {
   const { career, club } = useCareerView();
   const comp = career.season.europe;
   const euro = career.season.fixtures.filter((f) => f.kind === 'europe');
   if (!comp) {
+    if (part === 'table') return <EuropeTableCard comp="ucl" />;
     return (
-      <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-5">
-        <Card title="Coupes d'Europe" icon={<Star className="h-4 w-4" />}>
-          <EmptyState icon={<Star className="h-6 w-6" />} title={`${club.shortName} n'est pas qualifié cette saison`}>
-            Termine dans les places européennes de ton championnat pour y goûter.
-          </EmptyState>
-        </Card>
-        <EuropeTableCard comp="ucl" />
-      </div>
+      <Card title="Coupes d'Europe" icon={<Star className="h-4 w-4" />}>
+        <EmptyState icon={<Star className="h-6 w-6" />} title={`${club.shortName} n'est pas qualifié cette saison`}>
+          Termine dans les places européennes de ton championnat pour y goûter.
+        </EmptyState>
+      </Card>
+    );
+  }
+  if (part === 'table') return <EuropeTableCard comp={comp} />;
+  if (part === 'knockout') {
+    return (
+      <Card title="Phase finale" icon={<Trophy className="h-4 w-4" />} action={<Badge className={career.season.europeAlive ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}>{career.season.europeAlive ? 'En course' : 'Éliminé'}</Badge>}>
+        <RoundPath rounds={EUROPE_KNOCKOUT} fixtures={euro} />
+      </Card>
     );
   }
   const phase = euro.filter((f) => f.round.startsWith(LEAGUE_PHASE));
@@ -382,8 +388,7 @@ function EuropeSection() {
           : { label: `${rank}e · éliminé`, tone: 'text-rose-300' };
   const tone = comp === 'ucl' ? 'sky' : 'amber';
   return (
-    <div className="space-y-3 lg:space-y-5">
-      <Card title={`${EUROPE_NAMES[comp]} · Phase de ligue (36 équipes)`} icon={<Star className="h-4 w-4" />} accent={tone}>
+    <Card title={`${EUROPE_NAMES[comp]} · Phase de ligue`} icon={<Star className="h-4 w-4" />} accent={tone}>
         <div className="grid grid-cols-3 gap-2">
           <StatTile label="Joués" value={`${played.length} / ${phase.length || 6}`} />
           <StatTile label="Points" value={pts} tone="text-sky-300" />
@@ -407,12 +412,7 @@ function EuropeSection() {
             <FixturesList fixtures={phase} currentWeek={career.clock.week} clubId={club.id} />
           </div>
         )}
-      </Card>
-      <EuropeTableCard comp={comp} />
-      <Card title="Phase finale" icon={<Trophy className="h-4 w-4" />} action={<Badge className={career.season.europeAlive ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}>{career.season.europeAlive ? 'En course' : 'Éliminé'}</Badge>}>
-        <RoundPath rounds={EUROPE_KNOCKOUT} fixtures={euro} />
-      </Card>
-    </div>
+    </Card>
   );
 }
 
@@ -445,14 +445,29 @@ function CalendarSection() {
     }
     return groups;
   }, [career.season.fixtures, career.clock.year]);
+  const current = Math.max(0, months.findIndex((m) => m.fixtures.some((f) => f.week >= career.clock.week)));
+  const [picked, setPicked] = useState<number | null>(null);
+  const i = Math.min(picked ?? current, Math.max(0, months.length - 1));
+  const month = months[i];
   return (
     <div className="grid gap-3 lg:grid-cols-12 lg:items-start lg:gap-5">
-      <div className="space-y-3 lg:col-span-8 lg:space-y-5">
-        {months.map((m) => (
-          <Card key={m.label} title={m.label} icon={<CalendarDays className="h-4 w-4" />}>
-            <FixturesList fixtures={m.fixtures} currentWeek={career.clock.week} clubId={club.id} />
-          </Card>
-        ))}
+      <div className="lg:col-span-8">
+        <Card
+          title={month?.label ?? 'Calendrier'}
+          icon={<CalendarDays className="h-4 w-4" />}
+          action={
+            <span className="flex gap-1">
+              <button type="button" aria-label="Mois précédent" disabled={i === 0} onClick={() => setPicked(i - 1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-slate-300 disabled:opacity-30">
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button type="button" aria-label="Mois suivant" disabled={i >= months.length - 1} onClick={() => setPicked(i + 1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-slate-300 disabled:opacity-30">
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </span>
+          }
+        >
+          {month && <FixturesList fixtures={month.fixtures} currentWeek={career.clock.week} clubId={club.id} />}
+        </Card>
       </div>
       <div className="lg:col-span-4">
         <Card title="Repères de la saison">
@@ -471,26 +486,31 @@ function CalendarSection() {
 /** Écran 3 — Compétitions, classements & calendrier. */
 export function CompetitionsTab() {
   const { career } = useCareerView();
-  const [segment, setSegment] = useState<Segment>('league');
-  const europeName = career.season.europe === 'uel' ? 'Europa' : 'Europe (LDC)';
+  const desktop = useIsDesktop();
+  const europeName = career.season.europe === 'uel' ? 'Europa' : 'Europe';
   return (
-    <div className="space-y-3 lg:space-y-5">
-      <SubTabs
-        value={segment}
-        onChange={setSegment}
-        tabs={[
-          { id: 'league', label: 'Championnat' },
-          { id: 'cup', label: 'Coupe' },
-          { id: 'europe', label: europeName },
-          { id: 'national', label: 'Sélection' },
-          { id: 'calendar', label: 'Calendrier' },
-        ]}
-      />
-      {segment === 'league' && <LeagueSection />}
-      {segment === 'cup' && <CupSection />}
-      {segment === 'europe' && <EuropeSection />}
-      {segment === 'national' && <NationalSection />}
-      {segment === 'calendar' && <CalendarSection />}
-    </div>
+    <Deck
+      id="season"
+      pages={[
+        { id: 'league', label: 'Championnat', content: <LeagueSection /> },
+        { id: 'calendar', label: 'Calendrier', content: <CalendarSection /> },
+        { id: 'cup', label: 'Coupe', content: <CupSection /> },
+        {
+          id: 'europe',
+          label: europeName,
+          content: (
+            <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-5">
+              <EuropeSection part="summary" />
+              <div className="hidden lg:block">
+                <EuropeSection part="knockout" />
+              </div>
+            </div>
+          ),
+        },
+        { id: 'europe-table', label: 'Classement Europe', content: <EuropeSection part="table" /> },
+        { id: 'europe-ko', label: 'Phase finale', content: <EuropeSection part="knockout" /> },
+        { id: 'national', label: 'Sélection', content: <NationalSection /> },
+      ].filter((p) => !(p.id === 'europe-ko' && desktop))}
+    />
   );
 }

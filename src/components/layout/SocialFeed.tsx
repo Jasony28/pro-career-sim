@@ -10,11 +10,11 @@ function formatLikes(n: number): string {
 }
 
 /** Fil presse & réseaux sociaux : réactions à tes performances. */
-export function SocialFeed({ limit = 4 }: { limit?: number }) {
+export function SocialFeed({ limit = 4, fill }: { limit?: number; fill?: boolean }) {
   const { career } = useCareerView();
-  const feed = (career.socialFeed ?? []).slice(0, limit);
+  const feed = (career.socialFeed ?? []).slice(0, fill ? 30 : limit);
   return (
-    <Card title="Presse & réseaux" icon={<MessageCircle className="h-4 w-4" />}>
+    <Card fill={fill} title="Presse & réseaux" icon={<MessageCircle className="h-4 w-4" />}>
       {feed.length === 0 ? (
         <p className="text-sm text-slate-500">Joue un match officiel : la presse et les supporters réagiront ici.</p>
       ) : (

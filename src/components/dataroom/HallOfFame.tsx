@@ -1,4 +1,5 @@
 import { Crown, Landmark, Medal } from 'lucide-react';
+import { CardStack } from '../ui/CardStack';
 import { useCareerView } from '../../hooks/useCareerView';
 import { getClub } from '../../data/clubs';
 import { hallOfFameScore, recordLines } from '../../engine/legacy';
@@ -14,7 +15,7 @@ export function HallOfFame() {
   const brokenIds = new Set(career.records.broken.map((b) => b.id));
   const scopes: Array<RecordLine['scope']> = ['club', 'competition', 'national', 'world'];
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <CardStack className="grid gap-4 lg:grid-cols-2">
       <Card title="Hall of Fame" icon={<Crown className="h-4 w-4" />} action={<Badge className="bg-amber-500/20 text-amber-200">{hallOfFameScore(career)} pts</Badge>} className="lg:col-span-2">
         <div className="grid gap-2 sm:grid-cols-3">
           <Tile label="Records battus" value={career.records.broken.length} />
@@ -90,7 +91,7 @@ export function HallOfFame() {
           </ul>
         </Card>
       )}
-    </div>
+    </CardStack>
   );
 }
 

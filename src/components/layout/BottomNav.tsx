@@ -7,7 +7,7 @@ export function BottomNav({ badges }: { badges: Partial<Record<TabId, number>> }
   const tab = useGameStore((s) => s.tab);
   const setTab = useGameStore((s) => s.setTab);
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-slate-950/95 backdrop-blur lg:hidden" aria-label="Navigation principale">
+    <nav className="pb-safe relative z-30 shrink-0 border-t border-white/10 bg-slate-950/95 backdrop-blur lg:hidden" aria-label="Navigation principale">
       <ul className="mx-auto grid h-16 max-w-2xl grid-cols-5">
         {NAV_ITEMS.map((item) => {
           const active = tab === item.id;

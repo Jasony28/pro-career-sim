@@ -8,7 +8,7 @@ export interface SubTab<T extends string> {
 }
 
 /** Sous-navigation interne : pilules horizontales défilantes (sans barre de défilement). */
-export function SubTabs<T extends string>({ tabs, value, onChange, className = '' }: { tabs: Array<SubTab<T>>; value: T; onChange: (id: T) => void; className?: string }) {
+export function SubTabs<T extends string>({ tabs, value, onChange, className = '', size = 'md' }: { tabs: Array<SubTab<T>>; value: T; onChange: (id: T) => void; className?: string; size?: 'sm' | 'md' }) {
   return (
     <div role="tablist" className={`no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 sm:mx-0 sm:px-0 ${className}`}>
       {tabs.map((t) => {
@@ -20,7 +20,8 @@ export function SubTabs<T extends string>({ tabs, value, onChange, className = '
             role="tab"
             aria-selected={active}
             onClick={() => onChange(t.id)}
-            className={`relative flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors ${
+            ref={active ? (el) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) : undefined}
+            className={`relative flex shrink-0 items-center gap-1.5 rounded-full border font-semibold transition-colors ${size === 'sm' ? 'min-h-9 px-3 text-xs lg:min-h-10 lg:px-4 lg:text-sm' : 'min-h-11 px-4 text-sm'} ${
               active ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-white/10 bg-slate-900/90 text-slate-400 hover:text-slate-100'
             }`}
           >

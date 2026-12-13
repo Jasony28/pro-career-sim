@@ -20,6 +20,8 @@ import { StatBar } from '../ui/StatBar';
 import { ActionPicker } from './ActionPicker';
 import { NextMatchConditionsCard, SetPiecesCard } from './SetPiecesCard';
 import { ChallengeCard } from '../life/PrivateLifePanel';
+import { Column, Columns, Deck, Page } from '../ui/Deck';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 
 /** Couleur du badge de compétition. */
 function competitionTone(kind: string, competition: string): string {
@@ -80,19 +82,19 @@ function NextAppointmentCard() {
             const opp = opponentInfo(f);
             const me = myTeamName(career, f);
             const home = (
-              <span className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
-                {f.kind === 'national' ? <span className="text-3xl" aria-hidden>{me.flag}</span> : <ClubCrest club={club} size={44} />}
+              <span className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
+                {f.kind === 'national' ? <span className="text-3xl" aria-hidden>{me.flag}</span> : <ClubCrest club={club} size={38} />}
                 <span className="w-full truncate text-sm font-semibold">{me.shortName}</span>
               </span>
             );
             const away = (
-              <span className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
-                <OpponentMark fixture={f} size={44} />
+              <span className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
+                <OpponentMark fixture={f} size={38} />
                 <span className="w-full truncate text-sm font-semibold">{opp.shortName}</span>
               </span>
             );
             return (
-              <li key={f.id} className={`rounded-xl p-3 ${f.derby ? 'border border-rose-500/40 bg-rose-500/10' : 'bg-slate-950/60'}`}>
+              <li key={f.id} className={`rounded-xl p-2.5 ${f.derby ? 'border border-rose-500/40 bg-rose-500/10' : 'bg-slate-950/60'}`}>
                 <div className="mb-2 flex flex-wrap items-center justify-center gap-1.5">
                   <Badge className={competitionTone(f.kind, f.competition)}>{f.competition}</Badge>
                   <Badge className="bg-slate-800 text-slate-300">{f.round}</Badge>
@@ -103,7 +105,7 @@ function NextAppointmentCard() {
                   <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-slate-500">vs</span>
                   {f.home ? away : home}
                 </div>
-                <div className="mt-3 flex items-center justify-center gap-2 text-xs text-slate-400">
+                <div className="mt-2 flex items-center justify-center gap-2 text-xs text-slate-400">
                   {f.home ? 'Domicile' : 'Extérieur'} · Statut prévu <Badge className={status.tone}>{status.label}</Badge>
                 </div>
               </li>
@@ -157,7 +159,7 @@ function WeeklyActionsCard() {
             key={b.category}
             type="button"
             onClick={() => openCategory(b.category)}
-            className="flex min-h-[64px] items-center gap-3 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-left transition-colors hover:border-emerald-500/50 active:scale-[0.98]"
+            className="flex min-h-12 items-center gap-2.5 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-1.5 text-left transition-colors hover:border-emerald-500/50 active:scale-[0.98]"
           >
             <span className={b.tone}>{b.icon}</span>
             <span className="min-w-0">
@@ -168,7 +170,7 @@ function WeeklyActionsCard() {
         ))}
       </div>
 
-      <ol className="mt-3 space-y-1.5">
+      <ol className="mt-2 space-y-1.5">
         {planned.map((p, i) => {
           const def = p ? getAction(p.id) : null;
           return (
@@ -176,7 +178,7 @@ function WeeklyActionsCard() {
               <button
                 type="button"
                 onClick={() => setPicker({ slot: i })}
-                className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm ${def ? 'bg-emerald-500/10 text-emerald-100' : 'border border-dashed border-white/10 text-slate-500 hover:text-slate-300'}`}
+                className={`flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm ${def ? 'bg-emerald-500/10 text-emerald-100' : 'border border-dashed border-white/10 text-slate-500 hover:text-slate-300'}`}
               >
                 <span className="w-9 shrink-0 text-xs font-semibold tabular-nums text-slate-500">PA {i + 1}</span>
                 <span className="min-w-0 flex-1 truncate">{def ? `${def.name}${p?.param ? ` · ${p.param}` : ''}` : 'Libre — choisis une action'}</span>
@@ -416,54 +418,119 @@ function AdvanceCTA({ floating }: { floating?: boolean }) {
  * PC : Bento 12 colonnes (4 / 5 / 3).
  */
 export function HomeTab() {
+  const desktop = useIsDesktop();
+  const { unread } = useCareerView();
+  if (desktop) {
+    return (
+      <Deck
+        id="home-pc"
+        pages={[
+          {
+            id: 'dashboard',
+            label: 'Tableau de bord',
+            content: (
+              <Columns className="grid-cols-12">
+                <Column className="col-span-4">
+                  <StatusRelationsCard />
+                  <ObjectivesCard />
+                  <ChallengeCard />
+                </Column>
+                <Column className="col-span-5">
+                  <NextAppointmentCard />
+                  <WeeklyActionsCard />
+                  <div className="mt-auto">
+                    <AdvanceCTA />
+                  </div>
+                </Column>
+                <Column className="col-span-3">
+                  <Inbox fill />
+                </Column>
+              </Columns>
+            ),
+          },
+          {
+            id: 'match',
+            label: 'Match & presse',
+            content: (
+              <Columns className="grid-cols-12">
+                <Column className="col-span-4">
+                  <RecentFormCard />
+                  <NextMatchConditionsCard />
+                </Column>
+                <Column className="col-span-5">
+                  <SetPiecesCard />
+                </Column>
+                <Column className="col-span-3">
+                  <SocialFeed fill />
+                </Column>
+              </Columns>
+            ),
+          },
+        ]}
+      />
+    );
+  }
   return (
-    <div className="flex flex-col gap-3 lg:grid lg:grid-cols-12 lg:items-start lg:gap-5">
-      {/* Colonne centre (PC) — en premier sur mobile */}
-      <div className="contents lg:col-span-5 lg:col-start-5 lg:row-start-1 lg:flex lg:flex-col lg:gap-5">
-        <div className="order-1 lg:order-none">
-          <NextAppointmentCard />
-        </div>
-        <div className="order-2 lg:order-none">
-          <ChallengeCard />
-        </div>
-        <div className="order-3 lg:order-none">
-          <WeeklyActionsCard />
-        </div>
-        <div className="hidden lg:block">
-          <AdvanceCTA />
-        </div>
-      </div>
-
-      {/* Colonne gauche (PC) */}
-      <div className="contents lg:col-span-4 lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-5">
-        <div className="order-4 lg:order-none">
-          <StatusRelationsCard />
-        </div>
-        <div className="order-6 lg:order-none">
-          <ObjectivesCard />
-        </div>
-        <div className="order-6 lg:order-none">
-          <RecentFormCard />
-        </div>
-        <div className="order-7 lg:order-none">
-          <NextMatchConditionsCard />
-        </div>
-        <div className="order-8 lg:order-none">
-          <SetPiecesCard />
-        </div>
-      </div>
-
-      {/* Colonne droite (PC) : boîte de réception */}
-      <div className="contents lg:sticky lg:top-20 lg:order-none lg:col-span-3 lg:col-start-10 lg:row-start-1 lg:flex lg:flex-col lg:gap-5">
-        <div className="order-5 lg:order-none">
-          <Inbox limit={5} scroll />
-        </div>
-        <div className="order-6 lg:order-none">
-          <SocialFeed />
-        </div>
-      </div>
-
-      <AdvanceCTA floating />
-    </div>
+    <Deck
+      id="home"
+      footer={<AdvanceCTA />}
+      pages={[
+        {
+          id: 'week',
+          label: 'Semaine',
+          content: (
+            <Page>
+              <NextAppointmentCard />
+              <WeeklyActionsCard />
+            </Page>
+          ),
+        },
+        {
+          id: 'club',
+          label: 'Club',
+          content: (
+            <Page>
+              <StatusRelationsCard />
+              <ObjectivesCard />
+              <ChallengeCard />
+            </Page>
+          ),
+        },
+        {
+          id: 'inbox',
+          label: 'Messages',
+          badge: unread,
+          content: (
+            <Page>
+              <Inbox fill />
+            </Page>
+          ),
+        },
+        {
+          id: 'press',
+          label: 'Presse',
+          content: (
+            <Page>
+              <SocialFeed fill />
+            </Page>
+          ),
+        },
+        {
+          id: 'form',
+          label: 'Forme',
+          content: (
+            <Page>
+              <RecentFormCard />
+              <NextMatchConditionsCard />
+            </Page>
+          ),
+        },
+        {
+          id: 'setpieces',
+          label: 'Tireurs',
+          content: <SetPiecesCard />,
+        },
+      ]}
+    />
   );
 }

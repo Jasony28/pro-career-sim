@@ -29,11 +29,12 @@ import { Button } from '../ui/Button';
 import { GenBadge } from '../ui/GenBadge';
 import { NationLabel } from '../ui/Flag';
 import { StatBar, type StatTone } from '../ui/StatBar';
-import { SubTabs } from '../ui/SubTabs';
-import { DataRoomTab } from '../dataroom/DataRoomTab';
+import { HallOfFame } from '../dataroom/HallOfFame';
+import { DataSection, RivalSection, TacticsSection } from '../dataroom/DataRoomTab';
+import { Deck } from '../ui/Deck';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 
 const CATEGORIES: AttributeCategory[] = ['technique', 'physique', 'mental'];
-type Section = 'stats' | 'palmares' | 'data';
 
 function attrTone(v: number): StatTone {
   if (v >= 80) return 'emerald';
@@ -280,32 +281,6 @@ function DevelopmentCard() {
   );
 }
 
-function ProfileSection() {
-  return (
-    <div className="grid gap-3 lg:grid-cols-12 lg:gap-5">
-      <div className="space-y-3 lg:col-span-4 lg:space-y-5">
-        <IdentityCard />
-        <TraitsCard />
-        <div className="hidden lg:block">
-          <RadarCard />
-        </div>
-      </div>
-      <div className="space-y-3 lg:col-span-8 lg:space-y-5">
-        <div className="grid gap-3 lg:grid-cols-3 lg:gap-5">
-          {CATEGORIES.map((c) => (
-            <AttributeBlock key={c} cat={c} />
-          ))}
-        </div>
-        <SeasonStatsCard />
-        <div className="lg:hidden">
-          <RadarCard />
-        </div>
-        <DevelopmentCard />
-      </div>
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Palmarès & historique
 // ---------------------------------------------------------------------------
@@ -412,22 +387,16 @@ function HistoryTable() {
   );
 }
 
-function PalmaresSection() {
+function RecordsCard() {
   const { career } = useCareerView();
   const { player } = career;
   const retire = useGameStore((st) => st.retire);
   const [confirmRetire, setConfirmRetire] = useState(false);
   const totals = careerTotals(career);
   const score = legendScore(career);
-  const ballon = career.world.lastBallonDor ?? [];
-  const nation = findNation(player.nationality);
   const canRetire = player.age >= 32 || player.injury?.severity === 'grave';
-
   return (
-    <div className="space-y-3 lg:space-y-5">
-      <TrophyCabinet />
-      <HistoryTable />
-      <div className="grid gap-3 lg:grid-cols-3 lg:gap-5">
+    <>
         <Card title="Records de carrière" icon={<Crown className="h-4 w-4" />}>
           <StatRow label="Matchs / buts / passes" value={`${totals.appearances} / ${totals.goals} / ${totals.assists}`} />
           <StatRow label="Homme du match" value={totals.manOfTheMatch} />
@@ -441,6 +410,27 @@ function PalmaresSection() {
           </Button>
           {!canRetire && <p className="mt-2 text-xs text-slate-500">Activable dès 32 ans (forcée à 40 ans) ou en cas de blessure grave.</p>}
         </Card>
+      <ConfirmDialog
+        open={confirmRetire}
+        title="Mettre un terme à ta carrière ?"
+        confirmLabel="Prendre ma retraite"
+        danger
+        onConfirm={() => {
+          setConfirmRetire(false);
+          retire();
+        }}
+        onCancel={() => setConfirmRetire(false)}
+      >
+        Ta carrière sera définitivement terminée et le Bilan de Légende sera calculé. Tu pourras ensuite lancer la carrière de ton héritier.
+      </ConfirmDialog>
+    </>
+  );
+}
+
+function BallonCard() {
+  const { career } = useCareerView();
+  const ballon = career.world.lastBallonDor ?? [];
+  return (
         <Card title="Dernier Ballon d'Or" icon={<Medal className="h-4 w-4" />}>
           {ballon.length === 0 ? (
             <p className="text-sm text-slate-400">Le classement sera dévoilé à la fin de la saison.</p>
@@ -457,6 +447,14 @@ function PalmaresSection() {
             </ol>
           )}
         </Card>
+  );
+}
+
+function CivilCard() {
+  const { career } = useCareerView();
+  const { player } = career;
+  const nation = findNation(player.nationality);
+  return (
         <Card title="Fiche civile" icon={<UserRound className="h-4 w-4" />}>
           <StatRow label="Nationalité" value={nation ? `${nation.flag} ${nation.name}` : '—'} />
           <StatRow label="Sélection" value={player.nationalTeam ? findNation(player.nationalTeam)?.name : 'Choix en attente'} />
@@ -464,8 +462,13 @@ function PalmaresSection() {
           <StatRow label="Pied fort" value={player.preferredFoot === 'right' ? 'Droit' : player.preferredFoot === 'left' ? 'Gauche' : 'Ambidextre'} />
           <StatRow label="Génération" value={career.generation === 1 ? 'Première carrière' : `Héritier n°${career.generation - 1}`} />
         </Card>
-      </div>
-      {career.legacy.length > 0 && (
+  );
+}
+
+function DynastyCard() {
+  const { career } = useCareerView();
+  if (career.legacy.length === 0) return null;
+  return (
         <Card title="Dynastie familiale" icon={<Crown className="h-4 w-4" />}>
           <ul className="space-y-1 text-sm">
             {career.legacy.map((l) => (
@@ -480,41 +483,122 @@ function PalmaresSection() {
             ))}
           </ul>
         </Card>
-      )}
-      <ConfirmDialog
-        open={confirmRetire}
-        title="Mettre un terme à ta carrière ?"
-        confirmLabel="Prendre ma retraite"
-        danger
-        onConfirm={() => {
-          setConfirmRetire(false);
-          retire();
-        }}
-        onCancel={() => setConfirmRetire(false)}
-      >
-        Ta carrière sera définitivement terminée et le Bilan de Légende sera calculé. Tu pourras ensuite lancer la carrière de ton héritier.
-      </ConfirmDialog>
-    </div>
   );
 }
 
-/** Écran 5 (partie Profil) : Profil & stats, Palmarès, Rival & Data Room. */
+/** Écran Profil : identité, attributs, stats, palmarès, rival et Data Room (pages à faire glisser). */
 export function ProfileTab() {
-  const [section, setSection] = useState<Section>('stats');
-  return (
-    <div className="space-y-3 lg:space-y-5">
-      <SubTabs
-        value={section}
-        onChange={setSection}
-        tabs={[
-          { id: 'stats', label: 'Profil & Stats', icon: <UserRound className="h-4 w-4" /> },
-          { id: 'palmares', label: 'Palmarès', icon: <Trophy className="h-4 w-4" /> },
-          { id: 'data', label: 'Rival & Data', icon: <Swords className="h-4 w-4" /> },
+  const desktop = useIsDesktop();
+  const { career } = useCareerView();
+  const dynasty = career.legacy.length > 0;
+  if (desktop) {
+    return (
+      <Deck
+        id="profile-pc"
+        pages={[
+          {
+            id: 'profile',
+            label: 'Profil',
+            icon: <UserRound className="h-4 w-4" />,
+            content: (
+              <div className="grid grid-cols-12 items-start gap-5">
+                <div className="col-span-4 space-y-5">
+                  <IdentityCard />
+                  <TraitsCard />
+                </div>
+                <div className="col-span-8 space-y-5">
+                  <div className="grid grid-cols-3 gap-5">
+                    {CATEGORIES.map((c) => (
+                      <AttributeBlock key={c} cat={c} />
+                    ))}
+                  </div>
+                  <SeasonStatsCard />
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'dev',
+            label: 'Progression',
+            content: (
+              <div className="grid grid-cols-2 items-start gap-5">
+                <RadarCard />
+                <DevelopmentCard />
+              </div>
+            ),
+          },
+          {
+            id: 'trophies',
+            label: 'Palmarès',
+            icon: <Trophy className="h-4 w-4" />,
+            content: (
+              <div className="grid grid-cols-12 items-start gap-5">
+                <div className="col-span-8">
+                  <TrophyCabinet />
+                </div>
+                <div className="col-span-4 space-y-5">
+                  <RecordsCard />
+                </div>
+              </div>
+            ),
+          },
+          { id: 'history', label: 'Historique', content: <HistoryTable /> },
+          {
+            id: 'more',
+            label: 'Ballon d\'Or & fiche',
+            content: (
+              <div className="grid grid-cols-3 items-start gap-5">
+                <BallonCard />
+                <CivilCard />
+                <DynastyCard />
+              </div>
+            ),
+          },
+          { id: 'rival', label: 'Rival', icon: <Swords className="h-4 w-4" />, content: <RivalSection /> },
+          { id: 'data', label: 'Data Room', content: <DataSection /> },
+          { id: 'tactics', label: 'Tactique', content: <TacticsSection /> },
+          { id: 'hall', label: 'Hall of Fame', content: <HallOfFame /> },
         ]}
       />
-      {section === 'stats' && <ProfileSection />}
-      {section === 'palmares' && <PalmaresSection />}
-      {section === 'data' && <DataRoomTab />}
-    </div>
+    );
+  }
+  return (
+    <Deck
+      id="profile"
+      pages={[
+        {
+          id: 'identity',
+          label: 'Identité',
+          content: (
+            <div className="space-y-3">
+              <IdentityCard />
+              <TraitsCard />
+            </div>
+          ),
+        },
+        ...CATEGORIES.map((c) => ({ id: `attr-${c}`, label: CATEGORY_LABELS[c], content: <AttributeBlock cat={c} /> })),
+        { id: 'stats', label: 'Saison', content: <SeasonStatsCard /> },
+        { id: 'radar', label: 'Radar', content: <RadarCard /> },
+        { id: 'dev', label: 'Progression', content: <DevelopmentCard /> },
+        { id: 'trophies', label: 'Trophées', content: <TrophyCabinet /> },
+        { id: 'records', label: 'Records', content: <RecordsCard /> },
+        { id: 'history', label: 'Historique', content: <HistoryTable /> },
+        { id: 'ballon', label: 'Ballon d\'Or', content: <BallonCard /> },
+        {
+          id: 'civil',
+          label: 'Fiche',
+          content: (
+            <div className="space-y-3">
+              <CivilCard />
+              {dynasty && <DynastyCard />}
+            </div>
+          ),
+        },
+        { id: 'rival', label: 'Rival', content: <RivalSection /> },
+        { id: 'data', label: 'Data Room', content: <DataSection /> },
+        { id: 'tactics', label: 'Tactique', content: <TacticsSection /> },
+        { id: 'hall', label: 'Hall of Fame', content: <HallOfFame /> },
+      ]}
+    />
   );
 }

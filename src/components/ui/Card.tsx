@@ -7,6 +7,8 @@ interface CardProps {
   className?: string;
   /** Variante d'accent (bordure colorée) : met en avant une carte prioritaire. */
   accent?: 'emerald' | 'sky' | 'amber' | 'rose' | 'violet';
+  /** Remplit la hauteur restante de la page ; le contenu défile dans la carte si besoin. */
+  fill?: boolean;
   children: ReactNode;
 }
 
@@ -19,11 +21,11 @@ const ACCENTS: Record<NonNullable<CardProps['accent']>, string> = {
 };
 
 /** Carte / panneau standard (charte v3 : slate-900/90, bordure white/10, rounded-2xl). */
-export function Card({ title, icon, action, className = '', accent, children }: CardProps) {
+export function Card({ title, icon, action, className = '', accent, fill, children }: CardProps) {
   return (
-    <section className={`min-w-0 rounded-2xl border bg-slate-900/90 p-4 ${accent ? ACCENTS[accent] : 'border-white/10'} ${className}`}>
+    <section className={`min-w-0 rounded-2xl border bg-slate-900/90 p-3 lg:p-4 ${fill ? 'flex min-h-0 flex-1 flex-col' : 'shrink-0'} ${accent ? ACCENTS[accent] : 'border-white/10'} ${className}`}>
       {(title || action) && (
-        <header className="mb-3 flex items-center justify-between gap-2">
+        <header className="mb-2 flex shrink-0 items-center justify-between gap-2 lg:mb-3">
           <h2 className="flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
             {icon}
             <span className="truncate">{title}</span>
@@ -31,7 +33,7 @@ export function Card({ title, icon, action, className = '', accent, children }: 
           {action}
         </header>
       )}
-      {children}
+      {fill ? <div className="no-scrollbar -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1">{children}</div> : children}
     </section>
   );
 }

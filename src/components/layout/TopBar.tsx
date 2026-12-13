@@ -27,7 +27,7 @@ export function TopBar() {
   const balanceTone = finances.balance < 0 ? 'text-rose-400' : 'text-emerald-400';
 
   return (
-    <header className="pt-safe sticky top-0 z-30 border-b border-white/10 bg-slate-950/95 backdrop-blur">
+    <header className="pt-safe relative z-30 shrink-0 border-b border-white/10 bg-slate-950/95 backdrop-blur">
       {/* Mobile / tablette */}
       <div className="flex h-14 items-center gap-2 px-3 lg:hidden">
         <span className="h-3.5 w-3.5 shrink-0 rounded-full ring-2 ring-white/10" style={{ background: `linear-gradient(135deg, ${club.colors.primary} 50%, ${club.colors.secondary} 50%)` }} aria-label={club.name} />

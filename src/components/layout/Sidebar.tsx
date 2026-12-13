@@ -28,7 +28,7 @@ export function Sidebar({ badges }: { badges: Partial<Record<TabId, number>> }) 
   const { player } = career;
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-white/10 bg-slate-950 lg:flex">
+    <aside className="no-scrollbar hidden h-full w-60 overflow-y-auto shrink-0 flex-col border-r border-white/10 bg-slate-950 lg:flex">
       {/* Mini-carte identité */}
       <div className="m-3 rounded-2xl border border-white/10 bg-slate-900/90 p-3" style={{ backgroundImage: `linear-gradient(135deg, ${club.colors.primary}26, transparent 70%)` }}>
         <div className="flex items-center gap-3">

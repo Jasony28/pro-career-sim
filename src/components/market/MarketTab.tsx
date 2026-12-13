@@ -20,10 +20,11 @@ import { ClubCrest } from '../ui/ClubCrest';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { NationLabel } from '../ui/Flag';
 import { StatBar } from '../ui/StatBar';
-import { SubTabs } from '../ui/SubTabs';
+import { Deck } from '../ui/Deck';
+import { CardStack } from '../ui/CardStack';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { NegotiationModal } from './NegotiationModal';
 
-type Tab = 'contract' | 'offers' | 'agent' | 'rivals';
 
 const ROLE_MINUTES: Record<ContractRole, number> = { 'Jeune / Réserve': 10, Remplaçant: 25, Rotation: 50, Titulaire: 78, 'Joueur clé': 90 };
 
@@ -231,7 +232,7 @@ function AgentPanel() {
   const switchAgent = useGameStore((s) => s.switchAgent);
   const changedThisSeason = career.lastAgentChange !== null && Math.floor(career.lastAgentChange / 100) === career.clock.year;
   return (
-    <div className="space-y-3 lg:space-y-5">
+    <CardStack className="space-y-3 lg:space-y-5" labels={['Mon agent', 'Changer d\'agent']}>
       <Card title="Mon agent" icon={<Briefcase className="h-4 w-4" />} accent="violet">
         <p className="text-lg font-semibold">{agent.name}</p>
         <p className="text-xs text-violet-300">{agent.title}</p>
@@ -279,7 +280,7 @@ function AgentPanel() {
         </ul>
         <p className="mt-3 text-xs text-slate-500">Un changement par saison. Quitter un agent professionnel coûte 2 semaines de salaire ; quitter ton oncle te coûtera du moral.</p>
       </Card>
-    </div>
+    </CardStack>
   );
 }
 
@@ -370,64 +371,75 @@ function TransfersHistory() {
  */
 export function MarketTab() {
   const { career } = useCareerView();
-  const [tab, setTab] = useState<Tab>('contract');
   const [negotiating, setNegotiating] = useState<string | null>(null);
+  const desktop = useIsDesktop();
   const openOffers = career.offers.filter((o) => o.status === 'open').length;
-  const right: 'offers' | 'agent' = tab === 'agent' ? 'agent' : 'offers';
-  const show = (mobile: boolean, desktop: boolean): string => `${mobile ? '' : 'hidden'} ${desktop ? 'lg:block' : 'lg:hidden'}`;
 
-  return (
-    <div className="space-y-3 lg:space-y-5">
-      <SubTabs
-        className="lg:hidden"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'contract', label: 'Mon Contrat' },
-          { id: 'offers', label: 'Offres', badge: openOffers },
-          { id: 'agent', label: 'Agent' },
-          { id: 'rivals', label: 'Concurrence' },
+  if (negotiating) {
+    return (
+      <div className="no-scrollbar mx-auto h-full w-full max-w-3xl overflow-y-auto overscroll-contain">
+        <NegotiationModal offerId={negotiating} onClose={() => setNegotiating(null)} />
+      </div>
+    );
+  }
+  const offers = <OffersList onNegotiate={setNegotiating} />;
+  if (desktop) {
+    return (
+      <Deck
+        id="market-pc"
+        pages={[
+          {
+            id: 'contract',
+            label: 'Contrat & offres',
+            badge: openOffers,
+            content: (
+              <div className="grid grid-cols-12 items-start gap-5">
+                <div className="col-span-5 space-y-5">
+                  <ContractCard />
+                  <ValuationCard />
+                </div>
+                <div className="col-span-7">{offers}</div>
+              </div>
+            ),
+          },
+          {
+            id: 'agent',
+            label: 'Agent & concurrence',
+            content: (
+              <div className="grid grid-cols-12 items-start gap-5">
+                <div className="col-span-7">
+                  <AgentPanel />
+                </div>
+                <div className="col-span-5 space-y-5">
+                  <CompetitionCard />
+                  <TransfersHistory />
+                </div>
+              </div>
+            ),
+          },
         ]}
       />
-      <div className="grid gap-3 lg:grid-cols-12 lg:items-start lg:gap-5">
-        <div className="space-y-3 lg:col-span-5 lg:space-y-5">
-          <div className={show(tab === 'contract', true)}>
-            <ContractCard />
-          </div>
-          <div className={show(tab === 'rivals', true)}>
-            <CompetitionCard />
-          </div>
-          <div className={show(tab === 'contract', true)}>
-            <ValuationCard />
-          </div>
-          <div className={show(tab === 'contract', true)}>
-            <TransfersHistory />
-          </div>
-        </div>
-        <div className="space-y-3 lg:col-span-7 lg:space-y-5">
-          {negotiating ? (
-            <NegotiationModal offerId={negotiating} onClose={() => setNegotiating(null)} />
-          ) : (
-            <>
-              <SubTabs
-                className="hidden lg:flex"
-                value={right}
-                onChange={(id) => setTab(id)}
-                tabs={[
-                  { id: 'offers', label: 'Offres reçues', badge: openOffers },
-                  { id: 'agent', label: 'Mon Agent' },
-                ]}
-              />
-              <div className={show(tab === 'offers', right === 'offers')}>
-                <OffersList onNegotiate={setNegotiating} />
-              </div>
-              <div className={show(tab === 'agent', right === 'agent')}>
-                <AgentPanel />
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    );
+  }
+  return (
+    <Deck
+      id="market"
+      pages={[
+        { id: 'contract', label: 'Mon contrat', content: <ContractCard /> },
+        { id: 'offers', label: 'Offres', badge: openOffers, content: offers },
+        { id: 'agent', label: 'Agent', content: <AgentPanel /> },
+        { id: 'rivals', label: 'Concurrence', content: <CompetitionCard /> },
+        {
+          id: 'value',
+          label: 'Valeur & transferts',
+          content: (
+            <div className="space-y-3">
+              <ValuationCard />
+              <TransfersHistory />
+            </div>
+          ),
+        },
+      ]}
+    />
   );
 }

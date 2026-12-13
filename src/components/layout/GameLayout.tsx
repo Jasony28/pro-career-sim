@@ -24,9 +24,6 @@ export function GameLayout() {
   const openOffers = career.offers.filter((o) => o.status === 'open').length;
   const badges: Partial<Record<TabId, number>> = { home: unread, market: openOffers };
 
-  useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [tab]);
 
   // Raccourcis clavier 1 → 5 (hors champs de saisie et modales).
   useEffect(() => {
@@ -43,19 +40,19 @@ export function GameLayout() {
   }, [setTab]);
 
   return (
-    <div className="flex min-h-screen bg-slate-950">
+    <div className="app-shell flex h-[100dvh] overflow-hidden bg-slate-950">
       <Sidebar badges={badges} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopBar />
-        <main className="pl-safe pr-safe mx-auto w-full max-w-7xl flex-1 px-3 pb-40 pt-3 sm:px-5 lg:p-6 lg:pb-10">
+        <main className="pl-safe pr-safe mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col px-3 pb-2 pt-2 sm:px-5 lg:px-6 lg:pb-5 lg:pt-4">
           {tab === 'home' && <HomeTab />}
           {tab === 'season' && <CompetitionsTab />}
           {tab === 'market' && <MarketTab />}
           {tab === 'life' && <LifeTab />}
           {tab === 'profile' && <ProfileTab />}
         </main>
+        <BottomNav badges={badges} />
       </div>
-      <BottomNav badges={badges} />
       <SettingsDrawer />
       <WeekReportModal />
       <LiveMatchScreen />
