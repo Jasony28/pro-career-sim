@@ -44,7 +44,7 @@ export function GameLayout() {
       <Sidebar badges={badges} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopBar />
-        <main className="pl-safe pr-safe mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col px-3 pb-2 pt-2 sm:px-5 lg:px-6 lg:pb-5 lg:pt-4">
+        <main className="main-pad mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col pb-2 pt-2 lg:pb-5 lg:pt-4">
           {tab === 'home' && <HomeTab />}
           {tab === 'season' && <CompetitionsTab />}
           {tab === 'market' && <MarketTab />}

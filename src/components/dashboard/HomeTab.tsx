@@ -77,10 +77,23 @@ function NextAppointmentCard() {
           </p>
         </div>
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-2">
           {fixtures.map((f) => {
             const opp = opponentInfo(f);
             const me = myTeamName(career, f);
+            if (fixtures.length > 1) {
+              // Semaine à plusieurs matchs : une ligne compacte par match.
+              return (
+                <li key={f.id} className={`flex items-center gap-2 rounded-xl px-2.5 py-2 ${f.derby ? 'border border-rose-500/40 bg-rose-500/10' : 'bg-slate-950/60'}`}>
+                  <Badge className={`shrink-0 ${competitionTone(f.kind, f.competition)}`}>{f.competition}</Badge>
+                  <OpponentMark fixture={f} size={24} />
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+                    {f.home ? 'vs' : '@'} {opp.shortName}
+                  </span>
+                  <span className="shrink-0 text-[11px] text-slate-500">{f.round}</span>
+                </li>
+              );
+            }
             const home = (
               <span className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
                 {f.kind === 'national' ? <span className="text-3xl" aria-hidden>{me.flag}</span> : <ClubCrest club={club} size={38} />}
@@ -111,6 +124,11 @@ function NextAppointmentCard() {
               </li>
             );
           })}
+          {fixtures.length > 1 && (
+            <li className="flex items-center justify-center gap-2 pt-0.5 text-xs text-slate-400">
+              Statut prévu <Badge className={status.tone}>{status.label}</Badge>
+            </li>
+          )}
         </ul>
       )}
     </Card>
@@ -327,7 +345,16 @@ function AdvanceCTA({ floating }: { floating?: boolean }) {
       }`}
     >
       <Play className="h-5 w-5" />
-      {canPlay ? (floating ? 'Jouer' : 'Jouer le match') : 'Semaine suivante'}
+      {canPlay ? (
+        <>
+          Jouer<span className="hidden min-[420px]:inline lg:inline"> le match</span>
+        </>
+      ) : (
+        <>
+          <span className="hidden min-[420px]:inline lg:inline">Semaine suivante</span>
+          <span className="min-[420px]:hidden lg:hidden">Suivant</span>
+        </>
+      )}
     </button>
   );
   const skip = canPlay ? (

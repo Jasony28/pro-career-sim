@@ -469,7 +469,7 @@ function CalendarSection() {
           {month && <FixturesList fixtures={month.fixtures} currentWeek={career.clock.week} clubId={club.id} />}
         </Card>
       </div>
-      <div className="lg:col-span-4">
+      <div className="hidden lg:col-span-4 lg:block">
         <Card title="Repères de la saison">
           <StatRow label="Pré-saison" value="S1 → S5" />
           <StatRow label="Mercato d'été" value={`S${SUMMER_WINDOW[0]} → S${SUMMER_WINDOW[1]}`} />

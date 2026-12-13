@@ -91,7 +91,7 @@ export function Deck({ id, pages, footer, header }: { id: string; pages: DeckPag
 
 /** Page en colonne qui remplit la hauteur : les enfants `grow` absorbent l'espace restant. */
 export function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`flex h-full min-h-0 flex-col gap-2 lg:gap-3 ${className}`}>{children}</div>;
+  return <div className={`page flex h-full min-h-0 flex-col gap-2 lg:gap-3 ${className}`}>{children}</div>;
 }
 
 /** Grille de colonnes pleine hauteur (PC). */

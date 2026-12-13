@@ -161,3 +161,44 @@ html.reduce-motion *::after {
 .stack-slot > section::-webkit-scrollbar {
   display: none;
 }
+
+/* L'app ne peut jamais être décalée, même par un défilement programmatique. */
+html,
+body,
+#root,
+.app-shell {
+  overflow-x: clip;
+}
+.app-shell {
+  overflow: clip;
+}
+
+/* Marges latérales de l'écran de jeu (respectent l'encoche sans écraser la marge). */
+.main-pad {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+@media (min-width: 640px) {
+  .main-pad {
+    padding-left: max(1.25rem, env(safe-area-inset-left));
+    padding-right: max(1.25rem, env(safe-area-inset-right));
+  }
+}
+@media (min-width: 1024px) {
+  .main-pad {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+/* Page à plusieurs cartes : la dernière carte se réduit pour que son cadre reste entier à l'écran. */
+.page > section:last-child {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.page > section:last-child::-webkit-scrollbar {
+  display: none;
+}
