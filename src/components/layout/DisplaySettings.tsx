@@ -1,3 +1,4 @@
+import { isNative } from '../../native/native';
 import { Accessibility } from 'lucide-react';
 import type { TextScale } from './uiStore';
 import { useUiStore } from './uiStore';
@@ -47,6 +48,9 @@ export function DisplaySettings() {
       <div className="mt-3 divide-y divide-white/5">
         <Toggle label="Contraste élevé" hint="Textes secondaires plus clairs, bordures plus visibles." checked={prefs.highContrast} onChange={(v) => setPrefs({ highContrast: v })} />
         <Toggle label="Réduire les animations" hint="Coupe les transitions et les effets de mouvement." checked={prefs.reduceMotion} onChange={(v) => setPrefs({ reduceMotion: v })} />
+        <Toggle label="Sons" hint="Sifflet, clameur des buts, fanfare des trophées." checked={prefs.sound} onChange={(v) => setPrefs({ sound: v })} />
+        <Toggle label="Vibrations" hint="Buts, cartons, moments clés, révélations." checked={prefs.haptics} onChange={(v) => setPrefs({ haptics: v })} />
+        {isNative && <Toggle label="Rappels" hint="Notifications : match à jouer, contrat qui expire, nouvelle version." checked={prefs.notifications} onChange={(v) => setPrefs({ notifications: v })} />}
       </div>
     </section>
   );

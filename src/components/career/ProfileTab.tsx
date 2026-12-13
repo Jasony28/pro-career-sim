@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
-import { Activity, Award, BarChart3, Crown, History, LogOut, MapPin, Medal, Radar, Sparkles, Swords, TrendingDown, TrendingUp, Trophy, UserRound } from 'lucide-react';
+import { Activity, Award, BarChart3, Crown, History, LogOut, MapPin, Medal, Radar, Share2, Sparkles, Swords, TrendingDown, TrendingUp, Trophy, UserRound } from 'lucide-react';
+import { sharePlayerCard } from '../../native/shareCard';
 import type { AttributeCategory, AttributeKey, Trophy as TrophyRecord } from '../../store/types';
 import { useCareerView } from '../../hooks/useCareerView';
 import { useGameStore } from '../../store/gameStore';
@@ -61,12 +62,32 @@ function IdentityCard() {
   const pos = getPositionInfo(player.position);
   const curve = ageCurve(player.age);
   const rep = reputationTier(player.gauges.reputation);
+  const toast = useGameStore((st) => st.showToast);
+  const [sharing, setSharing] = useState(false);
+  const share = (): void => {
+    setSharing(true);
+    void sharePlayerCard(career)
+      .then((r) => {
+        if (r === 'copied') toast('Texte copié : colle-le où tu veux !', 'success');
+      })
+      .finally(() => setSharing(false));
+  };
   return (
     <section
-      className="rounded-2xl border border-white/10 bg-slate-900/90 p-4"
+      className="relative rounded-2xl border border-white/10 bg-slate-900/90 p-4"
       style={{ backgroundImage: `linear-gradient(135deg, ${club.colors.primary}2e 0%, transparent 60%)` }}
     >
-      <div className="flex items-start gap-4">
+      <button
+        type="button"
+        onClick={share}
+        disabled={sharing}
+        aria-label="Partager ma carte joueur"
+        title="Partager ma carte joueur"
+        className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-50"
+      >
+        <Share2 className="h-5 w-5" />
+      </button>
+      <div className="flex items-start gap-4 pr-10">
         <GenBadge gen={gen} size={72} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-semibold tracking-tight">

@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { haptic, keepAwake } from '../../native/native';
+import { playSound } from '../../native/sound';
 import { Crown, Sparkles, Trophy, X } from 'lucide-react';
 import type { Ceremony, CeremonyAward, CeremonyEntry } from '../../store/types';
 import { findClub } from '../../data/clubs';
@@ -279,16 +281,38 @@ export function CeremonyModal({ ceremony, onClose }: { ceremony: Ceremony; onClo
   const last = index >= steps.length - 1;
   const myWins = useMemo(() => playerWins(ceremony), [ceremony]);
 
+  // Échap / bouton retour Android : quitter la cérémonie. Écran gardé allumé pendant la soirée.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    keepAwake(true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      keepAwake(false);
+    };
+  }, [onClose]);
+
   const next = (): void => {
     if (step.kind === 'award' && !revealed) {
       setRevealed(true);
+      const mine = step.award.winner.isPlayer;
+      haptic(mine ? 'success' : 'medium');
+      playSound(mine ? 'fanfare' : 'reveal');
       return;
     }
     if (step.kind === 'ballon' && boRevealed < ceremony.ballonDor.length) {
       // Les 7 derniers d'un coup, puis le podium un par un.
-      setBoRevealed((n) => (n === 0 ? Math.max(1, ceremony.ballonDor.length - 3) : n + 1));
+      const nextCount = boRevealed === 0 ? Math.max(1, ceremony.ballonDor.length - 3) : boRevealed + 1;
+      setBoRevealed(nextCount);
+      const winnerShown = nextCount >= ceremony.ballonDor.length;
+      const mineWon = winnerShown && ceremony.ballonDor[0]?.isPlayer;
+      haptic(mineWon ? 'success' : winnerShown ? 'heavy' : 'light');
+      playSound(mineWon ? 'fanfare' : winnerShown ? 'reveal' : 'tick');
       return;
     }
+    haptic('tap');
     if (last) {
       onClose();
       return;

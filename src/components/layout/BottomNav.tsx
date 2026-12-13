@@ -1,6 +1,7 @@
 import { useGameStore } from '../../store/gameStore';
 import type { TabId } from '../../store/types';
 import { NAV_ITEMS } from './navItems';
+import { haptic } from '../../native/native';
 
 /** Barre de navigation fixe en bas d'écran (mobile / tablette) : 5 onglets égaux. */
 export function BottomNav({ badges }: { badges: Partial<Record<TabId, number>> }) {
@@ -17,7 +18,10 @@ export function BottomNav({ badges }: { badges: Partial<Record<TabId, number>> }
             <li key={item.id}>
               <button
                 type="button"
-                onClick={() => setTab(item.id)}
+                onClick={() => {
+                  if (item.id !== tab) haptic('tap');
+                  setTab(item.id);
+                }}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex h-full min-h-[48px] w-full select-none flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
                   active ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-200'

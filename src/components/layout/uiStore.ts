@@ -7,10 +7,16 @@ export interface DisplayPrefs {
   textScale: TextScale;
   highContrast: boolean;
   reduceMotion: boolean;
+  /** Vibrations (but, carton, victoire…). */
+  haptics: boolean;
+  /** Sons d'ambiance (sifflet, foule, cérémonie). */
+  sound: boolean;
+  /** Rappels (notifications locales, version APK). */
+  notifications: boolean;
 }
 
 const PREFS_KEY = 'pro-career-sim:display';
-const DEFAULT_PREFS: DisplayPrefs = { textScale: 'normal', highContrast: false, reduceMotion: false };
+const DEFAULT_PREFS: DisplayPrefs = { textScale: 'normal', highContrast: false, reduceMotion: false, haptics: true, sound: true, notifications: true };
 
 function loadPrefs(): DisplayPrefs {
   try {
@@ -38,6 +44,9 @@ interface UiState {
   setUpdateReady: (fn: (() => void) | null) => void;
   prefs: DisplayPrefs;
   setPrefs: (patch: Partial<DisplayPrefs>) => void;
+  /** APK : nouvelle version publiée (lien de téléchargement). */
+  apkUpdate: { version: string; url: string } | null;
+  setApkUpdate: (u: { version: string; url: string } | null) => void;
 }
 
 export const useUiStore = create<UiState>((set, get) => ({
@@ -45,6 +54,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   updateReady: null,
   setUpdateReady: (updateReady) => set({ updateReady }),
+  apkUpdate: null,
+  setApkUpdate: (apkUpdate) => set({ apkUpdate }),
   prefs: loadPrefs(),
   setPrefs: (patch) => {
     const prefs = { ...get().prefs, ...patch };

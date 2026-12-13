@@ -7,6 +7,8 @@ import { initInstallPrompt } from './pwa/installPrompt';
 import { bootPack } from './store/packStorage';
 import { applyDisplayPrefs, useUiStore } from './components/layout/uiStore';
 import { initCloud, onCloudSlotsChanged } from './cloud/cloudSync';
+import { initNative } from './native/native';
+import { askReminderPermission, cancelReminders, scheduleReminders } from './native/reminders';
 import { useGameStore } from './store/gameStore';
 
 // Pack d'édition (clubs, joueurs personnalisés) appliqué avant le premier rendu.
@@ -34,6 +36,33 @@ if (import.meta.env.VITE_NATIVE !== '1') {
 // Synchronisation cloud : reprise de la session et mise à jour des emplacements du menu.
 onCloudSlotsChanged(() => useGameStore.getState().refreshSlots());
 void initCloud();
+
+// APK Android : barre d'état, écran de démarrage, bouton retour, rappels.
+void initNative({
+  screen: () => useGameStore.getState().screen,
+  tab: () => useGameStore.getState().tab,
+  goHome: () => useGameStore.getState().setTab('home'),
+  goMenu: () => {
+    const s = useGameStore.getState();
+    if (s.screen === 'creation') s.cancelCreation();
+    else s.openEditor(false);
+  },
+  toast: (msg) => useGameStore.getState().showToast(msg, 'info'),
+});
+
+// Rappels : autorisation demandée à la première partie lancée, programmés en arrière-plan.
+let askedReminders = false;
+useGameStore.subscribe((s) => {
+  if (s.screen === 'game' && !askedReminders) {
+    askedReminders = true;
+    void askReminderPermission();
+  }
+});
+window.addEventListener('app-pause', () => {
+  const s = useGameStore.getState();
+  void scheduleReminders(s.career);
+});
+window.addEventListener('app-resume', () => void cancelReminders());
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Élément #root introuvable');

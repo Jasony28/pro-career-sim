@@ -4,6 +4,8 @@ import type { KeyMoment, LiveMatch, LogEntry } from '../../engine/matchEngine';
 import { fatigueModifier, finalizeMatch, minutesPlayed } from '../../engine/matchEngine';
 import { composurePenalty } from '../../engine/conditions';
 import { useGameStore } from '../../store/gameStore';
+import { haptic, keepAwake } from '../../native/native';
+import { playSound } from '../../native/sound';
 import { findClub, getClub } from '../../data/clubs';
 import { getPitchState, getWeather } from '../../data/conditions';
 import { getSetPieceDef } from '../../data/setPieces';
@@ -406,6 +408,40 @@ export function LiveMatchScreen() {
 
   const running = !!match && !match.finished && !match.pending && !paused;
   const pendingKey = match?.pending ? `${match.minute}-${match.pending.type}` : null;
+
+  // Ambiance : écran allumé, coup d'envoi, buts, cartons, coup de sifflet final.
+  const prev = useRef<{ gf: number; ga: number; yellow: boolean; red: boolean; finished: boolean; myGoals: number } | null>(null);
+  useEffect(() => {
+    keepAwake(true);
+    playSound('whistle');
+    return () => keepAwake(false);
+  }, []);
+  useEffect(() => {
+    if (!match) return;
+    const now = { gf: match.goalsFor, ga: match.goalsAgainst, yellow: match.yellow, red: match.red, finished: match.finished, myGoals: match.goals };
+    const p = prev.current;
+    prev.current = now;
+    if (!p) return;
+    if (now.gf > p.gf) {
+      playSound('goal');
+      haptic(now.myGoals > p.myGoals ? 'success' : 'heavy');
+    } else if (now.ga > p.ga) {
+      playSound('concede');
+      haptic('error');
+    }
+    if ((now.red && !p.red) || (now.yellow && !p.yellow)) {
+      playSound('card');
+      haptic('warning');
+    }
+    if (now.finished && !p.finished) {
+      playSound('final-whistle');
+      haptic(now.gf > now.ga ? 'success' : 'medium');
+    }
+  }, [match]);
+  // Moment clé : petite vibration pour attirer l'attention.
+  useEffect(() => {
+    if (pendingKey) haptic('medium');
+  }, [pendingKey]);
 
   useEffect(() => {
     if (!running) return;

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { CheckCircle2, CircleAlert, Circle, TrendingUp, X } from 'lucide-react';
 import type { AttributeKey, ReportTone, WeekReport } from '../../store/types';
 import { useGameStore } from '../../store/gameStore';
@@ -100,6 +100,16 @@ export function WeekReportModal() {
   const reports = useGameStore((s) => s.reports);
   const dismiss = useGameStore((s) => s.dismissReports);
   const position = useGameStore((s) => s.career?.player.position ?? 'BU');
+  const open = reports.length > 0;
+  // Échap / bouton retour Android : fermer le bilan.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') dismiss();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, dismiss]);
   if (reports.length === 0) return null;
   const last = reports[reports.length - 1];
   const shown = reports.length > 4 ? reports.slice(-4) : reports;
