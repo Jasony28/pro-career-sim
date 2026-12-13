@@ -11,14 +11,15 @@ import { isNative } from './native';
 
 const IDS = [101, 102, 103];
 
-async function plugin(): Promise<typeof import('@capacitor/local-notifications').LocalNotifications | null> {
+// Plugin renvoyé dans un objet : renvoyé tel quel par une fonction async, il serait pris pour une promesse.
+async function loadPlugin(): Promise<{ api: typeof import('@capacitor/local-notifications').LocalNotifications } | null> {
   if (!isNative) return null;
-  return (await import('@capacitor/local-notifications')).LocalNotifications;
+  return { api: (await import('@capacitor/local-notifications')).LocalNotifications };
 }
 
 /** Demande l'autorisation (Android 13+) une seule fois, au premier lancement d'une partie. */
 export async function askReminderPermission(): Promise<void> {
-  const ln = await plugin();
+  const ln = (await loadPlugin())?.api;
   if (!ln || !useUiStore.getState().prefs.notifications) return;
   try {
     const { display } = await ln.checkPermissions();
@@ -29,7 +30,7 @@ export async function askReminderPermission(): Promise<void> {
 }
 
 export async function cancelReminders(): Promise<void> {
-  const ln = await plugin();
+  const ln = (await loadPlugin())?.api;
   if (!ln) return;
   try {
     await ln.cancel({ notifications: IDS.map((id) => ({ id })) });
@@ -60,7 +61,7 @@ export function reminderTexts(career: Career): Array<{ title: string; body: stri
 
 /** Programme les rappels (appelé quand l'application passe en arrière-plan). */
 export async function scheduleReminders(career: Career | null): Promise<void> {
-  const ln = await plugin();
+  const ln = (await loadPlugin())?.api;
   if (!ln) return;
   await cancelReminders();
   if (!career || career.retired || !useUiStore.getState().prefs.notifications) return;

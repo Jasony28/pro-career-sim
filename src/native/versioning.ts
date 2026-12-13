@@ -21,8 +21,10 @@ export function compareVersions(a: string, b: string): number {
 }
 
 /** Décide quoi faire de la version publiée sur le site (exportée pour les tests). */
-export function planUpdate(info: RemoteVersion, current: { bundle: string; native: string }): 'none' | 'apk' | 'bundle' {
+export function planUpdate(info: RemoteVersion, current: { bundle: string; native: string; version: string }): 'none' | 'apk' | 'bundle' {
   if (!info.bundle || info.bundle === current.bundle) return 'none';
+  // Jamais de retour en arrière : le site peut être en retard sur une APK fraîchement installée.
+  if (info.version && compareVersions(info.version, current.version) < 0) return 'none';
   if (info.minNative && compareVersions(info.minNative, current.native) > 0) return info.apkUrl ? 'apk' : 'none';
   return info.bundleUrl ? 'bundle' : 'none';
 }

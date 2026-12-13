@@ -135,6 +135,7 @@ export function MainMenu() {
           </Button>
           <InstallPWAButton />
           <p className="text-center text-xs text-slate-600">Jouable hors-ligne · Sauvegarde locale (et cloud si connecté) · Export / import .json</p>
+          <p className="text-center text-[11px] tabular-nums text-slate-600">Version {__APP_VERSION__}</p>
         </div>
       </div>
 

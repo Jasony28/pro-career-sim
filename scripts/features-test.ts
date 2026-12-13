@@ -57,10 +57,11 @@ check('saisons simulées sans erreur', career.history.length >= 2, `${career.his
 // --- Mises à jour de l'APK
 const remote = { version: '1.3.0', bundle: '1.3.0-abc1234', bundleUrl: 'https://x/ota.zip', minNative: '1.2.0', apkUrl: 'https://x/app.apk' };
 check('versions comparées numériquement', compareVersions('1.10.0', '1.9.3') > 0 && compareVersions('1.2.0', '1.2') === 0);
-check('nouveau contenu → téléchargement du paquet', planUpdate(remote, { bundle: '1.2.0-cb5bec2', native: '1.2.0' }) === 'bundle');
-check('même contenu → rien à faire', planUpdate(remote, { bundle: '1.3.0-abc1234', native: '1.2.0' }) === 'none');
-check('APK trop ancien → proposer le nouvel APK', planUpdate({ ...remote, minNative: '1.4.0' }, { bundle: '1.2.0-cb5bec2', native: '1.2.0' }) === 'apk');
-check('sans paquet publié → rien', planUpdate({ ...remote, bundleUrl: undefined }, { bundle: 'x', native: '1.2.0' }) === 'none');
+check('nouveau contenu → téléchargement du paquet', planUpdate(remote, { bundle: '1.2.0-cb5bec2', native: '1.2.0', version: '1.2.0' }) === 'bundle');
+check('même contenu → rien à faire', planUpdate(remote, { bundle: '1.3.0-abc1234', native: '1.2.0', version: '1.2.0' }) === 'none');
+check('APK trop ancien → proposer le nouvel APK', planUpdate({ ...remote, minNative: '1.4.0' }, { bundle: '1.2.0-cb5bec2', native: '1.2.0', version: '1.2.0' }) === 'apk');
+check('site plus ancien que l\'APK → pas de retour en arrière', planUpdate({ ...remote, version: '1.2.0', bundle: '1.2.0-old' }, { bundle: '1.2.1-new', native: '1.2.0', version: '1.2.1' }) === 'none');
+check('sans paquet publié → rien', planUpdate({ ...remote, bundleUrl: undefined }, { bundle: 'x', native: '1.2.0', version: '1.2.0' }) === 'none');
 
 // --- Cérémonie annuelle
 const cer = career.ceremonies?.at(-1);
