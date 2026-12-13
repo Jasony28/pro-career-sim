@@ -213,7 +213,7 @@ export function parseSave(text: string): { career: Career; savedAt: string } {
     throw new Error("Le fichier n'est pas un JSON valide.");
   }
   if (!isRecord(data) || data.app !== 'pro-career-sim' || !isNumber(data.version)) {
-    throw new Error("Ce fichier n'est pas une sauvegarde Pro Career Sim.");
+    throw new Error("Ce fichier n'est pas une sauvegarde Destin de Légende.");
   }
   if (!isRecord(data.career) || !isRecord(data.career.player)) {
     throw new Error('La sauvegarde est corrompue ou incomplète.');

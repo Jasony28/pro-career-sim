@@ -217,7 +217,7 @@ export function createCareer(input: CreationInput): Career {
   const value = marketValue({ gen, age: player.age, yearsLeft: contractYears, leagueId: club.leagueId, reputation });
   inbox.push(
     msg({
-      from: 'Pro Career Sim',
+      from: 'Destin de Légende',
       category: 'système',
       subject: 'Comment jouer',
       body: `Ta carrière commence à ${player.age} ans (GEN ${gen}, valeur estimée ${value.toLocaleString('fr-FR')} €).\n\n• La barre du haut affiche ton âge, la date, ton club, ton solde et tes jauges Énergie / Forme / Moral.\n• Chaque semaine, tu disposeras de 3 Points d'Action (entraînement, récupération, relations, vie privée).\n• La sauvegarde est automatique. Pense à exporter ta carrière (.json) depuis l'onglet Carrière pour la transférer sur un autre appareil.\n\nBonne chance, ${fullName} !`,

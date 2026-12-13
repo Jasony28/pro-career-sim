@@ -1,5 +1,5 @@
 // ============================================================================
-// PRO CAREER SIM — Types TypeScript stricts partagés par le moteur, les données et l'UI.
+// DESTIN DE LÉGENDE — Types TypeScript stricts partagés par le moteur, les données et l'UI.
 // ============================================================================
 
 import type { PitchStateId, WeatherId } from '../data/conditions';

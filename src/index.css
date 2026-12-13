@@ -217,3 +217,56 @@ body,
 .animate-reveal {
   animation: reveal 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+
+/* ---------------------------------------------------------------------------
+   Intro « Destin de Légende » : --k = 1 (10 s) ou 0.3 (3 s).
+--------------------------------------------------------------------------- */
+.intro {
+  --k: 1;
+}
+.intro * {
+  animation-fill-mode: both;
+}
+.intro-anim {
+  animation-duration: calc(var(--k) * var(--d, 1s));
+  animation-delay: calc(var(--k) * var(--t, 0s));
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.intro-gold {
+  background: linear-gradient(100deg, #b45309 0%, #fbbf24 30%, #fff7d6 48%, #fbbf24 62%, #b45309 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@keyframes intro-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes intro-fade-out { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }
+@keyframes intro-light {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  30% { opacity: 0.25; }
+  45% { opacity: 1; }
+  100% { opacity: 1; }
+}
+@keyframes intro-pitch { from { opacity: 0; transform: perspective(500px) rotateX(62deg) translateY(30%); } to { opacity: 1; transform: perspective(500px) rotateX(62deg) translateY(0); } }
+@keyframes intro-ball {
+  0% { transform: translate(-70vw, 0) rotate(-900deg) scale(0.6); opacity: 0; }
+  10% { opacity: 1; }
+  70% { transform: translate(0, 0) rotate(0deg) scale(0.6); }
+  82% { transform: translate(0, -18vh) rotate(90deg) scale(1); }
+  100% { transform: translate(0, -24vh) rotate(160deg) scale(3); opacity: 0; }
+}
+@keyframes intro-flash { 0% { opacity: 0; } 15% { opacity: 0.95; } 100% { opacity: 0; } }
+@keyframes intro-logo {
+  0% { opacity: 0; transform: scale(0.3) rotate(-20deg); filter: blur(8px); }
+  60% { opacity: 1; transform: scale(1.12) rotate(3deg); filter: blur(0); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+@keyframes intro-letter {
+  from { opacity: 0; transform: translateY(0.6em) scale(0.8); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes intro-shine { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+@keyframes intro-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes intro-crowd { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.9; } }
+@keyframes menu-glow { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.85; } }

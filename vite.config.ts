@@ -51,8 +51,8 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png', 'icons/icon.svg'],
       manifest: {
         id: base,
-        name: 'Pro Career Sim',
-        short_name: 'Pro Career',
+        name: 'Destin de Légende',
+        short_name: 'Destin de Légende',
         description: 'Simulation de carrière de footballeur professionnel — de 16 à 40 ans, 100% hors-ligne.',
         lang: 'fr',
         start_url: base,

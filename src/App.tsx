@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { IntroSplash } from './components/menu/IntroSplash';
 import { useGameStore } from './store/gameStore';
 import { MainMenu } from './components/menu/MainMenu';
 import { ToastHost } from './components/ui/Toast';
@@ -25,6 +26,8 @@ export default function App() {
   const hasCareer = useGameStore((s) => s.career !== null);
   const retired = useGameStore((s) => s.career?.retired === true);
   const afterActive = useGameStore((s) => s.career?.afterCareer?.active === true);
+  const [intro, setIntro] = useState(true);
+  const endIntro = useCallback(() => setIntro(false), []);
 
   // Une fois le menu affiché, on précharge l'écran de jeu en tâche de fond : « Continuer » reste instantané.
   useEffect(() => {
@@ -44,6 +47,7 @@ export default function App() {
       </Suspense>
       <ToastHost />
       <UpdateBanner />
+      {intro && <IntroSplash onDone={endIntro} />}
     </>
   );
 }

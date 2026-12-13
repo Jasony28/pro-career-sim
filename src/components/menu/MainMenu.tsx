@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Braces, AlertTriangle, Download, Play, Plus, Trash2, Upload } from 'lucide-react';
 import type { SlotSummary } from '../../store/types';
 import { useGameStore } from '../../store/gameStore';
+import { lastUsedSlot } from '../../store/saveManager';
 import { findClub } from '../../data/clubs';
 import { genColorClass } from '../../engine/progression';
 import { Button } from '../ui/Button';
@@ -82,6 +83,7 @@ function SlotCard({ summary, onDelete, onImport }: { summary: SlotSummary; onDel
 
 export function MainMenu() {
   const openEditor = useGameStore((s) => s.openEditor);
+  const loadCareer = useGameStore((s) => s.loadCareer);
   const slots = useGameStore((s) => s.slots);
   const deleteCareer = useGameStore((s) => s.deleteCareer);
   const importIntoSlot = useGameStore((s) => s.importIntoSlot);
@@ -102,23 +104,54 @@ export function MainMenu() {
     setImportSlot(null);
   };
 
+  const last = lastUsedSlot();
+  const resume = slots.find((x) => x.slot === last && !x.empty && !x.corrupted) ?? slots.find((x) => !x.empty && !x.corrupted);
+  const resumeClub = findClub(resume?.clubId);
+
   return (
-    <div className="pt-safe pb-safe pl-safe pr-safe min-h-screen bg-[radial-gradient(ellipse_at_top,_#064e3b_0%,_#0f172a_55%)]">
-      <div className="mx-auto flex max-w-5xl flex-col px-4 py-10 sm:py-16">
-        <div className="flex flex-col items-center text-center">
-          <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" className="h-20 w-20 drop-shadow-2xl" />
-          <h1 className="mt-4 text-4xl font-black tracking-tight sm:text-5xl">
-            Pro Career <span className="text-emerald-400">Sim</span>
+    <div className="pt-safe pb-safe pl-safe pr-safe relative min-h-screen overflow-hidden bg-[#020617]">
+      {/* Décor : nuit de match, projecteurs et pelouse */}
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_-10%,#0b3a5a_0%,#020617_60%)]" />
+        <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-amber-200/20 blur-3xl" style={{ animation: 'menu-glow 6s ease-in-out infinite' }} />
+        <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-amber-200/20 blur-3xl" style={{ animation: 'menu-glow 6s ease-in-out 3s infinite' }} />
+        <div className="absolute inset-x-[-20%] top-[520px] h-[600px] rounded-t-[50%] bg-[repeating-linear-gradient(90deg,#052e16_0_6%,#064e3b_6%_12%)] opacity-50" />
+        <div className="absolute inset-x-0 top-[480px] h-[700px] bg-gradient-to-b from-transparent via-[#020617]/70 to-[#020617]" />
+      </div>
+
+      <div className="relative mx-auto flex max-w-5xl flex-col px-4 pb-12 pt-10 sm:pt-16">
+        <header className="flex flex-col items-center text-center">
+          <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" className="h-20 w-20 drop-shadow-[0_0_28px_rgba(251,191,36,0.45)] sm:h-24 sm:w-24" />
+          <h1 className="intro-gold mt-4 text-[13vw] font-black leading-none tracking-tight sm:text-6xl" style={{ animation: 'intro-shine 2.2s ease-out both' }}>
+            Destin de Légende
           </h1>
-          <p className="mt-2 max-w-md text-sm text-slate-400">
-            De 16 à 40 ans, construis la carrière d'une légende du football. Chaque choix compte : sur le terrain, au mercato et en dehors.
-          </p>
-          <div className="mt-3 flex items-center gap-2">
+          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.35em] text-amber-100/70">De 16 à 40 ans, écris ta légende</p>
+          <div className="mt-3">
             <OfflineBadge />
           </div>
-        </div>
+        </header>
 
-        <h2 className="mb-3 mt-10 text-xs font-semibold uppercase tracking-widest text-slate-500">Tes carrières</h2>
+        {resume && (
+          <button
+            type="button"
+            onClick={() => loadCareer(resume.slot)}
+            className="group mx-auto mt-8 flex w-full max-w-md items-center gap-3 rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-amber-300 p-3 pr-5 text-left text-slate-950 shadow-[0_12px_40px_-8px_rgba(251,191,36,0.55)] transition-transform active:scale-[0.98]"
+          >
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-950/90">
+              {resumeClub ? <ClubCrest club={resumeClub} size={40} /> : <Play className="h-6 w-6 text-amber-300" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-lg font-black leading-tight">Continuer</span>
+              <span className="block truncate text-xs font-medium text-slate-800">
+                {resume.playerName} · {resumeClub?.shortName ?? ''} · Saison {resume.seasonLabel}, sem. {resume.week}
+              </span>
+            </span>
+            <span className="text-2xl font-black tabular-nums">{resume.gen}</span>
+            <Play className="h-5 w-5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+          </button>
+        )}
+
+        <h2 className="mb-3 mt-10 text-xs font-semibold uppercase tracking-widest text-slate-400">Tes carrières</h2>
         <div className="grid gap-4 md:grid-cols-3">
           {slots.map((s) => (
             <SlotCard key={s.slot} summary={s} onDelete={() => setToDelete(s)} onImport={() => askImport(s.slot)} />
@@ -126,19 +159,21 @@ export function MainMenu() {
         </div>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onFile(e)} />
 
-        <div className="mx-auto mt-6 w-full max-w-md space-y-4">
-          <CloudAccount />
+        <h2 className="mb-3 mt-10 text-xs font-semibold uppercase tracking-widest text-slate-400">En ligne</h2>
+        <div className="grid gap-4 md:grid-cols-2">
           <LeagueMenu />
+          <CloudAccount />
         </div>
 
-        <div className="mt-8 flex flex-col items-center gap-3">
-          <Button variant="secondary" icon={<Braces className="h-4 w-4" />} onClick={() => openEditor(true)}>
-            Éditeur de données (clubs, joueurs, packs JSON)
-          </Button>
-          <InstallPWAButton />
-          <p className="text-center text-xs text-slate-600">Jouable hors-ligne · Sauvegarde locale (et cloud si connecté) · Export / import .json</p>
-          <p className="text-center text-[11px] tabular-nums text-slate-600">Version {__APP_VERSION__}</p>
-        </div>
+        <footer className="mt-10 flex flex-col items-center gap-3 border-t border-white/5 pt-6">
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button variant="ghost" icon={<Braces className="h-4 w-4" />} onClick={() => openEditor(true)}>
+              Éditeur de données
+            </Button>
+            <InstallPWAButton />
+          </div>
+          <p className="text-center text-[11px] text-slate-600">Jouable hors-ligne · Sauvegarde locale et cloud · Version {__APP_VERSION__}</p>
+        </footer>
       </div>
 
       <ConfirmDialog

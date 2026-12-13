@@ -51,7 +51,7 @@ export function LeagueCard() {
   const sorted = [...members].sort((a, b) => (b.stats?.goals ?? 0) - (a.stats?.goals ?? 0) || b.gen - a.gen);
 
   const share = async (): Promise<void> => {
-    const text = `Rejoins ma ligue « ${lg.name} » sur Pro Career Sim ! Code : ${lg.code}`;
+    const text = `Rejoins ma ligue « ${lg.name} » sur Destin de Légende ! Code : ${lg.code}`;
     try {
       if (canShare) await navigator.share({ text });
       else {

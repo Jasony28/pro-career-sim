@@ -1,9 +1,9 @@
 {
   "name": "pro-career-sim",
   "private": true,
-  "version": "1.5.0",
-  "nativeVersion": "1.2.3",
-  "description": "Pro Career Sim — PWA de simulation de carrière de footballeur (100% hors-ligne).",
+  "version": "1.6.0",
+  "nativeVersion": "1.2.4",
+  "description": "Destin de Légende — PWA de simulation de carrière de footballeur (100% hors-ligne).",
   "type": "module",
   "scripts": {
     "dev": "vite",

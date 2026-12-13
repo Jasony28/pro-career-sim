@@ -213,7 +213,7 @@ export function endSeason(career: Career, rng: Rng): { events: SeasonEvent[] } {
   const s = career.seasonStats;
   const avg = s.ratedMatches > 0 ? (s.ratingSum / s.ratedMatches).toFixed(2) : '—';
   pushMessage(career, rng, {
-    from: 'Pro Career Sim',
+    from: 'Destin de Légende',
     category: 'système',
     subject: `Bilan de la saison ${seasonLabel(year)}`,
     body: `${s.appearances} matchs officiels, ${s.goals} buts, ${s.assists} passes décisives, note moyenne ${avg}.\nGEN : ${career.seasonGenStart} → ${gen}. Valeur marchande : ${record.marketValue.toLocaleString('fr-FR')} €.\n\nLes vacances sont terminées : place à la saison ${seasonLabel(year + 1)} !`,

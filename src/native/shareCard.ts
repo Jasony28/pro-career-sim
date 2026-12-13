@@ -151,7 +151,7 @@ export function renderPlayerCard(career: Career): string {
   ctx.fillText(ballons > 0 ? `🏆 ${ballons} Ballon${ballons > 1 ? 's' : ''} d'Or` : `Valeur : ${(career.history.at(-1)?.marketValue ?? 0).toLocaleString('fr-FR')} €`, W / 2, 1140);
   ctx.fillStyle = '#10b981';
   ctx.font = '800 40px system-ui, sans-serif';
-  ctx.fillText('PRO CAREER SIM', W / 2, 1225);
+  ctx.fillText('DESTIN DE LÉGENDE', W / 2, 1225);
   return canvas.toDataURL('image/png');
 }
 
@@ -161,6 +161,6 @@ export async function sharePlayerCard(career: Career): Promise<'shared' | 'copie
   const gen = computeGen(player.attributes, player.position);
   const club = getClub(career.clubId);
   const image = renderPlayerCard(career);
-  const text = `${player.firstName} ${player.lastName}, ${player.age} ans, GEN ${gen} à ${club.name} · ${career.trophies.length} trophée(s). Ma carrière sur Pro Career Sim ⚽`;
-  return shareContent({ title: 'Ma carrière Pro Career Sim', text, image, fileName: `pro-career-sim-${player.lastName.toLowerCase()}.png` });
+  const text = `${player.firstName} ${player.lastName}, ${player.age} ans, GEN ${gen} à ${club.name} · ${career.trophies.length} trophée(s). Ma carrière sur Destin de Légende ⚽`;
+  return shareContent({ title: 'Ma carrière Destin de Légende', text, image, fileName: `pro-career-sim-${player.lastName.toLowerCase()}.png` });
 }
