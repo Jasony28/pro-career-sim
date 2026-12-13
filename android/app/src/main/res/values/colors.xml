@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fond du jeu (slate-950) : visible derrière la barre d'état et la barre de navigation. -->
+    <color name="app_background">#FF020617</color>
+</resources>
