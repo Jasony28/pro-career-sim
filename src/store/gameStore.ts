@@ -22,6 +22,7 @@ import { getLeague } from '../data/leagues';
 import { computeGen } from '../engine/progression';
 import { contractYearsLeft, marketValue } from '../engine/transferEngine';
 import { deleteSlot, downloadCareer, listSlots, parseSave, readSlot, writeSlot } from './saveManager';
+import { queueDelete, queueUpload, syncNow, useCloudStore } from '../cloud/cloudSync';
 
 export type Screen = 'menu' | 'creation' | 'game' | 'editor';
 
@@ -138,6 +139,7 @@ export const useGameStore = create<GameState>()((set, get) => {
     if (slot !== null && (force || career.settings.autoSave)) {
       try {
         const savedAt = writeSlot(slot, career);
+        queueUpload(slot);
         set({ career, lastSavedAt: savedAt, slots: listSlots() });
         return;
       } catch (err) {
@@ -501,6 +503,7 @@ export const useGameStore = create<GameState>()((set, get) => {
 
     deleteCareer: (slot) => {
       deleteSlot(slot);
+      queueDelete(slot);
       const { activeSlot } = get();
       set({ slots: listSlots(), ...(activeSlot === slot ? { career: null, activeSlot: null } : {}) });
       get().showToast(`Emplacement ${slot} supprimé.`, 'info');
@@ -519,6 +522,7 @@ export const useGameStore = create<GameState>()((set, get) => {
       const { career } = get();
       if (career) commit(career, true);
       set({ screen: 'menu', career: null, activeSlot: null, slots: listSlots(), reports: [], pendingWeek: null, liveMatch: null });
+      if (useCloudStore.getState().email) void syncNow();
     },
 
     setTab: (tab) => set({ tab }),
@@ -574,6 +578,7 @@ export const useGameStore = create<GameState>()((set, get) => {
       try {
         const { career } = parseSave(text);
         writeSlot(slot, career);
+        queueUpload(slot);
         set({ slots: listSlots() });
         get().showToast(`Carrière de ${career.player.firstName} ${career.player.lastName} importée sur l'emplacement ${slot}.`, 'success');
         return true;

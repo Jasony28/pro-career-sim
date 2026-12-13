@@ -8,6 +8,7 @@ import { Button } from '../ui/Button';
 import { ClubCrest } from '../ui/ClubCrest';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { InstallPWAButton, OfflineBadge } from '../layout/InstallPWA';
+import { CloudAccount } from './CloudAccount';
 
 function SlotCard({ summary, onDelete, onImport }: { summary: SlotSummary; onDelete: () => void; onImport: () => void }) {
   const loadCareer = useGameStore((s) => s.loadCareer);
@@ -124,12 +125,16 @@ export function MainMenu() {
         </div>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onFile(e)} />
 
+        <div className="mx-auto mt-6 w-full max-w-md">
+          <CloudAccount />
+        </div>
+
         <div className="mt-8 flex flex-col items-center gap-3">
           <Button variant="secondary" icon={<Braces className="h-4 w-4" />} onClick={() => openEditor(true)}>
             Éditeur de données (clubs, joueurs, packs JSON)
           </Button>
           <InstallPWAButton />
-          <p className="text-center text-xs text-slate-600">100 % hors-ligne · Sauvegarde locale sur cet appareil · Export / import .json</p>
+          <p className="text-center text-xs text-slate-600">Jouable hors-ligne · Sauvegarde locale (et cloud si connecté) · Export / import .json</p>
         </div>
       </div>
 

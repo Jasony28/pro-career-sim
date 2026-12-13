@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Pro Career Sim</string>
+    <string name="title_activity_main">Pro Career Sim</string>
+    <string name="package_name">io.github.jasony28.procareersim</string>
+    <string name="custom_url_scheme">io.github.jasony28.procareersim</string>
+</resources>

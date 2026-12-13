@@ -257,6 +257,41 @@ export function deleteSlot(slot: number): void {
   if (localStorage.getItem(LAST_SLOT_KEY) === String(slot)) localStorage.removeItem(LAST_SLOT_KEY);
 }
 
+// ---------------------------------------------------------------------------
+// Accès brut (synchronisation cloud) : le texte JSON est échangé tel quel.
+// ---------------------------------------------------------------------------
+
+/** Texte JSON brut d'un emplacement (null s'il est vide). */
+export function readRawSlot(slot: number): string | null {
+  assertSlot(slot);
+  return localStorage.getItem(slotKey(slot));
+}
+
+/** Date de sauvegarde (ISO) d'un emplacement, null s'il est vide ou illisible. */
+export function slotSavedAt(slot: number): string | null {
+  const raw = readRawSlot(slot);
+  if (!raw) return null;
+  try {
+    const data = JSON.parse(raw) as { savedAt?: unknown };
+    return typeof data.savedAt === 'string' ? data.savedAt : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Écrit un emplacement depuis une sauvegarde reçue du cloud (validée avant écriture). */
+export function writeRawSlot(slot: number, raw: string): void {
+  assertSlot(slot);
+  parseSave(raw);
+  localStorage.setItem(slotKey(slot), raw);
+}
+
+/** Efface un emplacement sans toucher au cloud (suppression reçue d'un autre appareil). */
+export function clearSlotLocally(slot: number): void {
+  assertSlot(slot);
+  localStorage.removeItem(slotKey(slot));
+}
+
 export function lastUsedSlot(): number | null {
   const raw = localStorage.getItem(LAST_SLOT_KEY);
   const n = raw ? Number(raw) : NaN;
