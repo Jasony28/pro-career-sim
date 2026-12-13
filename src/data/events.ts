@@ -1091,6 +1091,101 @@ export const EVENTS: EventTemplate[] = [
       choice('pass', 'Laisser la place', 'Collectif', [rel('dressingRoom', 2)], 'Un coéquipier hérite du rôle.'),
     ],
   },
+
+  // ------------------------------------------------------------------------
+  // Nouvel entraîneur : premier entretien (déclenché par un changement de coach)
+  // ------------------------------------------------------------------------
+  {
+    id: 'new_coach_meeting',
+    category: 'club',
+    title: 'Premier entretien avec le nouveau coach',
+    from: '{coach}',
+    body: '{coach} vient d\'arriver à {club}. Il reçoit chaque joueur pour un entretien individuel : « Ici, personne n\'a de place acquise. Montre-moi ce que tu vaux. »',
+    weight: 0,
+    cooldown: 0,
+    choices: [
+      choice('commit', 'Afficher ton engagement total', 'Rester après chaque séance', [rel('coach', 8), g('energy', -5), status(1)], 'Il note ton investissement. Tu pars avec une longueur d\'avance.'),
+      {
+        id: 'guarantee',
+        label: 'Demander des garanties de temps de jeu',
+        hint: 'Selon ta réputation',
+        chance: {
+          base: 0.4,
+          stat: 'reputation',
+          success: { effects: [rel('coach', 2), status(2), g('morale', 4)], text: '« Tu seras un pilier de mon projet. » Le message est clair.' },
+          failure: { effects: [rel('coach', -8), status(-1)], text: '« Les garanties, ça se gagne sur le terrain. » Mauvais départ.' },
+        },
+      },
+      choice('listen', 'Écouter sans rien promettre', 'Neutre', [rel('coach', 2)], 'Un entretien courtois. Tout reste à prouver.'),
+    ],
+  },
+
+  // ------------------------------------------------------------------------
+  // Arc en chaîne : rumeur → clash avec le coach → demande de transfert
+  // ------------------------------------------------------------------------
+  {
+    id: 'chain_rumor',
+    category: 'médias',
+    title: 'La rumeur enfle',
+    from: 'Presse sportive',
+    body: 'Un grand quotidien affirme qu\'un club du top européen prépare une offre pour toi. Les réseaux s\'enflamment, et le vestiaire de {club} a lu l\'article.',
+    weight: 3,
+    cooldown: 40,
+    when: { status: ['starter', 'star'], minRep: 25, weeks: [2, 40], noFlag: 'chain_active' },
+    choices: [
+      choice('deny', 'Démentir fermement', 'Calmer le jeu', [rel('coach', 3), rel('fans', 3), rel('media', -1)], 'Ton démenti apaise le club. L\'affaire retombe.'),
+      choice('tease', 'Laisser planer le doute', 'Faire monter les enchères', [rel('media', 3), g('reputation', 1), rel('coach', -3), flag('chain_active'), sched('chain_coach_clash', 3)], 'Ton silence en dit long. Le coach, lui, n\'a pas apprécié…'),
+      choice('like', 'Liker la publication du club intéressé', 'Provocation assumée', [rel('fans', -5), rel('media', 5), rel('coach', -6), flag('chain_active'), sched('chain_coach_clash', 2)], 'Capture d\'écran, buzz immédiat. Le club est furieux.'),
+    ],
+  },
+  {
+    id: 'chain_coach_clash',
+    category: 'vestiaire',
+    title: 'Convocation chez le coach',
+    from: '{coach}',
+    body: '{coach} t\'attend dans son bureau, l\'article sur la table. « Je veux des joueurs concentrés à 100 %. Tu es avec nous ou pas ? »',
+    weight: 0,
+    cooldown: 0,
+    choices: [
+      choice('apologize', 'S\'excuser', 'Faire profil bas', [rel('coach', 6), g('morale', -2), flag('chain_active', 0)], 'Le coach accepte tes excuses. L\'incident est clos.'),
+      {
+        id: 'explain',
+        label: 'S\'expliquer calmement',
+        hint: 'Sang-froid requis',
+        chance: {
+          base: 0.5,
+          stat: 'composure',
+          success: { effects: [rel('coach', 5), g('morale', 2), flag('chain_active', 0)], text: 'Tu trouves les mots justes. Le coach te tend la main.' },
+          failure: { effects: [rel('coach', -6), status(-1), sched('chain_transfer_push', 3)], text: 'La discussion tourne mal. Tu perds ta place pour le prochain match.' },
+        },
+      },
+      choice('slam', 'Claquer la porte', 'Rupture', [rel('coach', -12), rel('dressingRoom', -4), status(-1), disc(-4), sched('chain_transfer_push', 2)], 'La porte claque. Tout le centre d\'entraînement l\'a entendue.'),
+    ],
+  },
+  {
+    id: 'chain_transfer_push',
+    category: 'carrière',
+    title: 'Ton agent veut forcer le départ',
+    from: '{agent}',
+    body: '« La situation avec {coach} est intenable. Un club est prêt à bouger, mais il faut que tu demandes officiellement ton transfert. C\'est le moment ou jamais. »',
+    weight: 0,
+    cooldown: 0,
+    choices: [
+      choice('request', 'Demander mon transfert', 'Bras de fer avec le club', [{ kind: 'transferRequest' }, rel('fans', -4), flag('chain_active', 0)], 'C\'est officiel : tu veux partir.'),
+      choice('fight', 'Rester et se battre', 'Regagner sa place', [rel('coach', 6), g('morale', 3), att('consistency', 0.4), flag('chain_active', 0)], 'Tu redoubles d\'efforts à l\'entraînement. Le coach le remarque.'),
+      {
+        id: 'president',
+        label: 'Écrire au président',
+        hint: 'Court-circuiter le coach',
+        chance: {
+          base: 0.45,
+          stat: 'reputation',
+          success: { effects: [rel('coach', -2), status(1), g('morale', 4), flag('chain_active', 0)], text: '{president} tranche en ta faveur : tu retrouves ta place.' },
+          failure: { effects: [rel('coach', -8), rel('dressingRoom', -4), flag('chain_active', 0)], text: 'Le président soutient son coach. Tu es plus isolé que jamais.' },
+        },
+      },
+    ],
+  },
 ];
 
 const EVENT_INDEX: Record<string, EventTemplate> = Object.fromEntries(EVENTS.map((e) => [e.id, e]));

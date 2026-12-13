@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, FastForward, Pause, Play, SkipForward, Star, Target, Zap } from 'lucide-react';
 import type { KeyMoment, LiveMatch, LogEntry } from '../../engine/matchEngine';
-import { finalizeMatch, minutesPlayed } from '../../engine/matchEngine';
+import { fatigueModifier, finalizeMatch, minutesPlayed } from '../../engine/matchEngine';
 import { composurePenalty } from '../../engine/conditions';
 import { useGameStore } from '../../store/gameStore';
 import { findClub, getClub } from '../../data/clubs';
@@ -178,7 +178,7 @@ function SetPiecePanel({ moment, onHighlight, onChoose }: { moment: KeyMoment; o
 const OPTION_ATTR: Record<string, string> = {
   finesse: 'FIN', power: 'FIN', curl: 'FIN', cut: 'DRI', volley: 'FIN', cutin: 'FIN', shot25: 'FIN', shot: 'FIN',
   pass: 'PAS', layoff: 'PAS', knockdown: 'PAS', cross: 'PAS', laser: 'VIS', keep: 'PAS', switch: 'VIS', clear: 'PAS', short: 'PAS', long: 'PAS', combo: 'PAS',
-  dribble: 'DRI', carry: 'DRI',
+  dribble: 'DRI', carry: 'DRI', go_down: 'DRI', cutback: 'PAS', shoulder: 'DEF',
   foul: 'DEF', delay: 'DEF', tackle: 'DEF', slide: 'DEF', contain: 'DEF', anticipate: 'DEF',
   header: 'PHY', hold: 'MEN', safe: 'PHY', punch: 'PHY',
   rush: 'GK', stay: 'GK', catch: 'GK', line: 'GK', dive: 'GK', parry: 'GK', left: 'GK', center: 'GK', right: 'GK',
@@ -249,6 +249,56 @@ function KeyMomentPanel({ match, pendingKey, onHighlight, onChoose }: { match: L
 }
 
 /** Écran bilan post-match. */
+/** Résumé d'après-match : rejoue en boucle les actions décisives sur le terrain 2D. */
+function HighlightsReel({ match, position, myColor, oppColor }: { match: LiveMatch; position: Parameters<typeof TacticalPitch>[0]['position']; myColor: string; oppColor: string }) {
+  const list = match.highlights ?? [];
+  const [index, setIndex] = useState(0);
+  const [cycle, setCycle] = useState(0);
+  useEffect(() => {
+    if (list.length === 0) return;
+    const t = window.setTimeout(() => {
+      setIndex((i) => (i + 1) % list.length);
+      setCycle((c) => c + 1);
+    }, 4200);
+    return () => window.clearTimeout(t);
+  }, [index, list.length]);
+  if (list.length === 0) return null;
+  const current = list[index % list.length]!;
+  const view: LiveMatch = { ...match, pending: null, replay: { ...current, id: 100_000 + cycle } };
+  const label = current.outcome === 'goal_for' ? 'But' : current.outcome === 'goal_against' ? 'But encaissé' : 'Action réussie';
+  return (
+    <section className="rounded-2xl border border-white/10 bg-slate-900/90 p-3" aria-label="Résumé des actions décisives">
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Résumé · actions décisives</h3>
+        <span className="text-xs tabular-nums text-slate-500">
+          {label} · {(index % list.length) + 1}/{list.length}
+        </span>
+      </div>
+      <div className="max-lg:[&_canvas]:max-h-[26vh] lg:[&_canvas]:max-h-[36vh]">
+        <TacticalPitch match={view} position={position} highlight={null} myColor={myColor} oppColor={oppColor} />
+      </div>
+      {list.length > 1 && (
+        <div className="mt-2 flex justify-center gap-1.5">
+          {list.map((h, i) => (
+            <button
+              key={h.id}
+              type="button"
+              aria-label={`Revoir l'action ${i + 1}`}
+              onClick={() => {
+                setIndex(i);
+                setCycle((c) => c + 1);
+              }}
+              className="flex h-11 w-8 items-center justify-center"
+            >
+              <span className={`h-2 w-2 rounded-full ${i === index % list.length ? (h.outcome === 'goal_against' ? 'bg-rose-400' : 'bg-emerald-400') : 'bg-slate-600'}`} />
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function PostMatch({ match }: { match: LiveMatch }) {
   const career = useGameStore((s) => s.pendingWeek?.career ?? null);
   const close = useGameStore((s) => s.liveClose);
@@ -345,6 +395,7 @@ export function LiveMatchScreen() {
   const tick = useGameStore((s) => s.liveTick);
   const choose = useGameStore((s) => s.liveChoose);
   const skip = useGameStore((s) => s.liveSkipToPause);
+  const requestSub = useGameStore((s) => s.liveRequestSub);
   const autoFinish = useGameStore((s) => s.liveAutoFinish);
   const initial = career?.settings.matchSpeed;
   const [speed, setSpeed] = useState<LiveSpeed>(initial === 'instant' ? 'key' : (initial ?? 'x1'));
@@ -388,6 +439,8 @@ export function LiveMatchScreen() {
   };
   const rating = liveRating(match);
   const cards = (match.yellow ? 1 : 0) + (match.red ? 1 : 0);
+  const fatigue = fatigueModifier(match.energy);
+  const canAskSub = match.onPitch && !match.finished && !match.pending && match.energy < 50;
   const leftColor = left ? myColor : oppColor;
   const rightColor = left ? oppColor : myColor;
   const leftPossession = left ? match.possession : 100 - match.possession;
@@ -484,7 +537,20 @@ export function LiveMatchScreen() {
           {match.yellow && ' 🟨'}
           {match.red && ' 🟥'}
         </p>
+        {match.onPitch && fatigue < 0 && (
+          <p className={`mt-0.5 text-[11px] font-semibold ${fatigue <= -0.1 ? 'text-rose-300' : 'text-amber-300'}`}>Fatigue : {Math.round(fatigue * 100)} % de réussite sur tes actions</p>
+        )}
       </div>
+      {canAskSub && (
+        <button
+          type="button"
+          onClick={requestSub}
+          className="flex min-h-11 shrink-0 flex-col items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-semibold leading-tight text-amber-200 hover:bg-amber-500/20"
+        >
+          Demander
+          <span>à sortir</span>
+        </button>
+      )}
     </section>
   );
 
@@ -554,7 +620,11 @@ export function LiveMatchScreen() {
         {/* Mobile : perf → terrain → commentaires. PC : colonne gauche 7 / droite 5. */}
         <div className="space-y-3 lg:col-span-7 lg:space-y-5">
           <div className="lg:hidden">{perfBand}</div>
-          {pitch}
+          {match.finished && (match.highlights?.length ?? 0) > 0 ? (
+            <HighlightsReel match={match} position={career.player.position} myColor={myColor} oppColor={oppColor} />
+          ) : (
+            pitch
+          )}
           {match.finished ? (
             <PostMatch match={match} />
           ) : (

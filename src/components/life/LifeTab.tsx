@@ -13,6 +13,7 @@ import { Button } from '../ui/Button';
 import { StatBar } from '../ui/StatBar';
 import { SubTabs } from '../ui/SubTabs';
 import { CrisesCard, FoundationCard, PrivateLifeCard } from './PrivateLifePanel';
+import { TeammatesCard } from './TeammatesCard';
 
 type Section = 'finances' | 'sponsors' | 'private';
 const WEEKS_PER_MONTH = 52 / 12;
@@ -375,7 +376,10 @@ function PrivateSection() {
         <PrivateLifeCard />
         <CrisesCard />
       </div>
-      <FoundationCard />
+      <div className="grid gap-3 lg:grid-cols-2 lg:gap-5">
+        <TeammatesCard />
+        <FoundationCard />
+      </div>
     </div>
   );
 }

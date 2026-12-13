@@ -463,7 +463,12 @@ export type ActionId =
   | 'night_out'
   | 'train_role'
   | 'mentor_session'
-  | 'uefa_course';
+  | 'uefa_course'
+  | 'legend_session'
+  | 'abroad_camp'
+  | 'scout_opponent'
+  | 'charity_visit'
+  | 'language_course';
 
 export interface ActionDef {
   id: ActionId;
@@ -699,6 +704,50 @@ export interface Career {
   tributes: Tribute[];
   /** Scénario de défi (v3). */
   scenario: ScenarioState | null;
+  /** Objectifs de saison fixés par le coach (absents des anciennes sauvegardes). */
+  objectives?: { year: number; list: SeasonObjective[] };
+  /** Coéquipiers nommés du club actuel. */
+  teammates?: { clubId: string; list: Teammate[] };
+  /** Fil presse & réseaux sociaux (les plus récents en premier). */
+  socialFeed?: SocialPost[];
+}
+
+export type TeammatePersonality = 'leader' | 'joker' | 'loner' | 'hothead' | 'mentor';
+
+/** Coéquipier nommé avec une relation individuelle. */
+export interface Teammate {
+  id: string;
+  name: string;
+  position: Position;
+  age: number;
+  personality: TeammatePersonality;
+  /** Relation avec le joueur (0–100). */
+  relation: number;
+}
+
+/** Publication de presse ou de réseau social. */
+export interface SocialPost {
+  id: string;
+  season: number;
+  week: number;
+  kind: 'press' | 'fan' | 'pundit' | 'teammate';
+  author: string;
+  handle: string;
+  text: string;
+  /** −1 critique, 0 neutre, +1 élogieux. */
+  sentiment: -1 | 0 | 1;
+  likes: number;
+}
+
+export type SeasonObjectiveKind = 'goals' | 'assists' | 'starts' | 'appearances' | 'cleanSheets' | 'rating';
+
+export interface SeasonObjective {
+  kind: SeasonObjectiveKind;
+  label: string;
+  target: number;
+  /** Prime en semaines de salaire si l'objectif est atteint. */
+  rewardWeeks: number;
+  achieved: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -1101,6 +1150,14 @@ export interface OfferTerms {
   signingBonus: number;
   releaseClause: number | null;
   role: ContractRole;
+  /** Primes de performance négociées (absentes des anciennes offres). */
+  bonuses?: PerformanceBonuses;
+}
+
+export interface PerformanceBonuses {
+  goal: number;
+  assist: number;
+  cleanSheet: number;
 }
 
 export interface TransferOffer {
@@ -1111,7 +1168,16 @@ export interface TransferOffer {
   fee: number;
   terms: OfferTerms;
   /** Limites cachées du club (négociation). */
-  limits: { maxWage: number; maxYears: number; minYears: number; maxBonus: number; minClause: number; bestRole: ContractRole };
+  limits: {
+    maxWage: number;
+    maxYears: number;
+    minYears: number;
+    maxBonus: number;
+    minClause: number;
+    bestRole: ContractRole;
+    /** Multiplicateur maximal accepté sur les primes de performance par défaut. */
+    maxPerf?: number;
+  };
   /** Patience restante du club (0–100). */
   patience: number;
   /** Semaine absolue d'expiration. */
@@ -1238,6 +1304,19 @@ export interface StarPlayer {
   ratingSum: number;
 }
 
+/** Joueur clé simulé d'un club (classements de buteurs / passeurs). */
+export interface ClubScorer {
+  id: string;
+  name: string;
+  clubId: string;
+  position: Position;
+  gen: number;
+  goals: number;
+  assists: number;
+  matches: number;
+  ratingSum: number;
+}
+
 export interface WorldState {
   /** Ligue de chaque club pour la saison en cours. */
   membership: Record<string, string>;
@@ -1255,8 +1334,20 @@ export interface WorldState {
   lastEuropeWinners?: { ucl: string | null; uel: string | null };
   /** Meilleurs joueurs du monde (concurrents pour les trophées individuels). */
   stars: StarPlayer[];
+  /** Joueurs clés de chaque club pour la saison en cours (classements individuels). */
+  squadScorers?: { year: number; players: ClubScorer[] };
+  /** Classements des phases de ligue européennes (36 clubs), saison en cours. */
+  europeTables?: Partial<Record<'ucl' | 'uel', EuropeTable>>;
   /** Top 10 du dernier Ballon d'Or. */
   lastBallonDor?: Array<{ name: string; clubId: string; nationality: string; score: number; isPlayer: boolean }>;
+}
+
+export interface EuropeTable {
+  /** Saison concernée (année de début). */
+  year: number;
+  /** Nombre de journées déjà jouées. */
+  round: number;
+  rows: StandingRow[];
 }
 
 export interface SaveFile {
@@ -1321,7 +1412,9 @@ export type EventEffect =
   | { kind: 'rival'; delta: number }
   | { kind: 'schedule'; eventId: string; inWeeks: number }
   | { kind: 'trait'; id: TraitId }
-  | { kind: 'captain' };
+  | { kind: 'captain' }
+  /** Demande officielle de transfert (bras de fer avec le club). */
+  | { kind: 'transferRequest' };
 
 export interface EventOutcome {
   effects: EventEffect[];

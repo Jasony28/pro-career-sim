@@ -3,6 +3,7 @@ import { MainMenu } from './components/menu/MainMenu';
 import { CreationWizard } from './components/creation/CreationWizard';
 import { GameLayout } from './components/layout/GameLayout';
 import { ToastHost } from './components/ui/Toast';
+import { UpdateBanner } from './components/layout/UpdateBanner';
 import { LegendScreen } from './components/career/LegendScreen';
 import { AfterCareerScreen } from './components/aftercareer/AfterCareerScreen';
 import { EditorScreen } from './components/editor/EditorScreen';
@@ -22,6 +23,7 @@ export default function App() {
       {screen === 'game' && hasCareer && retired && !afterActive && <LegendScreen />}
       {screen === 'game' && hasCareer && retired && afterActive && <AfterCareerScreen />}
       <ToastHost />
+      <UpdateBanner />
     </>
   );
 }

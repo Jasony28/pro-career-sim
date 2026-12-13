@@ -6,7 +6,7 @@ import { findClub } from '../../data/clubs';
 import { getLeaguesByCountry, LEAGUE_COUNTRIES, LEAGUES } from '../../data/leagues';
 import { formatMoneyShort } from '../../engine/finance';
 import { CUP_ROUNDS, INTERNATIONAL_BREAKS, SUMMER_WINDOW, WINTER_WINDOW } from '../../engine/calendar';
-import { EUROPE_KNOCKOUT, EUROPE_NAMES, LEAGUE_PHASE } from '../../engine/europe';
+import { EUROPE_KNOCKOUT, EUROPE_NAMES, europeZones, peekEuropeTable, LEAGUE_PHASE } from '../../engine/europe';
 import { opponentInfo } from '../../engine/teams';
 import { clockToDate } from '../../engine/time';
 import { Badge, Card, EmptyState, StatRow, StatTile } from '../ui/Card';
@@ -32,13 +32,19 @@ interface Leader {
   me: boolean;
 }
 
-/** Meilleurs joueurs d'une ligue (stars simulées + le joueur s'il y évolue). */
+/** Meilleurs joueurs d'une ligue (joueurs clés de chaque club, stars mondiales et le joueur s'il y évolue). */
 function useLeaders(leagueId: string): Leader[] {
   const { career } = useCareerView();
   return useMemo(() => {
     const list: Leader[] = career.world.stars
       .filter((s) => career.world.membership[s.clubId] === leagueId)
       .map((s) => ({ key: s.id, name: `${s.firstName.charAt(0)}. ${s.lastName}`, clubId: s.clubId, goals: s.goals, assists: s.assists, rating: s.matches > 0 ? s.ratingSum / s.matches : 0, me: false }));
+    const squad = career.world.squadScorers?.year === career.clock.year ? career.world.squadScorers.players : [];
+    for (const p of squad) {
+      if (career.world.membership[p.clubId] !== leagueId) continue;
+      // Les notes ne sont classées qu'à partir de 3 matchs joués
+      list.push({ key: p.id, name: p.name, clubId: p.clubId, goals: p.goals, assists: p.assists, rating: p.matches >= 3 ? p.ratingSum / p.matches : 0, me: false });
+    }
     if (career.world.membership[career.clubId] === leagueId) {
       const st = career.seasonStats;
       list.push({
@@ -313,21 +319,47 @@ function CupSection() {
   );
 }
 
+function europeZoneClass(i: number, n: number): string {
+  const z = europeZones(n);
+  return i < z.direct ? 'border-l-sky-500' : i < z.playoff ? 'border-l-amber-400' : 'border-l-rose-500/70';
+}
+
+function EuropeTableCard({ comp }: { comp: 'ucl' | 'uel' }) {
+  const { career, club } = useCareerView();
+  const table = useMemo(() => peekEuropeTable(career, comp), [career, comp]);
+  const [expanded, setExpanded] = useState(false);
+  const rows = expanded ? table.rows : table.rows.slice(0, 12);
+  const myIdx = table.rows.findIndex((r) => r.clubId === club.id);
+  const extra = !expanded && myIdx >= 12 ? table.rows.slice(myIdx, myIdx + 1) : [];
+  return (
+    <Card title={`${EUROPE_NAMES[comp]} · classement`} icon={<ListOrdered className="h-4 w-4" />} action={<span className="text-xs tabular-nums text-slate-500">J{table.round} / 6</span>}>
+      <StandingsTable rows={[...rows, ...extra]} zone={(i) => europeZoneClass(extra.length && i === rows.length ? myIdx : i, table.rows.length)} highlight={club.id} />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400">
+          <span className="flex items-center gap-1"><span className="h-2.5 w-[3px] rounded-sm bg-sky-500" /> 1–8 qualifiés</span>
+          <span className="flex items-center gap-1"><span className="h-2.5 w-[3px] rounded-sm bg-amber-400" /> 9–24 barrages</span>
+          <span className="flex items-center gap-1"><span className="h-2.5 w-[3px] rounded-sm bg-rose-500" /> 25–36 éliminés</span>
+        </div>
+        <ActionPill onClick={() => setExpanded((e) => !e)}>{expanded ? 'Réduire' : `Voir les ${table.rows.length} clubs`}</ActionPill>
+      </div>
+    </Card>
+  );
+}
+
 function EuropeSection() {
   const { career, club } = useCareerView();
   const comp = career.season.europe;
   const euro = career.season.fixtures.filter((f) => f.kind === 'europe');
   if (!comp) {
-    const { ucl, uel } = career.world.europe;
     return (
-      <Card title="Coupes d'Europe" icon={<Star className="h-4 w-4" />}>
-        <EmptyState icon={<Star className="h-6 w-6" />} title={`${club.shortName} n'est pas qualifié cette saison`}>
-          Termine dans les places européennes de ton championnat pour y goûter.
-        </EmptyState>
-        <p className="mt-3 text-xs text-slate-500">
-          Qualifiés en {EUROPE_NAMES.ucl} : {ucl.length} clubs · {EUROPE_NAMES.uel} : {uel.length} clubs.
-        </p>
-      </Card>
+      <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-5">
+        <Card title="Coupes d'Europe" icon={<Star className="h-4 w-4" />}>
+          <EmptyState icon={<Star className="h-6 w-6" />} title={`${club.shortName} n'est pas qualifié cette saison`}>
+            Termine dans les places européennes de ton championnat pour y goûter.
+          </EmptyState>
+        </Card>
+        <EuropeTableCard comp="ucl" />
+      </div>
     );
   }
   const phase = euro.filter((f) => f.round.startsWith(LEAGUE_PHASE));
@@ -336,7 +368,18 @@ function EuropeSection() {
     const r = f.result!;
     return s + (r.goalsFor > r.goalsAgainst ? 3 : r.goalsFor === r.goalsAgainst ? 1 : 0);
   }, 0);
-  const zone = pts >= 10 ? { label: 'Top 8 · qualifié direct', tone: 'text-sky-300' } : pts >= 7 ? { label: '9e–24e · barrages', tone: 'text-amber-300' } : { label: 'Hors des 24', tone: 'text-rose-300' };
+  const table = peekEuropeTable(career, comp);
+  const rankIdx = table.rows.findIndex((r) => r.clubId === club.id);
+  const rank = rankIdx >= 0 ? rankIdx + 1 : null;
+  const zones = europeZones(table.rows.length);
+  const zone =
+    rank === null
+      ? { label: '—', tone: 'text-slate-400' }
+      : rank <= zones.direct
+        ? { label: `${rank}e · Top 8`, tone: 'text-sky-300' }
+        : rank <= zones.playoff
+          ? { label: `${rank}e · barrages`, tone: 'text-amber-300' }
+          : { label: `${rank}e · éliminé`, tone: 'text-rose-300' };
   const tone = comp === 'ucl' ? 'sky' : 'amber';
   return (
     <div className="space-y-3 lg:space-y-5">
@@ -344,7 +387,7 @@ function EuropeSection() {
         <div className="grid grid-cols-3 gap-2">
           <StatTile label="Joués" value={`${played.length} / ${phase.length || 6}`} />
           <StatTile label="Points" value={pts} tone="text-sky-300" />
-          <StatTile label="Projection" value={<span className={`text-sm ${zone.tone}`}>{zone.label}</span>} />
+          <StatTile label="Classement" value={<span className={`text-sm ${zone.tone}`}>{zone.label}</span>} />
         </div>
         <div className="mt-3">
           <div className="flex h-2 overflow-hidden rounded-full">
@@ -357,7 +400,7 @@ function EuropeSection() {
             <span>9–24 barrages</span>
             <span>25–36 éliminés</span>
           </div>
-          <p className="mt-2 text-[11px] text-slate-500">Repères : ≈ 10 pts pour le Top 8, ≈ 7 pts pour les barrages.</p>
+
         </div>
         {phase.length > 0 && (
           <div className="mt-3">
@@ -365,6 +408,7 @@ function EuropeSection() {
           </div>
         )}
       </Card>
+      <EuropeTableCard comp={comp} />
       <Card title="Phase finale" icon={<Trophy className="h-4 w-4" />} action={<Badge className={career.season.europeAlive ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}>{career.season.europeAlive ? 'En course' : 'Éliminé'}</Badge>}>
         <RoundPath rounds={EUROPE_KNOCKOUT} fixtures={euro} />
       </Card>

@@ -104,3 +104,29 @@ select {
 table {
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------------------------------------------------------------------------
+   Accessibilité : contraste élevé et animations réduites (réglages de l'appareil)
+   --------------------------------------------------------------------------- */
+html.hc {
+  --color-slate-300: #f1f5f9;
+  --color-slate-400: #e2e8f0;
+  --color-slate-500: #cbd5e1;
+  --color-slate-600: #94a3b8;
+  --color-slate-800: #1e293b;
+}
+html.hc .border-white\/10,
+html.hc .border-white\/5 {
+  border-color: rgb(255 255 255 / 0.28);
+}
+html.hc .divide-white\/5 > :not(:last-child) {
+  border-color: rgb(255 255 255 / 0.2);
+}
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

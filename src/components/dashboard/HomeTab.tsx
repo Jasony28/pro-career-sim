@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { CalendarClock, ChevronRight, Dumbbell, FastForward, HeartPulse, Play, Sparkles, Swords, Users, Wallet } from 'lucide-react';
+import { CalendarClock, CalendarDays, ChevronRight, Dumbbell, FastForward, HeartPulse, Play, Sparkles, Swords, Target, Users, Wallet } from 'lucide-react';
 import type { ActionCategory } from '../../store/types';
 import { useCareerView } from '../../hooks/useCareerView';
 import { useGameStore } from '../../store/gameStore';
@@ -8,11 +8,13 @@ import { ACTION_POINTS_PER_WEEK, getAction } from '../../data/actions';
 import { myTeamName, opponentInfo } from '../../engine/teams';
 import { fixturesOfWeek, nextFixture, weekInfo } from '../../engine/calendar';
 import { energyRiskFactor } from '../../engine/weekEngine';
+import { generateObjectives, objectiveProgress } from '../../engine/objectives';
 import { SQUAD_STATUS_LABELS, SQUAD_STATUS_ORDER } from '../../engine/squad';
 import { Inbox } from '../layout/Inbox';
+import { SocialFeed } from '../layout/SocialFeed';
 import { Badge, Card } from '../ui/Card';
 import { ClubCrest } from '../ui/ClubCrest';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { BottomSheet } from '../ui/BottomSheet';
 import { OpponentMark } from '../ui/OpponentMark';
 import { StatBar } from '../ui/StatBar';
 import { ActionPicker } from './ActionPicker';
@@ -234,6 +236,38 @@ function StatusRelationsCard() {
 }
 
 /** Forme : 5 derniers matchs (résultat + note). */
+function ObjectivesCard() {
+  const { career } = useCareerView();
+  const list = career.objectives?.year === career.clock.year ? career.objectives.list : generateObjectives(career);
+  const done = list.filter((o) => o.achieved).length;
+  return (
+    <Card title="Objectifs du coach" icon={<Target className="h-4 w-4" />} action={<span className="text-xs tabular-nums text-slate-500">{done}/{list.length}</span>}>
+      <ul className="space-y-3">
+        {list.map((o) => {
+          const value = objectiveProgress(career, o);
+          const rating = o.kind === 'rating';
+          return (
+            <li key={o.kind}>
+              <StatBar
+                label={o.label}
+                value={Math.min(o.target, value)}
+                max={o.target}
+                display={rating ? (value > 0 ? value.toFixed(2) : '—') : `${value} / ${o.target}`}
+                tone={o.achieved ? 'emerald' : 'sky'}
+                size="sm"
+              />
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {o.achieved ? 'Atteint · ' : ''}Prime : {o.rewardWeeks} sem. de salaire
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-[11px] text-slate-500">Bilan en fin de saison : prime et confiance du coach si réussi, place remise en question sinon.</p>
+    </Card>
+  );
+}
+
 function RecentFormCard() {
   const { career } = useCareerView();
   const played = career.season.fixtures.filter((f) => f.result).slice(-5);
@@ -273,15 +307,13 @@ function AdvanceCTA({ floating }: { floating?: boolean }) {
   const { career } = useCareerView();
   const nextWeek = useGameStore((s) => s.nextWeek);
   const simulateUntilEvent = useGameStore((s) => s.simulateUntilEvent);
+  const simulateWeeks = useGameStore((s) => s.simulateWeeks);
   const [confirmSim, setConfirmSim] = useState(false);
   const fixtures = fixturesOfWeek(career.season, career.clock.week);
   const canPlay = fixtures.length > 0 && !career.player.injury && career.player.suspension === 0;
   const blocked = career.pendingEvents.length > 0;
 
-  const startSimulation = (): void => {
-    if (career.settings.confirmSimulation) setConfirmSim(true);
-    else simulateUntilEvent();
-  };
+  const startSimulation = (): void => setConfirmSim(true);
 
   const primary = (
     <button
@@ -301,12 +333,12 @@ function AdvanceCTA({ floating }: { floating?: boolean }) {
       type="button"
       onClick={startSimulation}
       disabled={blocked}
-      title="Les semaines défilent jusqu'au prochain match important ou événement (12 semaines max)"
-      aria-label="Avancer jusqu'au match"
+      title="Simulation accélérée : jusqu'au prochain match important, ou 1 mois complet"
+      aria-label="Simulation accélérée"
       className="flex min-h-[52px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-slate-900 px-3 text-xs font-semibold text-slate-300 hover:text-white disabled:opacity-50"
     >
       <FastForward className="h-4 w-4" />
-      <span className={floating ? 'hidden min-[380px]:inline' : ''}>Avancer jusqu'au match</span>
+      <span className={floating ? 'hidden min-[380px]:inline' : ''}>Avancer</span>
     </button>
   );
 
@@ -326,19 +358,39 @@ function AdvanceCTA({ floating }: { floating?: boolean }) {
         </div>
       )}
       {blocked && !floating && <p className="text-xs text-amber-400">Un événement attend ta réponse avant de continuer.</p>}
-      <ConfirmDialog
-        open={confirmSim}
-        title="Simulation accélérée"
-        confirmLabel="Simuler"
-        onConfirm={() => {
-          setConfirmSim(false);
-          simulateUntilEvent();
-        }}
-        onCancel={() => setConfirmSim(false)}
-      >
-        Les semaines défilent (12 au maximum) avec tes actions planifiées, jusqu'au prochain match important, une blessure, un changement de statut ou la fin de saison. Les
-        matchs sont résolus automatiquement.
-      </ConfirmDialog>
+      <BottomSheet open={confirmSim} onClose={() => setConfirmSim(false)} title="Simulation accélérée" maxWidth="sm:max-w-md">
+        <p className="text-sm text-slate-400">Tes actions planifiées sont répétées chaque semaine et les matchs sont résolus automatiquement.</p>
+        <div className="mt-3 space-y-2">
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmSim(false);
+              simulateUntilEvent();
+            }}
+            className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-white/10 bg-slate-900/90 px-4 text-left hover:border-sky-500/40"
+          >
+            <FastForward className="h-5 w-5 shrink-0 text-sky-400" />
+            <span>
+              <span className="block text-sm font-semibold">Jusqu'au prochain match important</span>
+              <span className="block text-xs text-slate-500">S'arrête sur un événement, une blessure ou un changement de statut (12 semaines max).</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmSim(false);
+              simulateWeeks(4);
+            }}
+            className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-white/10 bg-slate-900/90 px-4 text-left hover:border-violet-500/40"
+          >
+            <CalendarDays className="h-5 w-5 shrink-0 text-violet-400" />
+            <span>
+              <span className="block text-sm font-semibold">Simuler 1 mois</span>
+              <span className="block text-xs text-slate-500">4 semaines d'affilée, tous les matchs inclus. S'arrête seulement sur un choix à faire ou une blessure.</span>
+            </span>
+          </button>
+        </div>
+      </BottomSheet>
     </>
   );
 }
@@ -373,6 +425,9 @@ export function HomeTab() {
           <StatusRelationsCard />
         </div>
         <div className="order-6 lg:order-none">
+          <ObjectivesCard />
+        </div>
+        <div className="order-6 lg:order-none">
           <RecentFormCard />
         </div>
         <div className="order-7 lg:order-none">
@@ -384,8 +439,13 @@ export function HomeTab() {
       </div>
 
       {/* Colonne droite (PC) : boîte de réception */}
-      <div className="order-5 lg:sticky lg:top-20 lg:order-none lg:col-span-3 lg:col-start-10 lg:row-start-1">
-        <Inbox limit={5} scroll />
+      <div className="contents lg:sticky lg:top-20 lg:order-none lg:col-span-3 lg:col-start-10 lg:row-start-1 lg:flex lg:flex-col lg:gap-5">
+        <div className="order-5 lg:order-none">
+          <Inbox limit={5} scroll />
+        </div>
+        <div className="order-6 lg:order-none">
+          <SocialFeed />
+        </div>
       </div>
 
       <AdvanceCTA floating />

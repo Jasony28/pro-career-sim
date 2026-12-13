@@ -44,7 +44,20 @@ export function ZoneLegend({ league }: { league: LeagueDef }) {
  * Classement d'un championnat. Mobile : 5 colonnes essentielles (#, Club, J, Diff, Pts), zéro scroll horizontal.
  * PC : tableau complet avec G/N/P, BP:BC et forme des 5 derniers matchs.
  */
-export function StandingsTable({ rows, league, highlight, onSelect }: { rows: StandingRow[]; league: LeagueDef; highlight?: string; onSelect?: (clubId: string) => void }) {
+export function StandingsTable({
+  rows,
+  league,
+  zone,
+  highlight,
+  onSelect,
+}: {
+  rows: StandingRow[];
+  league?: LeagueDef;
+  /** Classe de bordure de zone personnalisée (ex. phase de ligue européenne). */
+  zone?: (i: number, n: number) => string;
+  highlight?: string;
+  onSelect?: (clubId: string) => void;
+}) {
   const n = rows.length;
   return (
     <table className="w-full table-fixed text-sm">
@@ -72,7 +85,7 @@ export function StandingsTable({ rows, league, highlight, onSelect }: { rows: St
             <tr
               key={r.clubId}
               onClick={onSelect ? () => onSelect(r.clubId) : undefined}
-              className={`border-l-[3px] border-t border-t-white/5 ${zoneClass(league, i, n)} ${mine ? 'bg-emerald-500/15' : onSelect ? 'cursor-pointer hover:bg-white/5' : ''}`}
+              className={`border-l-[3px] border-t border-t-white/5 ${zone ? zone(i, n) : league ? zoneClass(league, i, n) : 'border-l-transparent'} ${mine ? 'bg-emerald-500/15' : onSelect ? 'cursor-pointer hover:bg-white/5' : ''}`}
             >
               <td className="py-2.5 pl-2 text-slate-500 tabular-nums">{i + 1}</td>
               <td className="w-full max-w-0 py-2.5">

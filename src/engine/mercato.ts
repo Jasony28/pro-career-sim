@@ -1,4 +1,4 @@
-import type { AgentTier, Career, ClubDef, Contract, ContractRole, OfferTerms, PendingEvent, SquadStatus, TransferOffer } from '../store/types';
+import type { AgentTier, Career, ClubDef, Contract, ContractRole, OfferTerms, PendingEvent, PerformanceBonuses, SquadStatus, TransferOffer } from '../store/types';
 import { CLUBS, getClub, getDerbyRivals } from '../data/clubs';
 import { AGENTS, getAgent } from '../data/agents';
 import { getLeague } from '../data/leagues';
@@ -86,6 +86,21 @@ function currentValue(career: Career): number {
   });
 }
 
+/** Primes de performance standard pour un salaire hebdomadaire donné. */
+export function defaultBonuses(wage: number): PerformanceBonuses {
+  return {
+    goal: Math.max(100, roundMoney(wage * 0.15)),
+    assist: Math.max(50, roundMoney(wage * 0.08)),
+    cleanSheet: Math.max(50, roundMoney(wage * 0.1)),
+  };
+}
+
+/** Rapport moyen entre des primes demandées et les primes standard. */
+export function perfRatio(bonuses: PerformanceBonuses, wage: number): number {
+  const d = defaultBonuses(wage);
+  return (bonuses.goal / d.goal + bonuses.assist / d.assist + bonuses.cleanSheet / d.cleanSheet) / 3;
+}
+
 function buildTerms(career: Career, club: ClubDef, role: ContractRole, rng: Rng, exotic: boolean): { terms: OfferTerms; limits: TransferOffer['limits'] } {
   const gen = computeGen(career.player.attributes, career.player.position);
   const agent = getAgent(career.agent);
@@ -100,7 +115,7 @@ function buildTerms(career: Career, club: ClubDef, role: ContractRole, rng: Rng,
   const bestRole = ROLE_ORDER[Math.min(ROLE_ORDER.length - 1, roleIdx + (rng.chance(0.4) ? 1 : 0))] ?? role;
   const negotiationRoom = rng.float(1.12, 1.35) + (career.agent === 'super' ? 0.1 : 0);
   return {
-    terms: { weeklyWage: wage, years, signingBonus, releaseClause: null, role },
+    terms: { weeklyWage: wage, years, signingBonus, releaseClause: null, role, bonuses: defaultBonuses(wage) },
     limits: {
       maxWage: roundMoney(wage * negotiationRoom),
       maxYears: Math.min(5, years + 1),
@@ -138,6 +153,8 @@ function makeOffer(career: Career, club: ClubDef, kind: TransferOffer['kind'], r
     limits.maxYears = 1;
     limits.minYears = 1;
     limits.maxBonus = 0;
+    terms.bonuses = { ...career.contract.bonuses };
+    limits.maxPerf = 1;
   }
   const offer: TransferOffer = {
     id: rng.id('of'),
@@ -326,6 +343,11 @@ export function demandExcess(offer: TransferOffer, ask: OfferTerms): number {
   if (ask.releaseClause !== null && ask.releaseClause < l.minClause) ex += ((l.minClause - ask.releaseClause) / l.minClause) * 0.5;
   const roleGap = ROLE_ORDER.indexOf(ask.role) - ROLE_ORDER.indexOf(l.bestRole);
   if (roleGap > 0) ex += roleGap * 0.2;
+  if (ask.bonuses) {
+    const ratio = perfRatio(ask.bonuses, Math.min(ask.weeklyWage, l.maxWage));
+    const maxPerf = l.maxPerf ?? 1.5;
+    if (ratio > maxPerf) ex += ((ratio - maxPerf) / maxPerf) * 0.35;
+  }
   return ex;
 }
 
@@ -362,10 +384,22 @@ export function negotiate(career: Career, input: TransferOffer, ask: OfferTerms,
     years: clamp(ask.years, l.minYears, l.maxYears),
     releaseClause: ask.releaseClause === null ? t.releaseClause : Math.max(ask.releaseClause, l.minClause),
     role: ROLE_ORDER.indexOf(ask.role) <= ROLE_ORDER.indexOf(l.bestRole) ? ask.role : l.bestRole,
+    bonuses: counterBonuses(t, ask, l.maxPerf ?? 1.5, step),
   };
   const mood = offer.patience > 60 ? 'ouvert' : offer.patience > 30 ? 'agacé' : 'à bout';
   offer.log.push(`Tour ${offer.rounds} : contre-proposition à ${offer.terms.weeklyWage.toLocaleString('fr-FR')} €/sem. (club ${mood}).`);
   return { offer, outcome: 'counter', message: `${club.name} fait une contre-proposition. Le club est ${mood}.` };
+}
+
+function counterBonuses(cur: OfferTerms, ask: OfferTerms, maxPerf: number, step: number): PerformanceBonuses {
+  const base = cur.bonuses ?? defaultBonuses(cur.weeklyWage);
+  if (!ask.bonuses) return base;
+  const cap = defaultBonuses(cur.weeklyWage);
+  const toward = (k: keyof PerformanceBonuses): number => {
+    const target = Math.min(ask.bonuses![k], cap[k] * maxPerf);
+    return Math.max(base[k], roundMoney(base[k] + (target - base[k]) * step));
+  };
+  return { goal: toward('goal'), assist: toward('assist'), cleanSheet: toward('cleanSheet') };
 }
 
 /** Accepte les conditions actuelles du club. */

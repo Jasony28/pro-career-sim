@@ -47,7 +47,7 @@ export function statusToContractRole(status: SquadStatus): ContractRole {
 }
 
 /** Pays de la ligue → code nation pour les noms générés. */
-function leagueNationCode(club: ClubDef): string {
+export function leagueNationCode(club: ClubDef): string {
   return getLeague(club.leagueId).countryCode;
 }
 

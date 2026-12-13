@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
+      - name: Tests du moteur
+        run: npm test
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/

@@ -12,7 +12,7 @@ import { applyScenario, scenarioClub } from '../engine/scenarios';
 import { buyHousing, invest, moveHousing, sellHousing, toggleStaff, withdraw } from '../engine/wealth';
 import { advanceWeek, finishWeek, pendingFixtures, playWeekFixture, shouldStopSimulation, startWeek } from '../engine/weekEngine';
 import type { LiveMatch } from '../engine/matchEngine';
-import { autoFinish, createLiveMatch, finalizeMatch, resolveMoment, runUntilPause, tickMinute } from '../engine/matchEngine';
+import { autoFinish, createLiveMatch, finalizeMatch, requestSubstitution, resolveMoment, runUntilPause, tickMinute } from '../engine/matchEngine';
 import { decideParticipation, resolveFixture } from '../engine/quickMatch';
 import { Rng } from '../engine/random';
 import { clubLeagueId } from '../engine/world';
@@ -64,11 +64,15 @@ interface GameState {
   setSecondaryTarget: (position: Position | null) => void;
   nextWeek: () => void;
   simulateUntilEvent: () => void;
+  /** Simule un nombre fixe de semaines (1 mois = 4), en s'arrêtant sur un événement à trancher, une blessure ou la fin de saison. */
+  simulateWeeks: (weeks: number) => void;
   dismissReports: () => void;
   liveTick: () => void;
   liveChoose: (optionId: string) => void;
   liveSkipToPause: () => void;
   liveAutoFinish: () => void;
+  /** Le joueur demande à sortir (fatigue). */
+  liveRequestSub: () => void;
   liveClose: () => void;
   /** Résultat de la dernière décision (affiché par la modale d'événement). */
   eventOutcome: { title: string; text: string } | null;
@@ -387,6 +391,22 @@ export const useGameStore = create<GameState>()((set, get) => {
       commit(career);
     },
 
+    simulateWeeks: (weeks) => {
+      let { career } = get();
+      if (!career || get().pendingWeek || career.pendingEvents.length > 0 || career.retired) return;
+      const reports: WeekReport[] = [];
+      for (let i = 0; i < weeks; i++) {
+        const wasInjured = !!career.player.injury;
+        const res = advanceWeek(career);
+        career = res.career;
+        reports.push(res.report);
+        if (res.report.seasonEnded || career.pendingEvents.length > 0) break;
+        if (!wasInjured && career.player.injury) break;
+      }
+      set({ reports });
+      commit(career);
+    },
+
     dismissReports: () => set({ reports: [] }),
 
     liveTick: () => {
@@ -411,6 +431,12 @@ export const useGameStore = create<GameState>()((set, get) => {
       const { liveMatch, pendingWeek } = get();
       if (!liveMatch || !pendingWeek) return;
       set({ liveMatch: autoFinish(pendingWeek.career, liveMatch) });
+    },
+
+    liveRequestSub: () => {
+      const { liveMatch } = get();
+      if (!liveMatch) return;
+      set({ liveMatch: requestSubstitution(liveMatch) });
     },
 
     liveClose: () => {

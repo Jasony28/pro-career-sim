@@ -1,4 +1,4 @@
-import type { Career, Position, ReportTone, StandingRow, StarPlayer, WorldState } from '../store/types';
+import type { Career, ClubScorer, Position, ReportTone, StandingRow, StarPlayer, WorldState } from '../store/types';
 import { customStars } from './editor';
 import { CLUBS, getClub } from '../data/clubs';
 import { getLeague, LEAGUES } from '../data/leagues';
@@ -7,13 +7,13 @@ import { allocateLeagueSlots, roundRobin } from './calendar';
 import { pushMessage } from './inbox';
 import { poisson } from './quickMatch';
 import { clamp, Rng } from './random';
-import { generatePersonName } from './squad';
+import { generatePersonName, leagueNationCode } from './squad';
 
 // ---------------------------------------------------------------------------
 // Création du monde
 // ---------------------------------------------------------------------------
 
-function emptyRow(clubId: string): StandingRow {
+export function emptyRow(clubId: string): StandingRow {
   return { clubId, played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points: 0, form: '' };
 }
 
@@ -136,7 +136,7 @@ export function leaguePosition(career: Career, clubId: string): number | null {
 // Simulation hebdomadaire
 // ---------------------------------------------------------------------------
 
-function applyResult(rows: StandingRow[], home: string, away: string, hg: number, ag: number): void {
+export function applyResult(rows: StandingRow[], home: string, away: string, hg: number, ag: number): void {
   const h = rows.find((r) => r.clubId === home);
   const a = rows.find((r) => r.clubId === away);
   if (!h || !a) return;
@@ -196,12 +196,90 @@ function updateStarsForMatch(career: Career, clubId: string, teamGoals: number, 
   }
 }
 
+// ---------------------------------------------------------------------------
+// Joueurs clés de chaque club (classements individuels crédibles)
+// ---------------------------------------------------------------------------
+
+const SCORER_SLOTS: Array<{ pos: Position; goal: number; assist: number; gen: number }> = [
+  { pos: 'BU', goal: 0.34, assist: 0.1, gen: 3 },
+  { pos: 'AG', goal: 0.17, assist: 0.22, gen: 1 },
+  { pos: 'MOC', goal: 0.12, assist: 0.28, gen: 0 },
+];
+/** Part des buts / passes laissée au reste de l'effectif. */
+const SCORER_OTHERS = { goal: 0.37, assist: 0.4 };
+
+function hashString(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Joueurs clés de la saison (générés à la demande, de façon déterministe). */
+export function ensureSquadScorers(career: Career): ClubScorer[] {
+  const world = career.world;
+  if (world.squadScorers && world.squadScorers.year === career.clock.year) return world.squadScorers.players;
+  const players: ClubScorer[] = [];
+  for (const clubId of Object.keys(world.membership).sort()) {
+    const club = getClub(clubId);
+    const rng = new Rng(hashString(`${career.seed}:${career.clock.year}:${clubId}`));
+    const nation = leagueNationCode(club);
+    SCORER_SLOTS.forEach((slot, i) => {
+      const n = generatePersonName(rng.chance(0.7) ? nation : rng.pick(NATIONS).code, rng);
+      players.push({
+        id: `${clubId}-${i}`,
+        name: `${n.firstName.charAt(0)}. ${n.lastName}`,
+        clubId,
+        position: slot.pos === 'AG' && rng.chance(0.5) ? 'AD' : slot.pos,
+        gen: clamp(Math.round(club.avgGen + slot.gen + rng.normal(0, 2.5)), 50, 92),
+        goals: 0,
+        assists: 0,
+        matches: 0,
+        ratingSum: 0,
+      });
+    });
+  }
+  world.squadScorers = { year: career.clock.year, players };
+  return players;
+}
+
+function updateSquadScorers(byClub: Map<string, ClubScorer[]>, clubId: string, teamGoals: number, conceded: number, rng: Rng): void {
+  const squad = byClub.get(clubId);
+  if (!squad) return;
+  const quality = squad.map((p) => Math.pow(p.gen / 75, 3));
+  const goalW = [...squad.map((_, i) => (SCORER_SLOTS[i]?.goal ?? 0.1) * (quality[i] ?? 1)), SCORER_OTHERS.goal];
+  const assistW = [...squad.map((_, i) => (SCORER_SLOTS[i]?.assist ?? 0.1) * (quality[i] ?? 1)), SCORER_OTHERS.assist];
+  const idx = [...squad.keys(), -1];
+  const goals = squad.map(() => 0);
+  for (let g = 0; g < teamGoals; g++) {
+    const s = rng.weighted(idx, goalW);
+    if (s >= 0) {
+      goals[s] = (goals[s] ?? 0) + 1;
+      (squad[s] as ClubScorer).goals++;
+    }
+    if (rng.chance(0.72)) {
+      const a = rng.weighted(idx, assistW);
+      if (a >= 0 && a !== s) (squad[a] as ClubScorer).assists++;
+    }
+  }
+  squad.forEach((p, i) => {
+    if (!rng.chance(0.9)) return;
+    p.matches++;
+    p.ratingSum += clamp(6.5 + (p.gen - 75) / 14 + (goals[i] ?? 0) * 0.75 + (teamGoals - conceded) * 0.15 + rng.normal(0, 0.55), 4, 10);
+  });
+}
+
 /**
  * Simule toutes les journées de championnat de la semaine dans toutes les ligues.
  * Pour la ligue du joueur, le match de son club reprend le résultat déjà joué.
  */
 export function simulateWorldWeek(career: Career, week: number, rng: Rng): void {
   const myLeague = clubLeagueId(career, career.clubId);
+  const byClub = new Map<string, ClubScorer[]>();
+  for (const p of ensureSquadScorers(career)) {
+    const list = byClub.get(p.clubId);
+    if (list) list.push(p);
+    else byClub.set(p.clubId, [p]);
+  }
   for (const league of LEAGUES) {
     const schedule = leagueSchedule(career, league.id);
     const slots = allocateLeagueSlots(schedule.length);
@@ -214,18 +292,22 @@ export function simulateWorldWeek(career: Career, week: number, rng: Rng): void 
       for (const [home, away] of round) {
         let hg: number;
         let ag: number;
+        let myGoals = 0;
         if (league.id === myLeague && (home === career.clubId || away === career.clubId)) {
           const myHome = home === career.clubId;
           const fx = career.season.fixtures.find((f) => f.kind === 'league' && f.week === week && f.opponentId === (myHome ? away : home) && f.home === myHome);
           if (!fx?.result) continue;
           hg = myHome ? fx.result.goalsFor : fx.result.goalsAgainst;
           ag = myHome ? fx.result.goalsAgainst : fx.result.goalsFor;
+          myGoals = fx.result.goals;
         } else {
           [hg, ag] = simulateScore(career, home, away, rng);
         }
         applyResult(rows, home, away, hg, ag);
         updateStarsForMatch(career, home, hg, rng);
         updateStarsForMatch(career, away, ag, rng);
+        updateSquadScorers(byClub, home, home === career.clubId ? Math.max(0, hg - myGoals) : hg, ag, rng);
+        updateSquadScorers(byClub, away, away === career.clubId ? Math.max(0, ag - myGoals) : ag, hg, rng);
       }
     });
     career.world.standings[league.id] = sortStandings(rows);

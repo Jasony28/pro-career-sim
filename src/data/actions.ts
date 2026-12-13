@@ -207,6 +207,60 @@ export const ACTIONS: ActionDef[] = [
   },
 ];
 
+/** Actions spéciales : elles débloquent quelque chose (conditions dans engine/specialActions). */
+ACTIONS.push(
+  {
+    id: 'legend_session',
+    category: 'training',
+    name: 'Séance avec une légende',
+    description: 'Une ancienne gloire du club te prend sous son aile : gros gains sur 2 attributs clés, chance de potentiel +1. Toutes les 6 semaines.',
+    energy: -10,
+    cost: 2500,
+    requires: 'healthy',
+    oncePerWeek: true,
+  },
+  {
+    id: 'abroad_camp',
+    category: 'training',
+    name: 'Stage à l\'étranger',
+    description: 'Une semaine chez un préparateur réputé pendant une trêve : physique ×2,4, forme et moral en hausse. Une fois par saison.',
+    energy: -8,
+    cost: 12_000,
+    requires: 'healthy',
+    oncePerWeek: true,
+  },
+  {
+    id: 'scout_opponent',
+    category: 'training',
+    name: 'Étudier l\'adversaire',
+    description: 'Analyse vidéo du prochain adversaire : +5 % de réussite sur tes moments clés cette semaine.',
+    energy: -3,
+    cost: 0,
+    requires: 'any',
+    oncePerWeek: true,
+  },
+  {
+    id: 'charity_visit',
+    category: 'relations',
+    name: 'Visite caritative',
+    description: 'Hôpital, école ou association : fans, médias et réputation en hausse.',
+    energy: -4,
+    cost: 500,
+    requires: 'any',
+    oncePerWeek: true,
+  },
+  {
+    id: 'language_course',
+    category: 'private',
+    name: 'Cours de langue',
+    description: 'À l\'étranger, apprendre la langue du pays améliore ton intégration. Bonus de vestiaire à la maîtrise.',
+    energy: -2,
+    cost: 300,
+    requires: 'any',
+    oncePerWeek: true,
+  },
+);
+
 const ACTION_INDEX: Record<ActionId, ActionDef> = Object.fromEntries(ACTIONS.map((a) => [a.id, a])) as Record<ActionId, ActionDef>;
 
 export function getAction(id: ActionId): ActionDef {

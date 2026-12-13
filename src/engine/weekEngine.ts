@@ -17,7 +17,10 @@ import { getHousing, getStaff } from '../data/investments';
 import { getLeague } from '../data/leagues';
 import { MAX_ACTIVE_TRAITS, OPPOSING_TRAITS, TRAITS } from '../data/traits';
 import { createCupFixture, CUP_ROUNDS, fixturesOfWeek, INTERNATIONAL_BREAKS, isBigMatch, isKnockout, weekInfo } from './calendar';
-import { progressEurope } from './europe';
+import { progressEurope, tickEuropeTables } from './europe';
+import { checkObjectives, resolveObjectives } from './objectives';
+import { applySpecialAction, specialLockReason } from './specialActions';
+import { socialReactions, weeklyTeammates } from './socialWorld';
 import { evaluateCallUp, nationalThreshold, progressTournament, selectionScore, startTournament } from './national';
 import { generateWeeklyOffers, maybeExtensionOffer, tickMercato } from './mercato';
 import { weeklyNarrative } from './eventEngine';
@@ -354,6 +357,21 @@ function applyAction(ctx: WeekContext, planned: PlannedAction): void {
     case 'mentor_session': {
       const res = mentorSession(career, rng);
       say(res.text, res.tone);
+      return;
+    }
+    case 'legend_session':
+    case 'abroad_camp':
+    case 'scout_opponent':
+    case 'charity_visit':
+    case 'language_course': {
+      if (specialLockReason(career, id)) {
+        say('Action indisponible cette semaine : séance générale effectuée.', 'neutral');
+        applyAttributeGain(career, keyAttributes(player.position, 4), BASE_SESSION_GAIN * 0.5, rng, report.gains);
+        return;
+      }
+      const res = applySpecialAction(career, id, rng, report.gains);
+      say(res.text, res.tone);
+      if (res.headline) event(ctx, res.headline, 'good');
       return;
     }
     case 'night_out': {
@@ -741,6 +759,7 @@ export function finishWeek(career: Career, report: WeekReport): void {
   const fixtures = fixturesOfWeek(career.season, week);
 
   simulateWorldWeek(career, week, rng);
+  tickEuropeTables(career, rng);
   weeklyNemesis(career, rng);
   const menteeNews = weeklyMentee(career, rng);
   if (menteeNews) report.events.push({ text: menteeNews, tone: 'good' });
@@ -750,6 +769,9 @@ export function finishWeek(career: Career, report: WeekReport): void {
   for (const e of weeklyTactics(career, pos >= 0 ? pos + 1 : null, rows.length, rng)) report.events.push(e);
   for (const e of weeklyCrises(career, rng)) report.events.push(e);
   for (const e of checkRecords(career, rng)) report.events.push(e);
+  for (const e of checkObjectives(career, rng)) report.events.push(e);
+  for (const e of weeklyTeammates(career, rng)) report.events.push(e);
+  for (const e of socialReactions(career, report.matches, rng)) report.events.push(e);
   const challenge = checkScenario(career);
   if (challenge) report.events.push({ text: challenge, tone: 'good' });
   const playedOfficial = report.matches.some((m) => m.result.played && career.season.fixtures.find((f) => f.id === m.fixtureId)?.kind !== 'friendly');
@@ -850,6 +872,7 @@ export function finishWeek(career: Career, report: WeekReport): void {
 
   // 9. Semaine suivante / fin de saison
   if (week >= SEASON_WEEKS) {
+    report.events.push(...resolveObjectives(career));
     const rolled = endSeason(career, rng);
     report.events.push(...rolled.events);
     report.seasonEnded = true;

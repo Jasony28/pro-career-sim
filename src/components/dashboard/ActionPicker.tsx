@@ -1,3 +1,4 @@
+import { specialLockReason } from '../../engine/specialActions';
 import { Coins, Zap } from 'lucide-react';
 import type { ActionCategory, ActionDef, PlannedAction, Position } from '../../store/types';
 import { ACTION_CATEGORY_LABELS, ACTIONS } from '../../data/actions';
@@ -54,6 +55,8 @@ export function ActionPicker({ slot, category, onClose }: ActionPickerProps) {
     if (a.id === 'mentor_session' && !career.mentee) return 'Aucune pépite encadrée (dès 30 ans)';
     if (a.id === 'uefa_course' && player.age < 33) return 'Accessible dès 33 ans';
     if (a.id === 'uefa_course' && career.diplomas.level >= 4) return 'Licence UEFA Pro déjà obtenue';
+    const special = specialLockReason(career, a.id);
+    if (special) return special;
     return null;
   };
 

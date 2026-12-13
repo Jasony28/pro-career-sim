@@ -12,6 +12,7 @@ import { isDesignatedTaker } from './setPieces';
 import { comboBonus } from './tactics';
 import type { PitchReplay, PitchScene, ReplayOutcome } from './pitch2d';
 import { buildReplay, buildScene } from './pitch2d';
+import { scoutingBonus } from './specialActions';
 
 // ============================================================================
 // Moteur de match interactif : simulation minute par minute + moments clés.
@@ -44,7 +45,10 @@ export type MomentType =
   | 'penalty_save'
   | 'free_kick'
   | 'corner_kick'
-  | 'muscle_warning';
+  | 'muscle_warning'
+  | 'draw_penalty'
+  | 'card_management'
+  | 'halftime';
 
 /** Choix en deux temps (zone puis effet) des coups de pied arrêtés. */
 export interface SetPiecePicker {
@@ -139,7 +143,16 @@ export interface LiveMatch {
   /** Partenaire de duo et alchimie (0 en sélection). */
   duoPartner: string;
   duoChemistry: number;
+  /** Actions décisives rejouées dans le résumé d'après-match. */
+  highlights?: PitchReplay[];
+  /** Causerie de mi-temps déjà tenue. */
+  halftimeDone?: boolean;
+  /** Penalty obtenu par le joueur : à tirer à la minute suivante. */
+  forcePenalty?: boolean;
 }
+
+/** Nombre maximal d'actions conservées pour le résumé. */
+const MAX_HIGHLIGHTS = 6;
 
 const AVG = (a: number, b: number): number => (a + b) / 2;
 
@@ -253,7 +266,7 @@ function moraleModifier(career: Career): number {
 function probability(career: Career, m: LiveMatch, stat: number, optionMod: number, traitBonus = 0): number {
   const opp = m.oppStrength + 2;
   const big = m.bigMatch ? traitMod(career, 'bigMatchMod') : 0;
-  return clamp(0.5 + (stat - opp) / 120 + optionMod + fatigueModifier(m.energy) + moraleModifier(career) + traitBonus + big, 0.15, 0.92);
+  return clamp(0.5 + (stat - opp) / 120 + optionMod + fatigueModifier(m.energy) + moraleModifier(career) + traitBonus + big + scoutingBonus(career), 0.15, 0.92);
 }
 
 /** Modificateurs liés à la météo et à la pelouse, par famille de gestes. */
@@ -309,6 +322,12 @@ function zoneLabel(type: MomentType): string {
       return 'Poteau de corner';
     case 'muscle_warning':
       return 'Banc de touche';
+    case 'draw_penalty':
+      return 'Surface adverse';
+    case 'card_management':
+      return 'Milieu de terrain';
+    case 'halftime':
+      return 'Vestiaire';
   }
 }
 
@@ -318,6 +337,12 @@ function pickMomentType(career: Career, m: LiveMatch, rng: Rng): MomentType {
   const late = m.minute >= 84;
   const close = Math.abs(m.goalsFor - m.goalsAgainst) <= 1;
   if (!m.warningShown && m.energy < 35 && m.minute < 85) return 'muscle_warning';
+  if (m.forcePenalty) {
+    m.forcePenalty = false;
+    return 'penalty_kick';
+  }
+  if (m.yellow && !m.red && group !== 'GK' && rng.chance(0.4)) return 'card_management';
+  if (!m.penaltyUsed && (group === 'ATT' || pos === 'MOC') && rng.chance(0.12)) return 'draw_penalty';
   const fouls = getWeather(m.conditions.weather).foulMult;
   if (late && close && !m.penaltyUsed && rng.chance(0.3 * fouls)) return group === 'GK' ? 'penalty_save' : 'penalty_kick';
   if (group !== 'GK') {
@@ -600,6 +625,40 @@ function baseMoment(career: Career, m: LiveMatch, type: MomentType): KeyMoment {
         ],
       };
     }
+    case 'draw_penalty':
+      return {
+        ...base,
+        title: 'Ballon dans la surface !',
+        context: `Tu entres dans la surface, un défenseur te colle et tend la jambe. Score : ${score}.`,
+        options: [
+          opt('go_down', 'Chercher le contact', 'Provoquer le penalty… si l\'arbitre est convaincu.', p(AVG(a('agility'), a('composure')), -0.06), 'Carton pour simulation si échec'),
+          opt('shoot', 'Frapper malgré le défenseur', 'Une frappe en déséquilibre, au premier poteau.', p(AVG(a('finishing'), a('strength')), -0.1 + w.touch, fin)),
+          opt('cutback', 'Centre en retrait', 'Un coéquipier arrive lancé au point de penalty.', p(AVG(a('passing'), a('vision')), 0.06, pas)),
+        ],
+      };
+    case 'card_management':
+      return {
+        ...base,
+        title: 'Déjà averti…',
+        context: `Tu as un carton jaune et un adversaire part en contre-attaque face à toi. Score : ${score}.`,
+        options: [
+          opt('foul', 'Faute tactique', 'Casser le contre… au risque d\'un second jaune.', 0.4, 'Expulsion si échec'),
+          opt('shoulder', 'Duel à la régulière', 'Épaule contre épaule, sans faute.', p(AVG(a('defending'), a('strength')), -0.04)),
+          opt('let_go', 'Le laisser filer', 'Zéro risque disciplinaire, mais le danger est réel.', 0.55, 'Occasion adverse'),
+        ],
+      };
+    case 'halftime':
+      return {
+        ...base,
+        title: 'Causerie de mi-temps',
+        context: `Le coach te demande ton avis sur la seconde période. Score : ${score}. Énergie ${Math.round(m.energy)} %.`,
+        options: [
+          opt('press', 'Presser plus haut', 'Plus d\'occasions… et plus d\'espaces dans ton dos.', 0.85),
+          opt('compact', 'Bloc compact', 'Fermer les espaces, jouer en contre.', 0.85),
+          opt('ball', 'Réclamer le ballon', 'Une occasion de plus pour toi en seconde période.', 0.8, 'Fatigue accrue'),
+          opt('breathe', 'Récupérer', 'Gérer ton effort : +10 % d\'énergie.', 0.95),
+        ],
+      };
     case 'muscle_warning': {
       const injuryRisk = clamp(0.2 * traitMult(career, 'injuryRiskMult') + (35 - m.energy) / 100, 0.1, 0.6);
       return {
@@ -1069,6 +1128,87 @@ export function resolveMoment(career: Career, input: LiveMatch, optionId: string
         scoreAgainst(m, 'Penalty transformé.');
       }
       break;
+    case 'draw_penalty':
+      if (option.id === 'go_down') {
+        if (ok) {
+          m.ratingDelta += 0.3;
+          m.relationDelta.fans += 1;
+          log(m, 'PENALTY ! L\'arbitre désigne le point blanc après le contact.', 'key');
+          m.forcePenalty = true;
+          m.keyMinutes.unshift(m.minute + 1);
+        } else if (rng.chance(0.5)) {
+          giveYellow(m, 'simulation');
+        } else {
+          m.ratingDelta -= 0.15;
+          log(m, 'L\'arbitre te fait signe de te relever. Pas de penalty.', 'info');
+        }
+      } else if (option.id === 'shoot') {
+        if (ok) shotOrGoal(m, rng, 'Frappe en déséquilibre… qui fait mouche !', 0.3, 1.0);
+        else {
+          m.stats.shots++;
+          m.ratingDelta -= 0.1;
+          log(m, 'Ta frappe est contrée par le défenseur.', 'chance_for');
+        }
+      } else {
+        m.stats.passes++;
+        if (ok) {
+          m.stats.passesCompleted++;
+          m.ratingDelta += 0.25;
+          m.relationDelta.dressingRoom += 1;
+          if (rng.chance(0.55)) {
+            m.assists++;
+            m.ratingDelta += 0.5;
+            scoreFor(m, 'Ton centre en retrait est repris victorieusement.');
+          } else log(m, 'Ton centre en retrait est repris… au-dessus.', 'chance_for');
+        } else log(m, 'Ton centre en retrait est intercepté.', 'info');
+      }
+      break;
+    case 'card_management':
+      m.stats.defensive++;
+      if (option.id === 'foul') {
+        if (ok) {
+          m.relationDelta.coach += 1;
+          log(m, 'Faute intelligente : l\'arbitre se contente d\'un rappel à l\'ordre.', 'info');
+        } else giveYellow(m, 'faute tactique');
+      } else if (option.id === 'shoulder') {
+        if (ok) {
+          m.ratingDelta += 0.35;
+          m.momentum = clamp(m.momentum + 5, -50, 50);
+          log(m, 'Duel gagné proprement, le contre est stoppé.', 'info');
+        } else {
+          m.ratingDelta -= 0.2;
+          opponentChance(m, rng, 0.45, 'Ton adversaire t\'a pris de vitesse.');
+        }
+      } else {
+        m.relationDelta.coach -= 1;
+        if (ok) log(m, 'Un coéquipier couvre : le danger est écarté.', 'info');
+        else opponentChance(m, rng, 0.55, 'L\'attaquant file seul au but.');
+      }
+      break;
+    case 'halftime':
+      if (option.id === 'press') {
+        m.momentum = clamp(m.momentum + (ok ? 14 : -6), -50, 50);
+        m.myStrength += ok ? 1.5 : 0;
+        m.oppStrength += 0.5;
+        log(m, ok ? 'Le pressing haut étouffe l\'adversaire dès la reprise.' : 'Le pressing haut laisse des espaces dans ton dos.', 'info');
+      } else if (option.id === 'compact') {
+        m.oppStrength -= ok ? 2 : 0.5;
+        m.momentum = clamp(m.momentum - 4, -50, 50);
+        log(m, ok ? 'Le bloc compact verrouille les espaces.' : 'Le bloc recule trop, l\'adversaire s\'installe.', 'info');
+      } else if (option.id === 'ball') {
+        const next = Math.min(88, m.minute + rng.int(8, 30));
+        if (ok && next < Math.min(m.exitMinute, 90)) {
+          m.keyMinutes.push(next);
+          m.keyMinutes.sort((x, y) => x - y);
+        }
+        m.energy = clamp(m.energy - 4, 0, 100);
+        m.relationDelta.coach += ok ? 1 : 0;
+        log(m, ok ? 'Le coach valide : l\'équipe jouera davantage pour toi.' : 'Le coach préfère garder son plan initial.', 'info');
+      } else {
+        m.energy = clamp(m.energy + 10, 0, 100);
+        log(m, 'Tu récupères pendant la pause : énergie +10 %.', 'info');
+      }
+      break;
     case 'muscle_warning':
       m.warningShown = true;
       if (option.id === 'sub') {
@@ -1105,6 +1245,10 @@ export function resolveMoment(career: Career, input: LiveMatch, optionId: string
       },
       rng,
     );
+    // Résumé : buts et gestes réussis (les échecs anodins ne sont pas conservés)
+    if (m.replay.segments.length > 0 && (outcome !== 'fail' || m.goalsAgainst > before.goalsAgainst)) {
+      m.highlights = [...(m.highlights ?? []), m.replay].slice(-MAX_HIGHLIGHTS);
+    }
   }
   m.rngState = rng.state;
   return m;
@@ -1143,7 +1287,15 @@ export function tickMinute(career: Career, input: LiveMatch): LiveMatch {
     m.onPitch = false;
     log(m, '🔁 Le coach te fait sortir sous les applaudissements.', 'sub');
   }
-  if (m.minute === 46) log(m, 'Mi-temps. Les équipes rentrent aux vestiaires.', 'whistle');
+  if (m.minute === 46) {
+    log(m, 'Mi-temps. Les équipes rentrent aux vestiaires.', 'whistle');
+    if (m.onPitch && !m.halftimeDone) {
+      m.halftimeDone = true;
+      m.pending = buildMoment(career, m, 'halftime');
+      m.rngState = rng.state;
+      return m;
+    }
+  }
 
   // Fatigue du joueur
   if (m.onPitch) {
@@ -1237,6 +1389,24 @@ export function tickMinute(career: Career, input: LiveMatch): LiveMatch {
     log(m, `Coup de sifflet final : ${m.myName} ${m.goalsFor}–${m.goalsAgainst} ${m.oppName}.`, 'whistle');
   }
   m.rngState = rng.state;
+  return m;
+}
+
+/** Le joueur demande à sortir (fatigue) : le coach accepte, la relation dépend de l'état physique. */
+export function requestSubstitution(input: LiveMatch): LiveMatch {
+  const m: LiveMatch = structuredClone(input);
+  if (!m.onPitch || m.finished || m.pending) return m;
+  m.onPitch = false;
+  m.exitMinute = m.minute;
+  m.keyMinutes = [];
+  if (m.energy < 30) {
+    m.relationDelta.coach += 1;
+    log(m, `🔁 À bout de forces (énergie ${Math.round(m.energy)} %), tu demandes le changement. Le staff approuve.`, 'sub');
+  } else {
+    m.relationDelta.coach -= 2;
+    m.relationDelta.fans -= 1;
+    log(m, `🔁 Tu demandes à sortir (énergie ${Math.round(m.energy)} %). Le coach ne cache pas sa surprise.`, 'sub');
+  }
   return m;
 }
 

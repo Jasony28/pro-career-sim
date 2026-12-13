@@ -1,6 +1,7 @@
 import { BottomSheet } from '../ui/BottomSheet';
 import { SavePanel } from '../career/SavePanel';
 import { useUiStore } from './uiStore';
+import { DisplaySettings } from './DisplaySettings';
 
 /** Tiroir latéral : sauvegarde, export / import JSON, paramètres, retour au menu. */
 export function SettingsDrawer() {
@@ -8,7 +9,10 @@ export function SettingsDrawer() {
   const setOpen = useUiStore((s) => s.setSettingsOpen);
   return (
     <BottomSheet open={open} onClose={() => setOpen(false)} variant="side" title="Paramètres & sauvegarde">
-      <SavePanel />
+      <div className="space-y-4">
+        <DisplaySettings />
+        <SavePanel />
+      </div>
     </BottomSheet>
   );
 }

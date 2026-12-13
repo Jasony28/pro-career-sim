@@ -7,7 +7,7 @@ import { getSponsor, SPONSORS } from '../data/sponsors';
 import { getTrait, MAX_ACTIVE_TRAITS, OPPOSING_TRAITS } from '../data/traits';
 import { addTransaction } from './finance';
 import { pushMessage } from './inbox';
-import { executeOffer, finalizeAgreedOffer } from './mercato';
+import { executeOffer, finalizeAgreedOffer, requestTransfer } from './mercato';
 import { resolveDualNationality } from './national';
 import { computeGen } from './progression';
 import { clamp, Rng } from './random';
@@ -407,6 +407,9 @@ function applyEffects(career: Career, effects: EventEffect[], rng: Rng): string[
       }
       case 'captain':
         p.isCaptain = true;
+        break;
+      case 'transferRequest':
+        notes.push(requestTransfer(career));
         break;
     }
   }

@@ -7,6 +7,7 @@ import { getPositionInfo } from './progression';
 import { clamp, Rng } from './random';
 import { generatePersonName } from './squad';
 import { pushMessage } from './inbox';
+import { absoluteWeek, addWeeks } from './time';
 
 // ============================================================================
 // Rôles tactiques, changements d'entraîneur et chimie de duo (v3).
@@ -100,6 +101,12 @@ export function installNewCoach(career: Career, rng: Rng, reason: 'sacking' | 'd
     category: 'club',
   });
   if (reason === 'sacking') career.player.relations.coach = clamp(50 + (career.player.relations.coach - 50) * 0.3, 0, 100);
+  if (reason === 'sacking' || reason === 'departure') {
+    // Le nouveau coach repart de zéro : la hiérarchie est rebattue et il convoque le joueur.
+    career.statusPressure = rng.int(-2, 2);
+    career.lastCoachTalk = null;
+    career.scheduledEvents.push({ eventId: 'new_coach_meeting', at: addWeeks(absoluteWeek(career.clock.year, career.clock.week), 1), context: {} });
+  }
   if (reason === 'departure') return `Nouvel entraîneur : ${career.clubStaff.coach} (${system.formation}).${role && !roleMastered(career, role) ? ` Il exige un ${getTacticalRole(role).name} à ton poste.` : ''}`;
   return reason === 'sacking' ? `Le coach est limogé : ${career.clubStaff.coach} arrive avec un ${system.formation}.${role && !roleMastered(career, role) ? ` Il exige un ${getTacticalRole(role).name} à ton poste.` : ''}` : '';
 }

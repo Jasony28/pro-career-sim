@@ -3,7 +3,7 @@ import { ArrowLeft, Handshake, Minus, Plus } from 'lucide-react';
 import type { OfferTerms } from '../../store/types';
 import { useGameStore } from '../../store/gameStore';
 import { getClub } from '../../data/clubs';
-import { ROLE_ORDER } from '../../engine/mercato';
+import { defaultBonuses, ROLE_ORDER } from '../../engine/mercato';
 import { formatMoney } from '../../engine/finance';
 import { roundMoney } from '../../engine/transferEngine';
 import { ClubCrest } from '../ui/ClubCrest';
@@ -76,6 +76,14 @@ export function NegotiationModal({ offerId, onClose }: { offerId: string; onClos
   const clauseBase = offer.fee || base.weeklyWage * 300;
   const wageStep = Math.max(50, roundMoney(base.weeklyWage * 0.02));
   const bonusStep = Math.max(500, roundMoney(base.signingBonus * 0.05));
+  const baseBonuses = base.bonuses ?? defaultBonuses(base.weeklyWage);
+  const askBonuses = ask.bonuses ?? baseBonuses;
+  const setPerf = (key: 'goal' | 'assist' | 'cleanSheet', v: number): void => set('bonuses', { ...askBonuses, [key]: v });
+  const perfSteppers: Array<{ key: 'goal' | 'assist' | 'cleanSheet'; label: string }> = [
+    { key: 'goal', label: 'Prime par but' },
+    { key: 'assist', label: 'Prime par passe D' },
+    { key: 'cleanSheet', label: 'Prime clean sheet' },
+  ];
 
   return (
     <section
@@ -157,6 +165,21 @@ export function NegotiationModal({ offerId, onClose }: { offerId: string; onClos
               slider={false}
               onChange={(v) => set('role', ROLE_ORDER[v] ?? ask.role)}
             />
+            <p className="pt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Primes de performance</p>
+            {perfSteppers.map(({ key, label }) => (
+              <Stepper
+                key={key}
+                label={label}
+                display={formatMoney(askBonuses[key])}
+                reference={formatMoney(baseBonuses[key])}
+                value={askBonuses[key]}
+                min={roundMoney(baseBonuses[key] * 0.5)}
+                max={roundMoney(baseBonuses[key] * 4)}
+                step={Math.max(50, roundMoney(baseBonuses[key] * 0.1))}
+                slider={false}
+                onChange={(v) => setPerf(key, v)}
+              />
+            ))}
             <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
               <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Clause libératoire</span>

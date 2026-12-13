@@ -1,6 +1,7 @@
-import type { Career, Fixture, ReportTone, SeasonState, WorldState } from '../store/types';
-import { getClub } from '../data/clubs';
+import type { Career, EuropeTable, Fixture, ReportTone, SeasonState, WorldState } from '../store/types';
+import { CLUBS, getClub } from '../data/clubs';
 import { Rng } from './random';
+import { applyResult, emptyRow, simulateScore, sortStandings } from './world';
 
 // ============================================================================
 // Coupes d'Europe : Ligue des Champions & Ligue Europa
@@ -17,6 +18,90 @@ export const EUROPE_KNOCKOUT: Array<{ week: number; round: string }> = [
   { week: 44, round: 'Finale' },
 ];
 export const LEAGUE_PHASE = 'Phase de ligue';
+/** Nombre de clubs en phase de ligue. */
+export const LEAGUE_PHASE_SIZE = 36;
+
+/** Seuils de classement (sur 36) : Top 8 qualifiés, 9–24 barrages, 25–36 éliminés. */
+export function europeZones(size: number): { direct: number; playoff: number } {
+  return { direct: Math.round((size * 8) / 36), playoff: Math.round((size * 24) / 36) };
+}
+
+/** Les 36 clubs de la phase de ligue : qualifiés via leur championnat, complétés par les meilleurs clubs restants. */
+export function europeField(world: WorldState, comp: 'ucl' | 'uel'): string[] {
+  const field = [...world.europe[comp]];
+  const taken = new Set([...world.europe.ucl, ...world.europe.uel]);
+  const fillers = CLUBS.filter((c) => !taken.has(c.id) && world.membership[c.id])
+    .sort((a, b) => b.prestige - a.prestige || b.avgGen - a.avgGen || a.id.localeCompare(b.id));
+  // La Ligue Europa prend les clubs suivants ceux de la Ligue des Champions
+  const skip = comp === 'uel' ? Math.max(0, LEAGUE_PHASE_SIZE - world.europe.ucl.length) : 0;
+  for (const c of fillers.slice(skip)) {
+    if (field.length >= LEAGUE_PHASE_SIZE) break;
+    field.push(c.id);
+  }
+  return field;
+}
+
+function freshTable(world: WorldState, comp: 'ucl' | 'uel', year: number): EuropeTable {
+  return { year, round: 0, rows: europeField(world, comp).map(emptyRow) };
+}
+
+/** Classement européen de la saison (créé à la demande). */
+export function europeTable(career: Career, comp: 'ucl' | 'uel'): EuropeTable {
+  const world = career.world;
+  world.europeTables ??= {};
+  let table = world.europeTables[comp];
+  if (!table || table.year !== career.clock.year) {
+    table = freshTable(world, comp, career.clock.year);
+    world.europeTables[comp] = table;
+  }
+  return table;
+}
+
+/** Lecture seule (interface) : classement de la saison, ou classement vierge s'il n'existe pas encore. */
+export function peekEuropeTable(career: Career, comp: 'ucl' | 'uel'): EuropeTable {
+  const table = career.world.europeTables?.[comp];
+  return table && table.year === career.clock.year ? table : freshTable(career.world, comp, career.clock.year);
+}
+
+/** Joue les journées de phase de ligue écoulées (tous les clubs), en reprenant les résultats du joueur. */
+export function tickEuropeTables(career: Career, rng: Rng): void {
+  const week = career.clock.week;
+  for (const comp of ['ucl', 'uel'] as const) {
+    const table = europeTable(career, comp);
+    const mine = career.season.europe === comp;
+    while (table.round < EUROPE_LEAGUE_PHASE_WEEKS.length && (EUROPE_LEAGUE_PHASE_WEEKS[table.round] ?? 99) <= week) {
+      const label = `${LEAGUE_PHASE} · J${table.round + 1}`;
+      const fx = mine ? career.season.fixtures.find((f) => f.kind === 'europe' && f.round === label) : undefined;
+      if (fx && !fx.result) break;
+      const ids = table.rows.map((r) => r.clubId);
+      const busy = new Set<string>();
+      if (fx?.result) {
+        if (!ids.includes(fx.opponentId)) table.rows.push(emptyRow(fx.opponentId));
+        const home = fx.home ? career.clubId : fx.opponentId;
+        const away = fx.home ? fx.opponentId : career.clubId;
+        const hg = fx.home ? fx.result.goalsFor : fx.result.goalsAgainst;
+        const ag = fx.home ? fx.result.goalsAgainst : fx.result.goalsFor;
+        applyResult(table.rows, home, away, hg, ag);
+        busy.add(career.clubId).add(fx.opponentId);
+      }
+      const pool = rng.shuffle(ids.filter((id) => !busy.has(id)));
+      for (let i = 0; i + 1 < pool.length; i += 2) {
+        const home = pool[i] as string;
+        const away = pool[i + 1] as string;
+        const [hg, ag] = simulateScore(career, home, away, rng);
+        applyResult(table.rows, home, away, hg, ag);
+      }
+      table.rows = sortStandings(table.rows);
+      table.round++;
+    }
+  }
+}
+
+/** Rang du club dans la phase de ligue (1 = premier), null si absent. */
+export function europeRank(career: Career, comp: 'ucl' | 'uel', clubId: string): number | null {
+  const idx = europeTable(career, comp).rows.findIndex((r) => r.clubId === clubId);
+  return idx >= 0 ? idx + 1 : null;
+}
 
 export interface ProgressEvent {
   text: string;
@@ -82,17 +167,24 @@ export function progressEurope(career: Career, fixture: Fixture, won: boolean, r
     const remaining = season.fixtures.some((f) => f.kind === 'europe' && f.round.startsWith(LEAGUE_PHASE) && !f.result);
     if (remaining) return [];
     const pts = leaguePhasePoints(season);
-    if (pts >= 10) {
+    tickEuropeTables(career, rng);
+    const table = europeTable(career, comp);
+    const rank = europeRank(career, comp, career.clubId);
+    const zones = europeZones(table.rows.length);
+    const direct = rank !== null && table.round >= EUROPE_LEAGUE_PHASE_WEEKS.length ? rank <= zones.direct : pts >= 10;
+    const playoff = rank !== null && table.round >= EUROPE_LEAGUE_PHASE_WEEKS.length ? rank <= zones.playoff : pts >= 7;
+    const rankText = rank !== null ? ` (${rank}e sur ${table.rows.length})` : '';
+    if (direct) {
       const ko = EUROPE_KNOCKOUT[1];
       if (ko) season.fixtures.push(europeFixture(rng, season, comp, ko.week, ko.round, drawEuropeOpponent(career.world, comp, career.clubId, rng, met, true), rng.chance(0.5)));
-      events.push({ text: `${name} : ${pts} points en phase de ligue, qualification directe pour les huitièmes !`, tone: 'good' });
-    } else if (pts >= 7) {
+      events.push({ text: `${name} : ${pts} points en phase de ligue${rankText}, qualification directe pour les huitièmes !`, tone: 'good' });
+    } else if (playoff) {
       const ko = EUROPE_KNOCKOUT[0];
       if (ko) season.fixtures.push(europeFixture(rng, season, comp, ko.week, ko.round, drawEuropeOpponent(career.world, comp, career.clubId, rng, met, false), rng.chance(0.5)));
-      events.push({ text: `${name} : ${pts} points, direction les barrages.`, tone: 'neutral' });
+      events.push({ text: `${name} : ${pts} points${rankText}, direction les barrages.`, tone: 'neutral' });
     } else {
       season.europeAlive = false;
-      events.push({ text: `${name} : seulement ${pts} points, élimination dès la phase de ligue.`, tone: 'bad' });
+      events.push({ text: `${name} : ${pts} points${rankText}, élimination dès la phase de ligue.`, tone: 'bad' });
     }
     season.fixtures.sort((a, b) => a.week - b.week || a.slot - b.slot);
     return events;

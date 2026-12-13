@@ -275,8 +275,10 @@ const PASS_IDS = ['pass', 'layoff', 'knockdown', 'cross', 'laser', 'keep', 'swit
 const DRIBBLE_IDS = ['dribble', 'carry'];
 
 export function actionClass(momentType: string, optionId: string): ActionClass {
-  if (momentType === 'muscle_warning') return 'none';
+  if (momentType === 'muscle_warning' || momentType === 'halftime') return 'none';
   if (momentType === 'corner_kick') return 'corner';
+  if (momentType === 'draw_penalty') return optionId === 'shoot' ? 'shot' : optionId === 'cutback' ? 'pass' : 'dribble';
+  if (momentType === 'card_management') return 'defend';
   if (momentType === 'penalty_kick' || momentType === 'free_kick') return 'shot';
   if (momentType.startsWith('gk_') || momentType === 'penalty_save') return 'keeper';
   if (['counter_stop', 'duel', 'aerial'].includes(momentType)) return optionId === 'clear' ? 'pass' : 'defend';
@@ -371,7 +373,7 @@ function heroSide(position: Position, rng: Rng): number {
 /** Construit la scène tactique d'un moment clé (null si aucune action de jeu). */
 export function buildScene(input: SceneInput, rng: Rng): PitchScene | null {
   const { position, momentType } = input;
-  if (momentType === 'muscle_warning') return null;
+  if (momentType === 'muscle_warning' || momentType === 'halftime') return null;
   const hid = heroId(position);
   const pressN = clamp(Math.round(1.5 - input.strengthGap / 10 + rng.float(-0.6, 0.9)), 0, 3);
   let tokens: PitchToken[];
@@ -383,6 +385,7 @@ export function buildScene(input: SceneInput, rng: Rng): PitchScene | null {
   const mid = 0.5 + rng.float(-0.08, 0.08);
 
   switch (momentType) {
+    case 'draw_penalty':
     case 'one_on_one': {
       tokens = formation(0.95, 0.15, hid);
       ball = { x: rng.float(0.82, 0.87), y: mid };
@@ -442,6 +445,7 @@ export function buildScene(input: SceneInput, rng: Rng): PitchScene | null {
       pressers = [];
       break;
     }
+    case 'card_management':
     case 'counter_stop': {
       focus = 'defense';
       tokens = formation(0.85, 0.7, hid);
