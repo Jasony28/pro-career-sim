@@ -9,6 +9,7 @@ import { ClubCrest } from '../ui/ClubCrest';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { InstallPWAButton, OfflineBadge } from '../layout/InstallPWA';
 import { CloudAccount } from './CloudAccount';
+import { LeagueMenu } from './LeagueMenu';
 
 function SlotCard({ summary, onDelete, onImport }: { summary: SlotSummary; onDelete: () => void; onImport: () => void }) {
   const loadCareer = useGameStore((s) => s.loadCareer);
@@ -125,8 +126,9 @@ export function MainMenu() {
         </div>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onFile(e)} />
 
-        <div className="mx-auto mt-6 w-full max-w-md">
+        <div className="mx-auto mt-6 w-full max-w-md space-y-4">
           <CloudAccount />
+          <LeagueMenu />
         </div>
 
         <div className="mt-8 flex flex-col items-center gap-3">

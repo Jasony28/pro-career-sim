@@ -696,6 +696,8 @@ export interface Career {
   privateLife: PrivateLife;
   /** Vie hors terrain (v4) : créée à la volée pour les anciennes sauvegardes (cf. engine/life). */
   life?: LifeState;
+  /** Ligue entre amis (monde partagé, semaines synchronisées). */
+  league?: LeagueLink;
   /** Crises majeures en cours et passées (v3). */
   crises: CrisisState;
   /** Académie / fondation dans la ville natale (v3). */
@@ -1520,6 +1522,8 @@ export interface CreationInput {
   seed: number;
   /** Défi optionnel (v3). */
   scenario?: ScenarioId | null;
+  /** Ligue entre amis : graine du monde partagé. */
+  worldSeed?: number;
 }
 
 export type TabId = 'home' | 'season' | 'market' | 'life' | 'profile';
@@ -1631,4 +1635,63 @@ export interface SponsorDef {
   objective: { kind: 'goals' | 'assists' | 'appearances' | 'rating' | 'reputation' | 'cleanSheets' | 'contributions'; target: number };
   bonus: number;
   description: string;
+}
+
+// ---------------------------------------------------------------------------
+// Ligue entre amis (multijoueur au tour par tour synchronisé)
+// ---------------------------------------------------------------------------
+
+export interface LeagueMember {
+  userId: string;
+  /** Pseudo du joueur réel. */
+  name: string;
+  playerName: string;
+  clubId: string | null;
+  /** Dernière semaine (année × 100 + semaine) pour laquelle il a cliqué « Suivant ». */
+  readyWeek: number;
+  gen: number;
+  /** Statistiques de la saison en cours (Ballon d'Or commun, classement des amis). */
+  stats?: { goals: number; assists: number; matches: number; rating: number; position: Position; age: number; nationality: string };
+}
+
+/** Match de championnat d'un club humain, tel que joué sur son appareil. */
+export interface LeagueMatchReport {
+  leagueId: string;
+  home: string;
+  away: string;
+  /** Club du joueur qui envoie le rapport. */
+  clubId: string;
+  /** Buts marqués par ce club. */
+  goals: number;
+  /** Dont buts du joueur lui-même. */
+  mine: number;
+  /** Buts encaissés (score de l'adversaire s'il est tenu par l'ordinateur). */
+  conceded: number;
+}
+
+/** Match d'un club humain mis de côté en attendant le résultat de l'ami. */
+export interface DeferredMatch {
+  year?: number;
+  week: number;
+  leagueId: string;
+  home: string;
+  away: string;
+  /** Si c'est mon club : mes buts (et ceux de mon joueur). */
+  own?: { goals: number; mine: number; conceded: number };
+}
+
+export interface LeagueLink {
+  id: string;
+  code: string;
+  name: string;
+  worldSeed: number;
+  /** Mon identifiant de compte. */
+  userId: string;
+  /** Dernier état connu des membres. */
+  members: LeagueMember[];
+  /** Semaine jusqu'à laquelle les résultats des amis sont intégrés. */
+  syncedThrough: number;
+  deferred: DeferredMatch[];
+  /** Mes rapports pas encore envoyés, par semaine. */
+  outbox: Record<string, LeagueMatchReport[]>;
 }

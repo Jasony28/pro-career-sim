@@ -33,7 +33,7 @@ let client: SupabaseClient | null = null;
 let clientPromise: Promise<SupabaseClient | null> | null = null;
 
 /** Client Supabase chargé à la demande (le jeu démarre sans attendre le réseau). */
-async function getClient(): Promise<SupabaseClient | null> {
+export async function getClient(): Promise<SupabaseClient | null> {
   if (!cloudConfigured) return null;
   if (client) return client;
   clientPromise ??= import('@supabase/supabase-js').then(({ createClient }) => {
@@ -81,7 +81,7 @@ export function onCloudSlotsChanged(fn: () => void): void {
   onSlotsChanged = fn;
 }
 
-async function userId(): Promise<string | null> {
+export async function userId(): Promise<string | null> {
   const sb = await getClient();
   if (!sb) return null;
   const { data } = await sb.auth.getSession();

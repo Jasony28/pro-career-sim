@@ -22,6 +22,7 @@ import { NextMatchConditionsCard, SetPiecesCard } from './SetPiecesCard';
 import { ChallengeCard } from '../life/PrivateLifePanel';
 import { Column, Columns, Deck, Page } from '../ui/Deck';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
+import { LeagueCard, LeagueWaitSheet } from './LeagueCard';
 
 /** Couleur du badge de compétition. */
 function competitionTone(kind: string, competition: string): string {
@@ -332,6 +333,7 @@ function AdvanceCTA({ floating }: { floating?: boolean }) {
   const fixtures = fixturesOfWeek(career.season, career.clock.week);
   const canPlay = fixtures.length > 0 && !career.player.injury && career.player.suspension === 0;
   const blocked = career.pendingEvents.length > 0;
+  const inLeague = !!career.league;
 
   const startSimulation = (): void => setConfirmSim(true);
 
@@ -370,7 +372,7 @@ function AdvanceCTA({ floating }: { floating?: boolean }) {
       <span>Passer</span>
     </button>
   ) : null;
-  const secondary = (
+  const secondary = inLeague ? null : (
     <button
       type="button"
       onClick={startSimulation}
@@ -402,6 +404,7 @@ function AdvanceCTA({ floating }: { floating?: boolean }) {
         </div>
       )}
       {blocked && !floating && <p className="text-xs text-amber-400">Un événement attend ta réponse avant de continuer.</p>}
+      {inLeague && <LeagueWaitSheet />}
       <BottomSheet open={confirmSim} onClose={() => setConfirmSim(false)} title="Simulation accélérée" maxWidth="sm:max-w-md">
         <p className="text-sm text-slate-400">Tes actions planifiées sont répétées chaque semaine et les matchs sont résolus automatiquement.</p>
         <div className="mt-3 space-y-2">
@@ -458,6 +461,7 @@ export function HomeTab() {
             content: (
               <Columns className="grid-cols-12">
                 <Column className="col-span-4">
+                  <LeagueCard />
                   <StatusRelationsCard />
                   <ObjectivesCard />
                   <ChallengeCard />
@@ -508,6 +512,7 @@ export function HomeTab() {
           content: (
             <Page>
               <NextAppointmentCard />
+              <LeagueCard />
               <WeeklyActionsCard />
             </Page>
           ),

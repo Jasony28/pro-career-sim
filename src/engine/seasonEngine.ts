@@ -1,3 +1,4 @@
+import { sharedRng } from './league';
 import type { Career, ReportTone, Rival, SeasonRecord } from '../store/types';
 import { getClub } from '../data/clubs';
 import { getAgent } from '../data/agents';
@@ -176,7 +177,8 @@ export function endSeason(career: Career, rng: Rng): { events: SeasonEvent[] } {
   if (menteeNews) events.push({ text: menteeNews, tone: 'good' });
   for (const text of endSeasonAcademy(career, rng)) events.push({ text, tone: 'good' });
 
-  const world = endWorldSeason(career, rng);
+  // En ligue entre amis, la fin de saison du monde utilise le hasard commun.
+  const world = endWorldSeason(career, career.league ? sharedRng(career, 'season', year) : rng);
   events.push(...world.events);
   if (world.champion) {
     career.trophies.push({ id: rng.id('tr'), name: getLeague(world.myLeagueId).name, season: year, clubId: career.clubId, kind: 'league' });

@@ -233,7 +233,7 @@ export function createCareer(input: CreationInput): Career {
     category: 'prime',
   });
 
-  const world = createWorld(rng);
+  const world = createWorld(input.worldSeed !== undefined ? new Rng(input.worldSeed >>> 0) : rng);
   const partial = { clubId: club.id, world } as Career;
   const season = generateSeason({
     clubId: club.id,

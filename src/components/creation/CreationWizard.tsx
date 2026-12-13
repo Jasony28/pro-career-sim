@@ -52,6 +52,8 @@ export function CreationWizard() {
   const createNewCareer = useGameStore((s) => s.createNewCareer);
   const pendingSlot = useGameStore((s) => s.pendingSlot);
   const heritage = useGameStore((s) => s.heritage);
+  const league = useGameStore((s) => s.pendingLeague);
+  const takenClubs = useMemo(() => new Set((league?.members ?? []).filter((m) => m.userId !== league?.userId).map((m) => m.clubId)), [league]);
 
   const [step, setStep] = useState(0);
   const [firstName, setFirstName] = useState(heritage?.childFirstName ?? '');
@@ -74,8 +76,8 @@ export function CreationWizard() {
   const countries = useMemo(() => ['Tous', ...Array.from(new Set(clubOptions.map((c) => c.country)))], [clubOptions]);
   const filteredClubs = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return clubOptions.filter((c) => (countryFilter === 'Tous' || c.country === countryFilter) && (q === '' || c.name.toLowerCase().includes(q)));
-  }, [clubOptions, countryFilter, search]);
+    return clubOptions.filter((c) => !takenClubs.has(c.id) && (countryFilter === 'Tous' || c.country === countryFilter) && (q === '' || c.name.toLowerCase().includes(q)));
+  }, [clubOptions, countryFilter, search, takenClubs]);
   const selectedClub = clubOptions.find((c) => c.id === clubId) ?? null;
 
   const identityValid =
@@ -135,6 +137,11 @@ export function CreationWizard() {
           <p className="mt-2 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-100">
             L'enfant de la légende reprend le flambeau : potentiel +{heritage.potentialBonus}, réputation +{heritage.reputationBonus}
             {heritage.inheritance > 0 ? `, héritage de ${heritage.inheritance.toLocaleString('fr-FR')} €` : ''}. Mais attention : la presse attend beaucoup d'un nom pareil.
+          </p>
+        )}
+        {league && (
+          <p className="mt-2 rounded-xl border border-sky-400/40 bg-sky-400/10 p-3 text-sm text-sky-100">
+            Ligue « {league.name} » · code <span className="font-mono font-bold tracking-widest">{league.code}</span>. Partage ce code : tes amis le saisissent dans le menu. Les clubs déjà pris n'apparaissent pas.
           </p>
         )}
 
@@ -368,7 +375,7 @@ export function CreationWizard() {
                 </p>
               </div>
 
-              {!heritage && (
+              {!heritage && !league && (
                 <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
                   <p className="text-sm font-bold">Mode de jeu</p>
                   <p className="mb-3 text-xs text-slate-400">Un défi remplace le club choisi et impose des conditions de départ particulières.</p>

@@ -1,3 +1,4 @@
+import { friendStars } from './league';
 import type { Career, LegacyRecord, Position, ReportTone, StarPlayer } from '../store/types';
 import { buildCeremony } from './ceremony';
 import { getClub } from '../data/clubs';
@@ -122,7 +123,7 @@ export function seasonAwards(career: Career, rng: Rng, europeWinners: { ucl: str
     assists: career.seasonStats.assists,
     avg: career.seasonStats.ratedMatches > 0 ? career.seasonStats.ratingSum / career.seasonStats.ratedMatches : undefined,
   };
-  const field: BallonDorEntry[] = world.stars.map((s) => ({
+  const field: BallonDorEntry[] = [...world.stars, ...friendStars(career)].map((s) => ({
     name: `${s.firstName} ${s.lastName}`,
     clubId: s.clubId,
     nationality: s.nationality,

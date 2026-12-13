@@ -9,6 +9,7 @@ import { poisson } from './quickMatch';
 import { clamp, Rng } from './random';
 import { generatePersonName, leagueNationCode } from './squad';
 import { getPositionInfo } from './progression';
+import { creditRng, deferMatch, friendClubs, matchRng, recordOwnMatch, worldSeedOf, type WorldHooks } from './league';
 
 // ---------------------------------------------------------------------------
 // Création du monde
@@ -225,7 +226,7 @@ export function ensureSquadScorers(career: Career): ClubScorer[] {
   const players: ClubScorer[] = [];
   for (const clubId of Object.keys(world.membership).sort()) {
     const club = getClub(clubId);
-    const rng = new Rng(hashString(`${career.seed}:${career.clock.year}:${clubId}`));
+    const rng = new Rng(hashString(`${worldSeedOf(career)}:${career.clock.year}:${clubId}`));
     const nation = leagueNationCode(club);
     SCORER_SLOTS.forEach((slot, i) => {
       const n = generatePersonName(rng.chance(0.7) ? nation : rng.pick(NATIONS).code, rng);
@@ -277,6 +278,10 @@ function updateSquadScorers(byClub: Map<string, ClubScorer[]>, clubId: string, t
  * Pour la ligue du joueur, le match de son club reprend le résultat déjà joué.
  */
 export function simulateWorldWeek(career: Career, week: number, rng: Rng): void {
+  if (career.league) {
+    simulateLeagueWorldWeek(career, week);
+    return;
+  }
   const myLeague = clubLeagueId(career, career.clubId);
   const byClub = new Map<string, ClubScorer[]>();
   for (const p of ensureSquadScorers(career)) {
@@ -410,3 +415,73 @@ export function endWorldSeason(career: Career, rng: Rng): WorldSeasonOutcome {
   });
   return outcome;
 }
+
+// ---------------------------------------------------------------------------
+// Ligue entre amis : même monde sur tous les appareils
+// ---------------------------------------------------------------------------
+
+function scorersByClub(career: Career): Map<string, ClubScorer[]> {
+  const byClub = new Map<string, ClubScorer[]>();
+  for (const p of ensureSquadScorers(career)) {
+    const list = byClub.get(p.clubId);
+    if (list) list.push(p);
+    else byClub.set(p.clubId, [p]);
+  }
+  return byClub;
+}
+
+function creditMatch(career: Career, home: string, away: string, hg: number, ag: number, mineHome: number, mineAway: number, rng: Rng): void {
+  const byClub = scorersByClub(career);
+  updateStarsForMatch(career, home, hg, rng);
+  updateStarsForMatch(career, away, ag, rng);
+  updateSquadScorers(byClub, home, Math.max(0, hg - mineHome), ag, rng);
+  updateSquadScorers(byClub, away, Math.max(0, ag - mineAway), hg, rng);
+}
+
+/** Chaque match a son propre hasard : le même score sur tous les appareils. */
+function simulateLeagueWorldWeek(career: Career, week: number): void {
+  const friends = friendClubs(career);
+  const myLeague = clubLeagueId(career, career.clubId);
+  let recorded = false;
+  for (const league of LEAGUES) {
+    const schedule = leagueSchedule(career, league.id);
+    const slots = allocateLeagueSlots(schedule.length);
+    const rows = career.world.standings[league.id];
+    if (!rows) continue;
+    slots.forEach((slot, roundIdx) => {
+      if (slot.week !== week) return;
+      for (const [home, away] of schedule[roundIdx] ?? []) {
+        const friendIn = friends.has(home) || friends.has(away);
+        const mine = league.id === myLeague && (home === career.clubId || away === career.clubId);
+        const rng = matchRng(career, week, home, away);
+        const credit = creditRng(career, career.clock.year, week, home, away);
+        if (mine) {
+          const myHome = home === career.clubId;
+          const fx = career.season.fixtures.find((f) => f.kind === 'league' && f.week === week && f.opponentId === (myHome ? away : home) && f.home === myHome);
+          if (!fx?.result) continue;
+          const { goalsFor, goalsAgainst, goals } = fx.result;
+          recordOwnMatch(career, week, { leagueId: league.id, home, away, clubId: career.clubId, goals: goalsFor, mine: goals, conceded: goalsAgainst });
+          recorded = true;
+          if (friendIn) {
+            deferMatch(career, { week, leagueId: league.id, home, away, own: { goals: goalsFor, mine: goals, conceded: goalsAgainst } });
+            continue;
+          }
+          const hg = myHome ? goalsFor : goalsAgainst;
+          const ag = myHome ? goalsAgainst : goalsFor;
+          applyResult(rows, home, away, hg, ag);
+          creditMatch(career, home, away, hg, ag, myHome ? goals : 0, myHome ? 0 : goals, credit);
+        } else if (friendIn) {
+          deferMatch(career, { week, leagueId: league.id, home, away });
+        } else {
+          const [hg, ag] = simulateScore(career, home, away, rng);
+          applyResult(rows, home, away, hg, ag);
+          creditMatch(career, home, away, hg, ag, 0, 0, credit);
+        }
+      }
+    });
+    career.world.standings[league.id] = sortStandings(rows);
+  }
+  if (!recorded) recordOwnMatch(career, week, null);
+}
+
+export const leagueWorldHooks: WorldHooks = { applyResult, sortStandings, simulateScore, creditMatch };

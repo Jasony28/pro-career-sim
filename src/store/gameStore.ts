@@ -24,6 +24,9 @@ import { computeGen } from '../engine/progression';
 import { contractYearsLeft, marketValue } from '../engine/transferEngine';
 import { deleteSlot, downloadCareer, listSlots, parseSave, readSlot, writeSlot } from './saveManager';
 import { queueDelete, queueUpload, syncNow, useCloudStore } from '../cloud/cloudSync';
+import type { LeagueLink } from './types';
+import { runLeagueGate } from './leagueGate';
+import { pushMember } from '../cloud/leagueSync';
 
 export type Screen = 'menu' | 'creation' | 'game' | 'editor';
 
@@ -107,6 +110,10 @@ interface GameState {
   replaceCareer: (career: Career) => void;
   refreshSlots: () => void;
   startCreation: (slot: number) => void;
+  /** Ligue entre amis en cours de création de joueur. */
+  pendingLeague: LeagueLink | null;
+  /** Crée le joueur d'une ligue entre amis sur le premier emplacement libre. */
+  startLeagueCreation: (link: LeagueLink) => boolean;
   cancelCreation: () => void;
   createNewCareer: (input: CreationInput) => void;
   loadCareer: (slot: number) => void;
@@ -378,6 +385,18 @@ export const useGameStore = create<GameState>()((set, get) => {
       const { career, pendingWeek, liveMatch } = get();
       if (!career || liveMatch || career.retired) return;
       if (!pendingWeek && career.pendingEvents.length > 0) return;
+      if (career.league && !pendingWeek) {
+        void runLeagueGate({
+          getCareer: () => get().career,
+          commit: (c) => commit(c, true),
+          toast: (t) => get().showToast(t, 'info'),
+          proceed: () => {
+            const c = get().career;
+            if (c && !get().pendingWeek && !get().liveMatch) continueWeek(startWeek(c));
+          },
+        });
+        return;
+      }
       const week = pendingWeek ?? startWeek(career);
       continueWeek(week);
     },
@@ -385,6 +404,7 @@ export const useGameStore = create<GameState>()((set, get) => {
     simulateUntilEvent: () => {
       let { career } = get();
       if (!career || get().pendingWeek || career.pendingEvents.length > 0 || career.retired) return;
+      if (career.league) return;
       const reports: WeekReport[] = [];
       for (let i = 0; i < 12; i++) {
         const res = advanceWeek(career);
@@ -400,6 +420,22 @@ export const useGameStore = create<GameState>()((set, get) => {
     simulateWeeks: (weeks) => {
       let { career } = get();
       if (!career || get().pendingWeek || career.pendingEvents.length > 0 || career.retired) return;
+      if (career.league) {
+        // En ligue : une seule semaine (match passé), après l'accord des amis.
+        void runLeagueGate({
+          getCareer: () => get().career,
+          commit: (c) => commit(c, true),
+          toast: (t) => get().showToast(t, 'info'),
+          proceed: () => {
+            const c = get().career;
+            if (!c || get().pendingWeek) return;
+            const res = advanceWeek(c);
+            set({ reports: [res.report] });
+            commit(res.career, true);
+          },
+        });
+        return;
+      }
       const reports: WeekReport[] = [];
       for (let i = 0; i < weeks; i++) {
         const wasInjured = !!career.player.injury;
@@ -466,13 +502,31 @@ export const useGameStore = create<GameState>()((set, get) => {
 
     refreshSlots: () => set({ slots: listSlots() }),
 
-    startCreation: (slot) => set({ screen: 'creation', pendingSlot: slot, heritage: null }),
+    startCreation: (slot) => set({ screen: 'creation', pendingSlot: slot, heritage: null, pendingLeague: null }),
 
-    cancelCreation: () => set({ screen: 'menu', pendingSlot: null }),
+    pendingLeague: null,
+    startLeagueCreation: (link) => {
+      const free = listSlots().find((s) => s.empty);
+      if (!free) {
+        get().showToast('Libère un emplacement de sauvegarde pour créer ton joueur de ligue.', 'error');
+        return false;
+      }
+      set({ screen: 'creation', pendingSlot: free.slot, heritage: null, pendingLeague: link });
+      return true;
+    },
+
+    cancelCreation: () => set({ screen: 'menu', pendingSlot: null, pendingLeague: null }),
 
     createNewCareer: (input) => {
       const slot = get().pendingSlot ?? 1;
+      const league = get().pendingLeague;
+      if (league) input = { ...input, scenario: null, worldSeed: league.worldSeed };
       const career = createCareer(input.scenario ? { ...input, clubId: scenarioClub(input) } : input);
+      if (league) {
+        career.league = league;
+        set({ pendingLeague: null });
+        void pushMember(career, false).catch((err: unknown) => get().showToast(err instanceof Error ? err.message : String(err), 'error'));
+      }
       if (input.scenario) applyScenario(career, input.scenario);
       const heritage = get().heritage;
       if (heritage) {
