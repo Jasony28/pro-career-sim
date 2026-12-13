@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { CalendarClock, CalendarDays, ChevronRight, Dumbbell, FastForward, HeartPulse, Play, Sparkles, Swords, Target, Users, Wallet } from 'lucide-react';
+import { CalendarClock, CalendarDays, ChevronRight, Dumbbell, FastForward, HeartPulse, Play, SkipForward, Sparkles, Swords, Target, Users, Wallet } from 'lucide-react';
 import type { ActionCategory } from '../../store/types';
 import { useCareerView } from '../../hooks/useCareerView';
 import { useGameStore } from '../../store/gameStore';
@@ -325,9 +325,22 @@ function AdvanceCTA({ floating }: { floating?: boolean }) {
       }`}
     >
       <Play className="h-5 w-5" />
-      {canPlay ? 'Jouer le match' : 'Semaine suivante'}
+      {canPlay ? (floating ? 'Jouer' : 'Jouer le match') : 'Semaine suivante'}
     </button>
   );
+  const skip = canPlay ? (
+    <button
+      type="button"
+      onClick={() => simulateWeeks(1)}
+      disabled={blocked}
+      title="Passer le match : il est simulé directement, sans le jouer en direct"
+      aria-label="Passer le match"
+      className="flex min-h-[52px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-emerald-500/30 bg-slate-900 px-3 text-xs font-semibold text-emerald-300 hover:text-white disabled:opacity-50"
+    >
+      <SkipForward className="h-4 w-4" />
+      <span>Passer</span>
+    </button>
+  ) : null;
   const secondary = (
     <button
       type="button"
@@ -348,12 +361,14 @@ function AdvanceCTA({ floating }: { floating?: boolean }) {
         <div className="pointer-events-none fixed inset-x-0 z-20 px-3 lg:hidden" style={{ bottom: 'calc(64px + env(safe-area-inset-bottom) + 10px)' }}>
           <div className="pointer-events-auto mx-auto flex max-w-2xl gap-2 rounded-3xl bg-slate-950/80 p-1.5 backdrop-blur">
             {primary}
+            {skip}
             {secondary}
           </div>
         </div>
       ) : (
         <div className="flex gap-2">
           {primary}
+          {skip}
           {secondary}
         </div>
       )}
