@@ -32,6 +32,7 @@ import { StatBar, type StatTone } from '../ui/StatBar';
 import { HallOfFame } from '../dataroom/HallOfFame';
 import { DataSection, RivalSection, TacticsSection } from '../dataroom/DataRoomTab';
 import { Deck } from '../ui/Deck';
+import { CeremonyArchive } from '../ceremony/CeremonyArchive';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 
 const CATEGORIES: AttributeCategory[] = ['technique', 'physique', 'mental'];
@@ -543,6 +544,7 @@ export function ProfileTab() {
             ),
           },
           { id: 'history', label: 'Historique', content: <HistoryTable /> },
+          { id: 'ceremonies', label: 'Cérémonies', content: <CeremonyArchive /> },
           {
             id: 'more',
             label: 'Ballon d\'Or & fiche',
@@ -583,6 +585,7 @@ export function ProfileTab() {
         { id: 'trophies', label: 'Trophées', content: <TrophyCabinet /> },
         { id: 'records', label: 'Records', content: <RecordsCard /> },
         { id: 'history', label: 'Historique', content: <HistoryTable /> },
+        { id: 'ceremonies', label: 'Cérémonies', content: <CeremonyArchive /> },
         { id: 'ballon', label: 'Ballon d\'Or', content: <BallonCard /> },
         {
           id: 'civil',

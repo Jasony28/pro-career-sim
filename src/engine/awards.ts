@@ -1,4 +1,5 @@
-import type { Career, LegacyRecord, ReportTone, StarPlayer } from '../store/types';
+import type { Career, LegacyRecord, Position, ReportTone, StarPlayer } from '../store/types';
+import { buildCeremony } from './ceremony';
 import { getClub } from '../data/clubs';
 import { getLeague, LEAGUES } from '../data/leagues';
 import { getPositionInfo, computeGen } from './progression';
@@ -17,6 +18,10 @@ export interface BallonDorEntry {
   nationality: string;
   score: number;
   isPlayer: boolean;
+  position?: Position;
+  goals?: number;
+  assists?: number;
+  avg?: number;
 }
 
 export interface AwardsOutcome {
@@ -31,7 +36,7 @@ export interface AwardsOutcome {
 const LEAGUE_BY_NAME = new Map(LEAGUES.map((l) => [l.name, l]));
 const TOP5 = ['FRA', 'ENG', 'ESP', 'ITA', 'GER'];
 
-function leagueWeight(leagueId: string): number {
+export function leagueWeight(leagueId: string): number {
   const l = getLeague(leagueId);
   if (l.exotic) return 0.55;
   if (l.tier >= 3) return 0.45;
@@ -40,14 +45,14 @@ function leagueWeight(leagueId: string): number {
 }
 
 /** Coefficient « Soulier d'Or » : 2 pour les 5 grands championnats, 1,5 pour les autres D1, 1 sinon. */
-function shoeCoef(leagueId: string): number {
+export function shoeCoef(leagueId: string): number {
   const l = getLeague(leagueId);
   if (l.tier === 1 && TOP5.includes(l.countryCode)) return 2;
   if (l.tier === 1 && !l.exotic) return 1.5;
   return 1;
 }
 
-function starScore(star: StarPlayer, champions: Set<string>, uclWinner: string | null, uelWinner: string | null): number {
+export function starScore(star: StarPlayer, champions: Set<string>, uclWinner: string | null, uelWinner: string | null): number {
   if (star.matches < 10) return 0;
   const avg = star.ratingSum / star.matches;
   const group = getPositionInfo(star.position).group;
@@ -105,6 +110,10 @@ export function seasonAwards(career: Career, rng: Rng, europeWinners: { ucl: str
     nationality: career.player.nationalTeam ?? career.player.nationality,
     score: playerScore(career, champion),
     isPlayer: true,
+    position: career.player.position,
+    goals: career.seasonStats.goals,
+    assists: career.seasonStats.assists,
+    avg: career.seasonStats.ratedMatches > 0 ? career.seasonStats.ratingSum / career.seasonStats.ratedMatches : undefined,
   };
   const field: BallonDorEntry[] = world.stars.map((s) => ({
     name: `${s.firstName} ${s.lastName}`,
@@ -112,6 +121,10 @@ export function seasonAwards(career: Career, rng: Rng, europeWinners: { ucl: str
     nationality: s.nationality,
     score: starScore(s, champions, europeWinners.ucl, europeWinners.uel) + rng.float(-3, 3),
     isPlayer: false,
+    position: s.position,
+    goals: s.goals,
+    assists: s.assists,
+    avg: s.matches > 0 ? s.ratingSum / s.matches : undefined,
   }));
   const nem = career.nemesis && !career.nemesis.retired ? career.nemesis : null;
   const nemEntry: BallonDorEntry | null = nem
@@ -126,6 +139,10 @@ export function seasonAwards(career: Career, rng: Rng, europeWinners: { ucl: str
           europeWinners.uel,
         ) + rng.float(-3, 3),
         isPlayer: false,
+        position: nem.position,
+        goals: nem.season.goals,
+        assists: nem.season.assists,
+        avg: nem.season.matches > 0 ? nem.season.ratingSum / nem.season.matches : undefined,
       }
     : null;
   if (nemEntry) field.push(nemEntry);
@@ -153,15 +170,18 @@ export function seasonAwards(career: Career, rng: Rng, europeWinners: { ucl: str
   // Soulier d'Or
   const myShoe = career.seasonStats.goals * shoeCoef(myLeagueId);
   const bestStarShoe = Math.max(0, ...world.stars.map((s) => s.goals * shoeCoef(getClub(s.clubId).leagueId)));
-  if (myShoe > 0 && myShoe >= bestStarShoe && career.seasonStats.goals >= 20) {
+  const wonShoe = myShoe > 0 && myShoe >= bestStarShoe && career.seasonStats.goals >= 20;
+  if (wonShoe) {
     addTrophy('Soulier d\'Or');
     events.push({ text: `👟 Soulier d'Or : meilleur buteur européen avec ${career.seasonStats.goals} buts !`, tone: 'good' });
   }
 
   // Golden Boy (≤ 21 ans)
+  let wonGoldenBoy = false;
   if (career.player.age <= 21) {
     const young = [...world.stars.filter((s) => s.age <= 21).map((s) => starScore(s, champions, europeWinners.ucl, europeWinners.uel)), 40];
     if (me.score > Math.max(...young)) {
+      wonGoldenBoy = true;
       addTrophy('Golden Boy');
       events.push({ text: '🌟 Golden Boy : tu es sacré meilleur jeune joueur d\'Europe !', tone: 'good' });
     }
@@ -183,7 +203,13 @@ export function seasonAwards(career: Career, rng: Rng, europeWinners: { ucl: str
     events.push({ text: `Élu meilleur joueur de ${league.name} ${label} !`, tone: 'good' });
   }
 
-  world.lastBallonDor = ranking.slice(0, 10);
+  world.lastBallonDor = ranking.slice(0, 10).map(({ name, clubId, nationality, score, isPlayer }) => ({ name, clubId, nationality, score, isPlayer }));
+
+  // Cérémonie annuelle (prix, équipe type, clubs) : archivée et affichée au joueur.
+  const ceremony = buildCeremony(career, rng, { ranking, me, myRank: ballonDorRank, champions, europeWinners, wonShoe, wonGoldenBoy });
+  for (const a of ceremony.extraAwards) addTrophy(a);
+  career.ceremonies = [...(career.ceremonies ?? []), ceremony.ceremony].slice(-25);
+  career.pendingCeremony = year;
   return { events, awards, ballonDorRank, nemesisRank, ranking };
 }
 

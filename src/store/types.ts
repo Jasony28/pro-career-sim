@@ -710,6 +710,46 @@ export interface Career {
   teammates?: { clubId: string; list: Teammate[] };
   /** Fil presse & réseaux sociaux (les plus récents en premier). */
   socialFeed?: SocialPost[];
+  /** Archive des cérémonies annuelles (la plus récente en dernier). */
+  ceremonies?: Ceremony[];
+  /** Saison dont la cérémonie reste à afficher. */
+  pendingCeremony?: number | null;
+}
+
+/** Nommé / lauréat d'une cérémonie annuelle. */
+export interface CeremonyEntry {
+  name: string;
+  clubId: string;
+  nationality: string;
+  position?: Position;
+  isPlayer: boolean;
+  /** Ligne de stats affichée (« 31 buts · 7,4 de moyenne »). */
+  stat?: string;
+}
+
+export interface CeremonyAward {
+  id: string;
+  title: string;
+  subtitle: string;
+  emoji: string;
+  winner: CeremonyEntry;
+  nominees: CeremonyEntry[];
+}
+
+/** Cérémonie de fin de saison : prix individuels, équipe type et palmarès des clubs. */
+export interface Ceremony {
+  season: number;
+  /** Top 10 du Ballon d'Or (1er en tête). */
+  ballonDor: CeremonyEntry[];
+  /** Rang du joueur (null s'il n'est pas classé dans le top 30). */
+  myRank: number | null;
+  awards: CeremonyAward[];
+  teamOfYear: CeremonyEntry[];
+  clubOfYear: { clubId: string; reason: string } | null;
+  coachOfYear: { name: string; clubId: string } | null;
+  champions: Array<{ leagueId: string; clubId: string }>;
+  ucl: string | null;
+  uel: string | null;
 }
 
 export type TeammatePersonality = 'leader' | 'joker' | 'loner' | 'hothead' | 'mentor';

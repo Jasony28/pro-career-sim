@@ -67,6 +67,8 @@ interface GameState {
   /** Simule un nombre fixe de semaines (1 mois = 4), en s'arrêtant sur un événement à trancher, une blessure ou la fin de saison. */
   simulateWeeks: (weeks: number) => void;
   dismissReports: () => void;
+  /** Ferme la cérémonie annuelle en attente. */
+  closeCeremony: () => void;
   liveTick: () => void;
   liveChoose: (optionId: string) => void;
   liveSkipToPause: () => void;
@@ -408,6 +410,12 @@ export const useGameStore = create<GameState>()((set, get) => {
     },
 
     dismissReports: () => set({ reports: [] }),
+
+    closeCeremony: () => {
+      const { career } = get();
+      if (!career) return;
+      commit({ ...career, pendingCeremony: null });
+    },
 
     liveTick: () => {
       const { liveMatch, pendingWeek } = get();

@@ -13,6 +13,7 @@ import { TopBar } from './TopBar';
 import { SettingsDrawer } from './SettingsDrawer';
 import { NAV_ITEMS } from './navItems';
 import { WeekReportModal } from '../modals/WeekReportModal';
+import { PendingCeremony } from '../ceremony/PendingCeremony';
 import { LiveMatchScreen } from '../match/LiveMatchScreen';
 import { EventModal } from '../modals/EventModal';
 
@@ -55,6 +56,7 @@ export function GameLayout() {
       </div>
       <SettingsDrawer />
       <WeekReportModal />
+      <PendingCeremony />
       <LiveMatchScreen />
       <EventModal />
     </div>

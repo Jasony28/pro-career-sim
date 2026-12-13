@@ -8,6 +8,7 @@ import { pushMessage } from './inbox';
 import { poisson } from './quickMatch';
 import { clamp, Rng } from './random';
 import { generatePersonName, leagueNationCode } from './squad';
+import { getPositionInfo } from './progression';
 
 // ---------------------------------------------------------------------------
 // Création du monde
@@ -184,13 +185,16 @@ function updateStarsForMatch(career: Career, clubId: string, teamGoals: number, 
     if (star.clubId !== clubId || !rng.chance(0.85)) continue;
     star.matches++;
     const share = star.position === 'BU' ? 0.4 : star.position === 'AG' || star.position === 'AD' ? 0.25 : star.position === 'MOC' ? 0.18 : star.position === 'G' ? 0 : 0.06;
+    // Passes décisives selon le poste (un gardien n'en délivre presque jamais).
+    const group = getPositionInfo(star.position).group;
+    const assistShare = group === 'GK' ? 0.005 : group === 'DEF' ? 0.07 : star.position === 'MOC' ? 0.24 : group === 'MIL' ? 0.16 : 0.15;
     const quality = Math.pow(star.gen / 85, 4);
     let goals = 0;
     for (let g = 0; g < teamGoals; g++) {
       if (rng.chance(clamp(share * quality, 0, 0.7))) {
         goals++;
         star.goals++;
-      } else if (rng.chance(0.18 * quality)) star.assists++;
+      } else if (rng.chance(assistShare * quality)) star.assists++;
     }
     star.ratingSum += clamp(6.6 + (star.gen - 84) / 9 + goals * 0.7 + rng.normal(0, 0.6), 4, 10);
   }

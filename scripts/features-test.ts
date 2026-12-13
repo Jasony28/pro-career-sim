@@ -53,6 +53,17 @@ while (career.clock.year < startYear + 2 && !career.retired) {
 }
 check('saisons simulées sans erreur', career.history.length >= 2, `${career.history.length} saisons`);
 
+// --- Cérémonie annuelle
+const cer = career.ceremonies?.at(-1);
+check('cérémonie archivée chaque saison', (career.ceremonies?.length ?? 0) >= 2, `${career.ceremonies?.length ?? 0}`);
+check('Ballon d\'Or : top 10', !!cer && cer.ballonDor.length === 10);
+check('prix individuels décernés', !!cer && cer.awards.length >= 3 && cer.awards.every((a) => a.nominees.some((n) => n.name === a.winner.name)));
+check('équipe type complète (4-3-3)', !!cer && cer.teamOfYear.length === 11);
+check('club et entraîneur de l\'année', !!cer?.clubOfYear && !!cer.coachOfYear && cer.champions.length >= 5);
+check('cérémonie en attente d\'affichage', career.pendingCeremony === cer?.season);
+const passerAward = cer?.awards.find((a) => a.id === 'assist');
+check('meilleur passeur hors gardiens', !passerAward || passerAward.winner.position !== 'G');
+
 // --- Europe : phase de ligue à 36
 const field = europeField(career.world, 'ucl');
 check('phase de ligue à 36 clubs', field.length === LEAGUE_PHASE_SIZE && new Set(field).size === LEAGUE_PHASE_SIZE, `${field.length}`);
