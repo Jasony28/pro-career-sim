@@ -694,6 +694,8 @@ export interface Career {
   afterCareer: AfterCareerState | null;
   /** Vie privée (v3). */
   privateLife: PrivateLife;
+  /** Vie hors terrain (v4) : créée à la volée pour les anciennes sauvegardes (cf. engine/life). */
+  life?: LifeState;
   /** Crises majeures en cours et passées (v3). */
   crises: CrisisState;
   /** Académie / fondation dans la ville natale (v3). */
@@ -800,6 +802,96 @@ export interface FamilyChild {
   firstName: string;
   sex: 'F' | 'M';
   birthYear: number;
+  /** Lien avec le joueur (0–100). Absent des anciennes sauvegardes : 60. */
+  bond?: number;
+  /** École choisie vers 6 ans (pèse sur un transfert à l'étranger). */
+  school?: 'local' | 'international' | null;
+  /** Rêve affiché à l'adolescence. */
+  dream?: 'football' | 'other' | null;
+  /** Étapes de vie déjà vécues (clés d'événement). */
+  milestones?: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Vie hors terrain (v4) : famille élargie, agenda, patrimoine, image, bien-être, entourage
+// ---------------------------------------------------------------------------
+
+/** Priorité hors terrain de la semaine (agenda). */
+export type LifeFocus = 'balanced' | 'family' | 'rest' | 'friends' | 'image' | 'business';
+
+export interface Relative {
+  id: string;
+  role: 'father' | 'mother' | 'sibling';
+  firstName: string;
+  sex: 'F' | 'M';
+  /** Santé (0–100) : les parents vieillissent. */
+  health: number;
+  /** Proximité (0–100). */
+  bond: number;
+  alive: boolean;
+}
+
+export interface LifeFriend {
+  id: string;
+  firstName: string;
+  lastName: string;
+  /** Ami d'enfance ou coéquipier devenu ami. */
+  origin: 'childhood' | 'teammate';
+  /** Caractère caché, révélé par les événements. */
+  nature: 'loyal' | 'profiteer';
+  revealed: boolean;
+  /** Proximité (0–100). */
+  bond: number;
+  clubId?: string | null;
+}
+
+export interface OwnedBusiness {
+  id: string;
+  /** Type (cf. data/life BUSINESSES). */
+  kind: string;
+  name: string;
+  invested: number;
+  /** Santé de l'affaire (0–100) : sous 10, faillite. */
+  health: number;
+  /** Résultat cumulé (€). */
+  profit: number;
+  openedYear: number;
+}
+
+export interface LifeMoment {
+  season: number;
+  week: number;
+  icon: string;
+  text: string;
+}
+
+export interface LifeState {
+  /** Bien-être (0–100) : santé mentale, à côté de l'énergie et du moral. */
+  wellbeing: number;
+  /** Image publique (0–100) : 50 = neutre. */
+  image: number;
+  /** Exposition médiatique / réseaux (0–100). */
+  buzz: number;
+  /** Tentations (fêtes, casino, mauvaises fréquentations) : 0–100. */
+  temptation: number;
+  focus: LifeFocus;
+  relatives: Relative[];
+  friends: LifeFriend[];
+  /** Voitures possédées (ids de data/life CARS). */
+  cars: string[];
+  businesses: OwnedBusiness[];
+  /** Causes soutenues : id → total donné. */
+  charity: Record<string, number>;
+  /** Vacances d'été choisies (année → type). */
+  vacations: Record<string, string>;
+  /** Semaine absolue de la dernière utilisation (psy, interview, cadeaux…). */
+  cooldowns: Record<string, number>;
+  /** Documentaire déjà tourné. */
+  documentary: boolean;
+  /** Prochain match avec un enfant en tribune (bonus de forme). */
+  kidAtStadium: boolean;
+  /** Journal des grands moments de vie (le plus récent en premier). */
+  moments: LifeMoment[];
 }
 
 export interface PrivateLife {

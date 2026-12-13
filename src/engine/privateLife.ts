@@ -7,6 +7,16 @@ import { clamp, Rng } from './random';
 import { generatePersonName } from './squad';
 import { absoluteWeek, weeksBetween } from './time';
 import { pushMessage } from './inbox';
+import { addMoment, ensureLife, internationalSchoolRelief } from './life';
+
+/** Meilleur ami (proximité la plus forte) ou meilleur coéquipier : témoin, parrain… */
+function closestFriendName(career: Career): string | null {
+  const life = ensureLife(career);
+  const friend = [...life.friends].filter((f) => f.nature === 'loyal' || !f.revealed).sort((a, b) => b.bond - a.bond)[0];
+  const mate = [...(career.teammates?.list ?? [])].sort((a, b) => b.relation - a.relation)[0];
+  if (mate && mate.relation >= 80 && (!friend || friend.bond < 70)) return mate.name;
+  return friend ? `${friend.firstName} ${friend.lastName}` : mate?.name ?? null;
+}
 
 // ============================================================================
 // Vie privée (v3) : rencontres, couple, mariage, enfants. Influence le moral,
@@ -80,9 +90,10 @@ export function maybePrivateEvent(career: Career, rng: Rng): PendingEvent | null
       { id: 'propose', label: 'Faire ta demande', hint: 'Cérémonie : 60 000 € à 400 000 € selon ton train de vie' },
       { id: 'wait', label: 'Attendre encore', hint: 'Harmonie −' },
     ]);
-  } else if ((life.status === 'couple' || life.status === 'married') && since >= 40 && life.children.length < 4 && !life.children.some((c) => career.clock.year - c.birthYear < 2) && rng.chance(life.status === 'married' ? 0.03 : 0.012)) {
-    ev = lifeEvent(rng, 'life_baby', 'Une grande nouvelle', `${life.partnerName} t'annonce que vous allez être parents ! Le terme est prévu dans quelques mois.`, [
-      { id: 'joy', label: 'Laisser éclater ta joie', hint: 'Moral ++, nuits plus courtes' },
+  } else if ((life.status === 'couple' || life.status === 'married') && since >= 40 && life.children.length < 4 && !life.children.some((c) => career.clock.year - c.birthYear < 2) && rng.chance((life.status === 'married' ? 0.03 : 0.012) * (career.flags.babyWish ? 4 : 1))) {
+    ev = lifeEvent(rng, 'life_baby', 'Le grand jour arrive', `${life.partnerName} t'appelle : le travail a commencé… le jour d'un match important. Le club attend ta décision.`, [
+      { id: 'stay', label: 'Filer à la maternité', hint: 'Tu rates le match : coach −, harmonie ++, lien fort avec le bébé' },
+      { id: 'play', label: 'Jouer puis foncer à la maternité', hint: 'Coach +, harmonie −' },
     ]);
   } else if (life.status !== 'single' && life.harmony < 18 && rng.chance(0.25)) {
     ev = lifeEvent(rng, 'life_crisis', 'Le couple vacille', `${life.partnerName} te reproche ton absence et ta vie entièrement tournée vers le football.`, [
@@ -111,6 +122,7 @@ export function resolvePrivateEvent(career: Career, eventId: string, optionId: s
       life.harmony = 70;
       life.since = t;
       p.gauges.morale = clamp(p.gauges.morale + 8, 0, 100);
+      addMoment(career, '💘', `Rencontre avec ${life.partnerName}.`);
       return `Le dîner est parfait. Tu entames une relation avec ${life.partnerName}.`;
     case 'life_move_in':
       if (optionId === 'yes') {
@@ -119,6 +131,7 @@ export function resolvePrivateEvent(career: Career, eventId: string, optionId: s
         life.harmony = clamp(life.harmony + 10, 0, 100);
         p.gauges.morale = clamp(p.gauges.morale + 5, 0, 100);
         p.discipline = clamp(p.discipline + 3, 0, 100);
+        addMoment(career, '🔑', `Tu emménages avec ${life.partnerName}.`);
         return `Vous emménagez ensemble. ${life.partnerName} t'apporte un équilibre précieux.`;
       }
       life.harmony = clamp(life.harmony - 12, 0, 100);
@@ -136,17 +149,28 @@ export function resolvePrivateEvent(career: Career, eventId: string, optionId: s
       p.gauges.morale = clamp(p.gauges.morale + 12, 0, 100);
       p.relations.fans = clamp(p.relations.fans + 2, 0, 100);
       p.relations.media = clamp(p.relations.media + 3, 0, 100);
-      return `${life.partnerName} a dit oui ! Le mariage fait la une des magazines (${cost.toLocaleString('fr-FR')} €).`;
+      const witness = closestFriendName(career);
+      ensureLife(career).image = clamp(ensureLife(career).image + 4, 0, 100);
+      addMoment(career, '💍', `Mariage avec ${life.partnerName}${witness ? ` (témoin : ${witness})` : ''}.`);
+      return `${life.partnerName} a dit oui ! Le mariage fait la une des magazines (${cost.toLocaleString('fr-FR')} €).${witness ? ` ${witness} est ton témoin.` : ''}`;
     }
     case 'life_baby': {
       const sex: 'F' | 'M' = rng.chance(0.5) ? 'F' : 'M';
       const firstName = rng.pick(sex === 'F' ? FEMALE_FIRST_NAMES : MALE_FIRST_NAMES);
-      life.children.push({ firstName, sex, birthYear: career.clock.year });
-      life.harmony = clamp(life.harmony + 15, 0, 100);
+      const present = optionId !== 'play';
+      life.children.push({ firstName, sex, birthYear: career.clock.year, bond: present ? 80 : 58, school: null, dream: null, milestones: [] });
+      life.harmony = clamp(life.harmony + (present ? 18 : 2), 0, 100);
       p.gauges.morale = clamp(p.gauges.morale + 15, 0, 100);
       p.gauges.energy = clamp(p.gauges.energy - 10, 0, 100);
-      pushMessage(career, rng, { from: 'Famille', category: 'club', subject: `Bienvenue ${firstName} !`, body: `${firstName} est né${sex === 'F' ? 'e' : ''}. Le club et les supporters t'envoient leurs félicitations. Un jour, peut-être, ${sex === 'F' ? 'elle' : 'il'} reprendra le flambeau (Mode Héritage).` });
-      return `Naissance de ${firstName} ! Les nuits vont être courtes, mais le bonheur est immense.`;
+      if (present) p.relations.coach = clamp(p.relations.coach - 5, 0, 100);
+      else p.relations.coach = clamp(p.relations.coach + 3, 0, 100);
+      delete career.flags.babyWish;
+      const godparent = closestFriendName(career);
+      addMoment(career, '👶', `Naissance de ${firstName}${godparent ? ` (parrain : ${godparent})` : ''}.`);
+      pushMessage(career, rng, { from: 'Famille', category: 'club', subject: `Bienvenue ${firstName} !`, body: `${firstName} est né${sex === 'F' ? 'e' : ''}. Le club et les supporters t'envoient leurs félicitations.${godparent ? ` ${godparent} sera le parrain.` : ''} Un jour, peut-être, ${sex === 'F' ? 'elle' : 'il'} reprendra le flambeau (Mode Héritage).` });
+      return present
+        ? `Naissance de ${firstName} ! Tu étais là pour son premier cri. Le coach râle, mais quel bonheur.`
+        : `Tu joues, puis tu fonces à la maternité : ${firstName} est déjà là. ${life.partnerName} aurait aimé que tu sois présent.`;
     }
     case 'life_crisis':
       if (optionId === 'therapy') {
@@ -177,6 +201,7 @@ export function breakUp(career: Career): string {
     text = `Divorce prononcé avec ${name} (${cost.toLocaleString('fr-FR')} €). Les tabloïds s'en donnent à cœur joie.`;
     p.relations.media = clamp(p.relations.media - 4, 0, 100);
   }
+  addMoment(career, '💔', life.status === 'married' ? `Divorce avec ${name}.` : `Séparation avec ${name}.`);
   life.status = 'single';
   life.partnerName = null;
   life.partnerSex = null;
@@ -213,7 +238,7 @@ export function onTransfer(career: Career, newClubId: string): string | null {
     return null;
   }
   const kids = life.children.length;
-  const hit = 12 + kids * 6 + (life.status === 'married' ? 4 : 0);
+  const hit = Math.max(4, 12 + kids * 6 + (life.status === 'married' ? 4 : 0) - internationalSchoolRelief(career));
   life.harmony = clamp(life.harmony - hit, 0, 100);
   career.player.gauges.morale = clamp(career.player.gauges.morale - 4, 0, 100);
   return `${life.partnerName} vit mal ce départ à l'étranger${kids > 0 ? ' avec les enfants' : ''} (harmonie −${hit}).`;

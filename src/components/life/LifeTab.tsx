@@ -13,7 +13,9 @@ import { Button } from '../ui/Button';
 import { StatBar } from '../ui/StatBar';
 import { Deck } from '../ui/Deck';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
-import { CrisesCard, FoundationCard, PrivateLifeCard } from './PrivateLifePanel';
+import { CrisesCard, FoundationCard } from './PrivateLifePanel';
+import { AgendaCard, BusinessCard, CharityCard, FamilyCard, FriendsCard, GarageCard, GiftsCard, ImageCard, MomentsCard, VacationCard, WellbeingCard } from './LifePages';
+import { CardStack } from '../ui/CardStack';
 import { TeammatesCard } from './TeammatesCard';
 
 const WEEKS_PER_MONTH = 52 / 12;
@@ -357,13 +359,43 @@ function SponsorsSection() {
 }
 
 /** Écran Vie : finances, placements, sponsors, vie privée, vestiaire (pages à faire glisser). */
+/** Onglet Vie : famille, agenda, finances, patrimoine, image, bien-être et entourage (pages à faire glisser). */
 export function LifeTab() {
   const desktop = useIsDesktop();
   if (desktop) {
     return (
       <Deck
-        id="life-pc"
+        id="life-pc2"
         pages={[
+          {
+            id: 'family',
+            label: 'Famille',
+            icon: <Heart className="h-4 w-4" />,
+            content: (
+              <div className="grid grid-cols-12 items-start gap-5">
+                <div className="col-span-7">
+                  <FamilyCard />
+                </div>
+                <div className="col-span-5">
+                  <MomentsCard />
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'agenda',
+            label: 'Agenda',
+            content: (
+              <div className="grid grid-cols-12 items-start gap-5">
+                <div className="col-span-7">
+                  <AgendaCard />
+                </div>
+                <div className="col-span-5">
+                  <GiftsCard />
+                </div>
+              </div>
+            ),
+          },
           {
             id: 'finances',
             label: 'Finances',
@@ -378,49 +410,71 @@ export function LifeTab() {
                     <BudgetCard />
                   </div>
                   <div className="stack-slot h-full min-h-0">
-                    <StaffCard />
+                    <InvestmentsCard />
                   </div>
                   <div className="stack-slot h-full min-h-0">
-                    <HousingCard />
+                    <TransactionsCard />
                   </div>
                 </div>
               </div>
             ),
           },
           {
-            id: 'invest',
-            label: 'Placements',
-            icon: <LineChart className="h-4 w-4" />,
+            id: 'assets',
+            label: 'Patrimoine',
+            icon: <Home className="h-4 w-4" />,
             content: (
-              <div className="grid h-full min-h-0 grid-cols-2 items-start gap-5">
-                <div className="stack-slot h-full min-h-0">
-                  <InvestmentsCard />
+              <div className="grid grid-cols-3 items-start gap-5">
+                <div className="space-y-5">
+                  <HousingCard />
+                  <StaffCard />
                 </div>
-                <div className="stack-slot h-full min-h-0">
-                  <TransactionsCard />
+                <div className="space-y-5">
+                  <GarageCard />
+                  <VacationCard />
+                </div>
+                <BusinessCard />
+              </div>
+            ),
+          },
+          {
+            id: 'image',
+            label: 'Image',
+            icon: <BadgeDollarSign className="h-4 w-4" />,
+            content: (
+              <div className="grid grid-cols-12 items-start gap-5">
+                <div className="col-span-4">
+                  <ImageCard />
+                </div>
+                <div className="col-span-8">
+                  <SponsorsSection />
                 </div>
               </div>
             ),
           },
-          { id: 'sponsors', label: 'Sponsors', icon: <BadgeDollarSign className="h-4 w-4" />, content: <SponsorsSection /> },
           {
-            id: 'private',
-            label: 'Vie privée',
-            icon: <Heart className="h-4 w-4" />,
+            id: 'wellbeing',
+            label: 'Bien-être',
             content: (
               <div className="grid grid-cols-2 items-start gap-5">
-                <PrivateLifeCard />
+                <WellbeingCard />
                 <CrisesCard />
               </div>
             ),
           },
           {
-            id: 'mates',
-            label: 'Vestiaire & fondation',
+            id: 'circle',
+            label: 'Entourage',
             content: (
               <div className="grid grid-cols-2 items-start gap-5">
-                <TeammatesCard />
-                <FoundationCard />
+                <div className="space-y-5">
+                  <FriendsCard />
+                  <TeammatesCard />
+                </div>
+                <div className="space-y-5">
+                  <CharityCard />
+                  <FoundationCard />
+                </div>
               </div>
             ),
           },
@@ -430,27 +484,87 @@ export function LifeTab() {
   }
   return (
     <Deck
-      id="life"
+      id="life2"
       pages={[
+        {
+          id: 'family',
+          label: 'Famille',
+          content: (
+            <CardStack labels={['Famille', 'Moments']}>
+              <FamilyCard />
+              <MomentsCard />
+            </CardStack>
+          ),
+        },
+        {
+          id: 'agenda',
+          label: 'Agenda',
+          content: (
+            <CardStack labels={['Agenda', 'Cadeaux']}>
+              <AgendaCard />
+              <GiftsCard />
+            </CardStack>
+          ),
+        },
         {
           id: 'finances',
           label: 'Finances',
           content: (
             <div className="space-y-3">
               <FinanceKpis />
-              <BudgetCard />
+              <CardStack labels={['Budget', 'Placements', 'Transactions']}>
+                <BudgetCard />
+                <InvestmentsCard />
+                <TransactionsCard />
+              </CardStack>
             </div>
           ),
         },
-        { id: 'staff', label: 'Staff', content: <StaffCard /> },
-        { id: 'housing', label: 'Logement', content: <HousingCard /> },
-        { id: 'invest', label: 'Placements', content: <InvestmentsCard /> },
-        { id: 'tx', label: 'Transactions', content: <TransactionsCard /> },
-        { id: 'sponsors', label: 'Sponsors', content: <SponsorsSection /> },
-        { id: 'private', label: 'Vie privée', content: <PrivateLifeCard /> },
-        { id: 'crises', label: 'Crises', content: <CrisesCard /> },
-        { id: 'mates', label: 'Vestiaire', content: <TeammatesCard /> },
-        { id: 'foundation', label: 'Fondation', content: <FoundationCard /> },
+        {
+          id: 'assets',
+          label: 'Patrimoine',
+          content: (
+            <CardStack labels={['Logement', 'Staff', 'Garage', 'Vacances', 'Affaires']}>
+              <HousingCard />
+              <StaffCard />
+              <GarageCard />
+              <VacationCard />
+              <BusinessCard />
+            </CardStack>
+          ),
+        },
+        {
+          id: 'image',
+          label: 'Image',
+          content: (
+            <div className="space-y-3">
+              <ImageCard />
+              <SponsorsSection />
+            </div>
+          ),
+        },
+        {
+          id: 'wellbeing',
+          label: 'Bien-être',
+          content: (
+            <CardStack labels={['Bien-être', 'Crises']}>
+              <WellbeingCard />
+              <CrisesCard />
+            </CardStack>
+          ),
+        },
+        {
+          id: 'circle',
+          label: 'Entourage',
+          content: (
+            <CardStack labels={['Amis', 'Vestiaire', 'Dons', 'Académie']}>
+              <FriendsCard />
+              <TeammatesCard />
+              <CharityCard />
+              <FoundationCard />
+            </CardStack>
+          ),
+        },
       ]}
     />
   );

@@ -1,3 +1,4 @@
+import { heirFromFamily } from '../engine/life';
 import { create } from 'zustand';
 import type { AgentTier, Career, ClubDef, CreationInput, HousingId, LeagueDef, OfferTerms, PlannedAction, Position, SetPieceKind, Settings, SlotSummary, StaffId, TabId, WeekReport } from './types';
 import { challengeSetPieceStar, negotiateSetPieceRole } from '../engine/setPieces';
@@ -219,6 +220,7 @@ export const useGameStore = create<GameState>()((set, get) => {
       if (!career || !career.retired) return;
       const last = career.legacy[career.legacy.length - 1];
       const bonus = heritageBonus(last?.legendScore ?? 0);
+      const heir = heirFromFamily(career);
       set({
         screen: 'creation',
         pendingSlot: activeSlot ?? 1,
@@ -227,10 +229,10 @@ export const useGameStore = create<GameState>()((set, get) => {
           nationality: career.player.nationalTeam ?? career.player.nationality,
           generation: career.generation + 1,
           legacy: career.legacy,
-          potentialBonus: bonus.potential,
+          potentialBonus: bonus.potential + heir.potentialBonus,
           reputationBonus: bonus.reputation,
           inheritance: Math.max(0, Math.round(netWorth(career) * bonus.savingsShare)),
-          childFirstName: [...career.privateLife.children].sort((a, b) => a.birthYear - b.birthYear)[0]?.firstName,
+          childFirstName: heir.firstName,
         },
       });
     },

@@ -22,6 +22,7 @@ import { simulateEuropeWinners } from './europe';
 import { returnFromLoan } from './mercato';
 import { evaluateSponsors } from './eventEngine';
 import { yearlyInvestmentReturns } from './wealth';
+import { yearlyLife } from './life';
 
 type SeasonEvent = { text: string; tone: ReportTone };
 
@@ -191,6 +192,7 @@ export function endSeason(career: Career, rng: Rng): { events: SeasonEvent[] } {
   events.push(...returnFromLoan(career, rng));
   events.push(...evaluateSponsors(career, rng));
   events.push(...yearlyInvestmentReturns(career, rng));
+  events.push(...yearlyLife(career, rng));
   adjustPotential(career, rng, events);
   applyAging(career, rng, events);
   evolveRivals(career, rng, events);

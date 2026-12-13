@@ -39,8 +39,9 @@ export function maybeCrisis(career: Career, rng: Rng): PendingEvent | null {
   const chances: Array<[CrisisId, number]> = [
     ['doping', 0.0022 + (p.discipline < 50 ? 0.002 : 0) + (career.lifestyle.staff.includes('chef') ? -0.001 : 0)],
     ['tax_audit', balance > 3_000_000 ? 0.001 + (career.agent === 'family' || career.agent === 'local' ? 0.0015 : 0) : 0],
-    ['burnout', fame > 55 && p.gauges.morale < 50 && !career.lifestyle.staff.includes('mental') ? 0.015 : fame > 60 && !career.lifestyle.staff.includes('mental') ? 0.0012 : 0],
-    ['toxic_entourage', balance > 1_000_000 && career.counters.nightOuts > 8 ? 0.003 : balance > 1_000_000 ? 0.0008 : 0],
+    ['burnout', (fame > 55 && p.gauges.morale < 50 && !career.lifestyle.staff.includes('mental') ? 0.015 : fame > 60 && !career.lifestyle.staff.includes('mental') ? 0.0012 : 0) + ((career.life?.wellbeing ?? 60) < 30 ? 0.008 : 0)],
+    // Les tentations (fêtes, casino, amis profiteurs) ouvrent la porte à l'entourage toxique.
+    ['toxic_entourage', (balance > 1_000_000 && career.counters.nightOuts > 8 ? 0.003 : balance > 1_000_000 ? 0.0008 : 0) + (balance > 500_000 ? (career.life?.temptation ?? 0) / 12_000 : 0)],
   ];
   for (const [id, chance] of chances) {
     if (chance <= 0 || !rng.chance(chance)) continue;

@@ -12,6 +12,7 @@ const TESTS = [
   ['match-test.ts', 'BU'],
   ['match-test.ts', 'DC'],
   ['dynasty-test.ts', '3'],
+  ['life-test.ts', '10'],
 ];
 
 let failed = 0;

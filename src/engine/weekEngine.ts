@@ -33,6 +33,7 @@ import { recordNemesisMeeting, weeklyNemesis } from './nemesis';
 import { mentorSession, weeklyMentee } from './mentorship';
 import { takeUefaCourse } from './afterCareer';
 import { weeklyPrivateLife } from './privateLife';
+import { weeklyLife } from './life';
 import { weeklyCrises } from './crises';
 import { checkRecords, trackMatchRecords } from './legacy';
 import { checkScenario } from './scenarios';
@@ -731,6 +732,7 @@ export function startWeek(input: Career): AdvanceResult {
   if (planned.length === 0) report.events.push({ text: 'Aucune action planifiée : programme automatique appliqué.', tone: 'neutral' });
   for (const a of actions) applyAction(ctx, a);
   weeklyPrivateLife(career, actions.map((a) => a.id));
+  for (const e of weeklyLife(career, actions.map((a) => a.id), ctx.rng)) report.events.push(e);
   saveCtx(ctx);
   return { career, report };
 }

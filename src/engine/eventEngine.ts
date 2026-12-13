@@ -17,6 +17,7 @@ import type { ProgressEvent } from './europe';
 import { answerNemesis, maybeNemesisPress } from './nemesis';
 import { maybeMentorOffer, startMentorship } from './mentorship';
 import { maybePrivateEvent, resolvePrivateEvent } from './privateLife';
+import { maybeLifeEvent, resolveLifeEvent } from './life';
 import { maybeCrisis, resolveCrisisEvent } from './crises';
 
 // ============================================================================
@@ -169,6 +170,11 @@ export function weeklyNarrative(career: Career, rng: Rng): ProgressEvent[] {
   const life = maybePrivateEvent(career, rng);
   if (life) {
     career.pendingEvents.push(life);
+    return events;
+  }
+  const offPitch = maybeLifeEvent(career, rng);
+  if (offPitch) {
+    career.pendingEvents.push(offPitch);
     return events;
   }
 
@@ -490,7 +496,7 @@ function resolveSpecial(career: Career, ev: PendingEvent, optionId: string, rng:
       return 'Ton silence entretient le suspense.';
     }
     default:
-      return null;
+      return resolveLifeEvent(career, ev.eventId, optionId, ev.context, rng);
   }
 }
 

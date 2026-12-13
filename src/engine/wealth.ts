@@ -1,3 +1,4 @@
+import { businessValue, garageValue, sponsorImageMult } from './life';
 import type { Career, HousingId, StaffId } from '../store/types';
 import { getHousing, getStaff, INVESTMENT_PRODUCTS } from '../data/investments';
 import { getSponsor } from '../data/sponsors';
@@ -24,7 +25,8 @@ export function housingWeeklyCost(career: Career, id: HousingId = career.lifesty
 
 /** Revenus passifs hebdomadaires : sponsors + immobilier locatif. */
 export function weeklyPassiveIncome(career: Career): { sponsors: number; rent: number } {
-  const sponsors = career.sponsors.reduce((s, sp) => s + (getSponsor(sp.id)?.weeklyPay ?? 0), 0);
+  // L'image publique module la valeur des contrats d'image (0,8 → 1,25).
+  const sponsors = Math.round(career.sponsors.reduce((s, sp) => s + (getSponsor(sp.id)?.weeklyPay ?? 0), 0) * sponsorImageMult(career));
   let rent = 0;
   for (const [id, amount] of Object.entries(career.assets.investments)) {
     const product = getProduct(id);
@@ -37,7 +39,9 @@ export function weeklyPassiveIncome(career: Career): { sponsors: number; rent: n
 export function netWorth(career: Career): number {
   const invested = Object.values(career.assets.investments).reduce((s, v) => s + v, 0);
   const housing = career.assets.ownedHousing.reduce((s, id) => s + getHousing(id).purchasePrice, 0);
-  return career.finances.balance + invested + housing;
+  const life = career.life;
+  const lifestyleAssets = life ? garageValue(life) + businessValue(life) : 0;
+  return career.finances.balance + invested + housing + lifestyleAssets;
 }
 
 function tx(career: Career, label: string, amount: number, category: 'train de vie' | 'investissement' | 'sponsor' | 'divers'): void {
