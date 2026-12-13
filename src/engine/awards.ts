@@ -52,6 +52,11 @@ export function shoeCoef(leagueId: string): number {
   return 1;
 }
 
+/** Le Ballon d'Or sourit aux attaquants : un défenseur ou un gardien doit faire une saison hors norme. */
+function positionAura(group: string): number {
+  return group === 'DEF' || group === 'GK' ? 0.85 : 1;
+}
+
 export function starScore(star: StarPlayer, champions: Set<string>, uclWinner: string | null, uelWinner: string | null): number {
   if (star.matches < 10) return 0;
   const avg = star.ratingSum / star.matches;
@@ -61,7 +66,7 @@ export function starScore(star: StarPlayer, champions: Set<string>, uclWinner: s
   if (champions.has(star.clubId)) titles += 10;
   if (uclWinner === star.clubId) titles += 18;
   if (uelWinner === star.clubId) titles += 6;
-  return ((avg - 6.5) * 22 + contrib) * Math.min(1, star.matches / 30) * leagueWeight(getClub(star.clubId).leagueId) + titles + star.gen * 0.35 + (star.gen - 70) * 0.8;
+  return (((avg - 6.5) * 22 + contrib) * Math.min(1, star.matches / 30) * leagueWeight(getClub(star.clubId).leagueId) + titles + star.gen * 0.35 + (star.gen - 70) * 0.8) * positionAura(group);
 }
 
 function playerScore(career: Career, champion: boolean): number {
@@ -69,7 +74,8 @@ function playerScore(career: Career, champion: boolean): number {
   if (s.appearances < 8) return 0;
   const avg = s.ratedMatches > 0 ? s.ratingSum / s.ratedMatches : 6;
   const group = getPositionInfo(career.player.position).group;
-  const contrib = group === 'DEF' || group === 'GK' ? s.cleanSheets + (s.goals + s.assists) * 1.2 + s.appearances * 0.2 : s.goals + s.assists * 0.6;
+  // Même barème que les stars du monde simulé (+ un peu pour les clean sheets), sinon un défenseur rafle les Ballons d'Or.
+  const contrib = group === 'DEF' || group === 'GK' ? s.cleanSheets * 0.3 + (s.goals + s.assists) * 1.2 + s.appearances * 0.35 : s.goals + s.assists * 0.6;
   const year = career.clock.year;
   let titles = 0;
   const leagueId = clubLeagueId(career, career.clubId);
@@ -81,11 +87,12 @@ function playerScore(career: Career, champion: boolean): number {
   if (career.trophies.some((t) => t.kind === 'cup' && t.season === year)) titles += 3;
   const gen = computeGen(career.player.attributes, career.player.position);
   return (
-    ((avg - 6.5) * 22 + contrib) * Math.min(1, s.appearances / 30) * leagueWeight(leagueId) +
-    titles +
-    gen * 0.35 +
-    career.player.gauges.reputation * 0.12 +
-    career.national.goals * 0.05
+    (((avg - 6.5) * 22 + contrib) * Math.min(1, s.appearances / 30) * leagueWeight(leagueId) +
+      titles +
+      gen * 0.35 +
+      career.player.gauges.reputation * 0.12 +
+      career.national.goals * 0.05) *
+    positionAura(group)
   );
 }
 

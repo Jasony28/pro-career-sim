@@ -508,7 +508,17 @@ function DynastyCard() {
   );
 }
 
-/** Écran Profil : identité, attributs, stats, palmarès, rival et Data Room (pages à faire glisser). */
+/** Analyse : courbes et comparaisons (Data Room) puis environnement tactique (coach, duo, mentor). */
+function AnalysisPage() {
+  return (
+    <div className="space-y-5">
+      <DataSection />
+      <TacticsSection />
+    </div>
+  );
+}
+
+/** Écran Profil : identité, attributs, saison, progression, palmarès, légende, carrière, rival et analyse (pages à faire glisser). */
 export function ProfileTab() {
   const desktop = useIsDesktop();
   const { career } = useCareerView();
@@ -559,28 +569,44 @@ export function ProfileTab() {
                   <TrophyCabinet />
                 </div>
                 <div className="col-span-4 space-y-5">
-                  <RecordsCard />
+                  <BallonCard />
                 </div>
               </div>
             ),
           },
-          { id: 'history', label: 'Historique', content: <HistoryTable /> },
-          { id: 'ceremonies', label: 'Cérémonies', content: <CeremonyArchive /> },
           {
-            id: 'more',
-            label: 'Ballon d\'Or & fiche',
+            id: 'legend',
+            label: 'Légende',
+            icon: <Crown className="h-4 w-4" />,
             content: (
-              <div className="grid grid-cols-3 items-start gap-5">
-                <BallonCard />
-                <CivilCard />
-                <DynastyCard />
+              <div className="grid grid-cols-12 items-start gap-5">
+                <div className="col-span-4">
+                  <RecordsCard />
+                </div>
+                <div className="col-span-8">
+                  <HallOfFame />
+                </div>
               </div>
             ),
           },
+          {
+            id: 'career',
+            label: 'Carrière',
+            content: (
+              <div className="grid grid-cols-12 items-start gap-5">
+                <div className="col-span-8">
+                  <HistoryTable />
+                </div>
+                <div className="col-span-4 space-y-5">
+                  <CivilCard />
+                  {dynasty && <DynastyCard />}
+                </div>
+              </div>
+            ),
+          },
+          { id: 'ceremonies', label: 'Cérémonies', content: <CeremonyArchive /> },
           { id: 'rival', label: 'Rival', icon: <Swords className="h-4 w-4" />, content: <RivalSection /> },
-          { id: 'data', label: 'Data Room', content: <DataSection /> },
-          { id: 'tactics', label: 'Tactique', content: <TacticsSection /> },
-          { id: 'hall', label: 'Hall of Fame', content: <HallOfFame /> },
+          { id: 'analysis', label: 'Analyse', content: <AnalysisPage /> },
         ]}
       />
     );
@@ -599,29 +625,62 @@ export function ProfileTab() {
             </div>
           ),
         },
-        ...CATEGORIES.map((c) => ({ id: `attr-${c}`, label: CATEGORY_LABELS[c], content: <AttributeBlock cat={c} /> })),
-        { id: 'stats', label: 'Saison', content: <SeasonStatsCard /> },
-        { id: 'radar', label: 'Radar', content: <RadarCard /> },
-        { id: 'dev', label: 'Progression', content: <DevelopmentCard /> },
-        { id: 'trophies', label: 'Trophées', content: <TrophyCabinet /> },
-        { id: 'records', label: 'Records', content: <RecordsCard /> },
-        { id: 'history', label: 'Historique', content: <HistoryTable /> },
-        { id: 'ceremonies', label: 'Cérémonies', content: <CeremonyArchive /> },
-        { id: 'ballon', label: 'Ballon d\'Or', content: <BallonCard /> },
         {
-          id: 'civil',
-          label: 'Fiche',
+          id: 'attributes',
+          label: 'Attributs',
           content: (
             <div className="space-y-3">
+              {CATEGORIES.map((c) => (
+                <AttributeBlock key={c} cat={c} />
+              ))}
+            </div>
+          ),
+        },
+        { id: 'stats', label: 'Saison', content: <SeasonStatsCard /> },
+        {
+          id: 'dev',
+          label: 'Progression',
+          content: (
+            <div className="space-y-3">
+              <RadarCard />
+              <DevelopmentCard />
+            </div>
+          ),
+        },
+        {
+          id: 'trophies',
+          label: 'Palmarès',
+          content: (
+            <div className="space-y-3">
+              <TrophyCabinet />
+              <BallonCard />
+            </div>
+          ),
+        },
+        {
+          id: 'legend',
+          label: 'Légende',
+          content: (
+            <div className="space-y-3">
+              <RecordsCard />
+              <HallOfFame />
+            </div>
+          ),
+        },
+        {
+          id: 'career',
+          label: 'Carrière',
+          content: (
+            <div className="space-y-3">
+              <HistoryTable />
               <CivilCard />
               {dynasty && <DynastyCard />}
             </div>
           ),
         },
+        { id: 'ceremonies', label: 'Cérémonies', content: <CeremonyArchive /> },
         { id: 'rival', label: 'Rival', content: <RivalSection /> },
-        { id: 'data', label: 'Data Room', content: <DataSection /> },
-        { id: 'tactics', label: 'Tactique', content: <TacticsSection /> },
-        { id: 'hall', label: 'Hall of Fame', content: <HallOfFame /> },
+        { id: 'analysis', label: 'Analyse', content: <AnalysisPage /> },
       ]}
     />
   );

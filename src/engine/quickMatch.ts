@@ -26,7 +26,8 @@ export function poisson(lambda: number, rng: Rng): number {
   return k - 1;
 }
 
-const GOAL_SHARE: Record<Position, number> = { BU: 0.3, AG: 0.22, AD: 0.22, MOC: 0.16, MC: 0.09, MDC: 0.05, DG: 0.04, DD: 0.04, DC: 0.05, G: 0 };
+// Part des buts de l'équipe marqués par le joueur (qualité 1). Calibrée sur 20 carrières : un buteur star ≈ 0,8 but/match au pic, ≈ 0,6 sur une carrière.
+const GOAL_SHARE: Record<Position, number> = { BU: 0.22, AG: 0.15, AD: 0.15, MOC: 0.12, MC: 0.08, MDC: 0.045, DG: 0.035, DD: 0.035, DC: 0.045, G: 0 };
 const ASSIST_SHARE: Record<Position, number> = { BU: 0.12, AG: 0.2, AD: 0.2, MOC: 0.26, MC: 0.14, MDC: 0.07, DG: 0.12, DD: 0.12, DC: 0.03, G: 0.01 };
 
 const START_PROB: Record<'league' | 'cup', Record<SquadStatus, number>> = {
@@ -130,7 +131,7 @@ export function resolveFixture(career: Career, fixture: Fixture, gen: number, rn
   let goals = 0;
   let assists = 0;
   for (let g = 0; g < goalsFor; g++) {
-    if (rng.chance(clamp(goalShare * quality * share, 0, 0.8))) goals++;
+    if (rng.chance(clamp(goalShare * quality * share, 0, 0.45))) goals++;
     else if (rng.chance(clamp(assistShare * quality * share, 0, 0.7))) assists++;
   }
 

@@ -86,7 +86,8 @@ export default defineConfig({
       output: {
         advancedChunks: {
           groups: [
-            { name: 'vendor', test: /node_modules/ },
+            // Socle chargé au démarrage ; Supabase et les modules natifs restent à part (importés à la demande).
+            { name: 'vendor', test: /node_modules[\\/](react|react-dom|scheduler|zustand|lucide-react)[\\/]/ },
             { name: 'data', test: /src[\\/]data[\\/]/ },
           ],
         },
