@@ -23,6 +23,17 @@
     "LocalNotifications": {
       "smallIcon": "ic_stat_icon",
       "iconColor": "#10b981"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "directUpdate": false,
+      "statsUrl": "",
+      "channelUrl": "",
+      "updateUrl": "",
+      "appReadyTimeout": 10000,
+      "resetWhenUpdate": true,
+      "autoDeleteFailed": true,
+      "autoDeletePrevious": true
     }
   }
 }

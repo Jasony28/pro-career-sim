@@ -3,9 +3,24 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 
-/** Version du jeu (package.json) : affichée et comparée par l'APK pour proposer les mises à jour. */
-const APP_VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string; nativeVersion: string };
+/** Version du jeu (package.json). */
+const APP_VERSION = pkg.version;
+/** Version de la partie native (APK) dont ce code a besoin : à augmenter quand on ajoute un plugin. */
+const NATIVE_VERSION = pkg.nativeVersion;
+/** Identifiant unique du contenu (version + commit) : l'APK se met à jour dès qu'il change. */
+const COMMIT = ((): string => {
+  const sha = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.GITHUB_SHA;
+  if (sha) return sha.slice(0, 7);
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return 'local';
+  }
+})();
+const BUNDLE_ID = `${APP_VERSION}-${COMMIT}`;
 /** Lien de téléchargement de la dernière APK (GitHub Releases). */
 const APK_URL = 'https://github.com/Jasony28/pro-career-sim/releases/latest/download/ProCareerSim.apk';
 
@@ -17,6 +32,7 @@ export default defineConfig({
   base,
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __BUNDLE_ID__: JSON.stringify(BUNDLE_ID),
   },
   plugins: [
     react(),
@@ -24,7 +40,8 @@ export default defineConfig({
       // version.json publié avec le site : l'APK le consulte pour savoir s'il est à jour.
       name: 'app-version-file',
       generateBundle() {
-        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: APP_VERSION, apkUrl: APK_URL }) });
+        // bundleUrl et checksum sont ajoutés par scripts/build-ota.mjs (paquet de mise à jour de l'APK).
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: APP_VERSION, bundle: BUNDLE_ID, minNative: NATIVE_VERSION, apkUrl: APK_URL }) });
       },
     },
     tailwindcss(),

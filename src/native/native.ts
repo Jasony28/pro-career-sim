@@ -119,38 +119,13 @@ function handleBack(ctx: BackContext, exit: () => void): void {
   ctx.toast('Appuie encore sur retour pour quitter');
 }
 
-/** Compare deux versions « x.y.z » : > 0 si a est plus récente. */
-export function compareVersions(a: string, b: string): number {
-  const pa = a.split('.').map((n) => Number(n) || 0);
-  const pb = b.split('.').map((n) => Number(n) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  return 0;
-}
-
-const VERSION_URL = 'https://jasony28.github.io/pro-career-sim/version.json';
-
-/** APK : regarde sur le site si une version plus récente a été publiée. */
-export async function checkApkUpdate(): Promise<void> {
-  if (!isNative) return;
-  try {
-    const res = await fetch(`${VERSION_URL}?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const info = (await res.json()) as { version?: string; apkUrl?: string };
-    if (info.version && info.apkUrl && compareVersions(info.version, __APP_VERSION__) > 0) {
-      useUiStore.getState().setApkUpdate({ version: info.version, url: info.apkUrl });
-    }
-  } catch {
-    /* hors-ligne : on réessaiera au prochain lancement */
-  }
-}
-
 /** Initialisation native : barre d'état, écran de démarrage, bouton retour. */
 export async function initNative(ctx: BackContext): Promise<void> {
   if (!isNative) return;
   document.documentElement.classList.add('native');
+  // Mises à jour du jeu : confirme d'abord que cette version démarre bien (sinon retour automatique à la précédente).
+  const updater = await import('./updater');
+  await updater.confirmBundleReady();
   const [{ App }, { StatusBar, Style }, { SplashScreen }] = await Promise.all([import('@capacitor/app'), import('@capacitor/status-bar'), import('@capacitor/splash-screen')]);
   try {
     await StatusBar.setStyle({ style: Style.Dark });
@@ -165,5 +140,5 @@ export async function initNative(ctx: BackContext): Promise<void> {
     window.dispatchEvent(new CustomEvent(isActive ? 'app-resume' : 'app-pause'));
   });
   await SplashScreen.hide({ fadeOutDuration: 250 });
-  void checkApkUpdate();
+  void updater.checkForUpdates(ctx);
 }

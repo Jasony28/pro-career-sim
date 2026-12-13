@@ -13,6 +13,7 @@ import { findEvent } from '../src/data/events';
 import { parseSave, serializeCareer } from '../src/store/saveManager';
 import { Rng } from '../src/engine/random';
 import type { TransferOffer } from '../src/store/types';
+import { compareVersions, planUpdate } from '../src/native/versioning';
 
 let failed = 0;
 const check = (label: string, ok: boolean, detail = ''): void => {
@@ -52,6 +53,14 @@ while (career.clock.year < startYear + 2 && !career.retired) {
   if (res.report.events.some((e) => e.text.includes('Objectif'))) sawObjectiveText = true;
 }
 check('saisons simulées sans erreur', career.history.length >= 2, `${career.history.length} saisons`);
+
+// --- Mises à jour de l'APK
+const remote = { version: '1.3.0', bundle: '1.3.0-abc1234', bundleUrl: 'https://x/ota.zip', minNative: '1.2.0', apkUrl: 'https://x/app.apk' };
+check('versions comparées numériquement', compareVersions('1.10.0', '1.9.3') > 0 && compareVersions('1.2.0', '1.2') === 0);
+check('nouveau contenu → téléchargement du paquet', planUpdate(remote, { bundle: '1.2.0-cb5bec2', native: '1.2.0' }) === 'bundle');
+check('même contenu → rien à faire', planUpdate(remote, { bundle: '1.3.0-abc1234', native: '1.2.0' }) === 'none');
+check('APK trop ancien → proposer le nouvel APK', planUpdate({ ...remote, minNative: '1.4.0' }, { bundle: '1.2.0-cb5bec2', native: '1.2.0' }) === 'apk');
+check('sans paquet publié → rien', planUpdate({ ...remote, bundleUrl: undefined }, { bundle: 'x', native: '1.2.0' }) === 'none');
 
 // --- Cérémonie annuelle
 const cer = career.ceremonies?.at(-1);

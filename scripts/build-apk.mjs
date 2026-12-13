@@ -12,7 +12,8 @@ if (!existsSync('android')) run('npx cap add android', { env });
 run('npx cap sync android', { env });
 writeFileSync(join('android', 'local.properties'), `sdk.dir=${sdk.replace(/\\/g, '/')}\n`);
 // Version Android = version du jeu (package.json) : x.y.z → versionCode x*10000 + y*100 + z.
-const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+// Version de l'APK = version de la partie native (nativeVersion) : le contenu du jeu se met à jour sans réinstaller.
+const version = JSON.parse(readFileSync('package.json', 'utf8')).nativeVersion;
 const [maj = 0, min = 0, pat = 0] = version.split('.').map(Number);
 const gradleFile = join('android', 'app', 'build.gradle');
 writeFileSync(
