@@ -632,33 +632,6 @@ export function maybeCoachEvent(career: Career, ac: AfterCareerState, rng: Rng):
       },
     });
 
-  // Offre pour un de tes joueurs (fenêtres de transferts)
-  const mid = Math.floor(ac.seasonWeeks / 2);
-  const window = ac.week <= 5 || (ac.week >= mid - 1 && ac.week <= mid + 3);
-  const sellable = club.squad.filter((p) => p.gen >= strength - 2 && p.injuredWeeks === 0);
-  if (window && sellable.length > 0 && club.squad.length > 18)
-    candidates.push({
-      w: 3,
-      make: () => {
-        const p = rng.weighted(sellable, sellable.map((x) => x.gen - strength + 6));
-        const buyer = rng.pick(league.clubIds.filter((id) => id !== club.clubId).concat([]));
-        const fee = Math.round((playerValue(p.gen, p.age) * rng.float(0.95, 1.4)) / 10_000) * 10_000;
-        return ev(rng, {
-          kind: 'offer',
-          title: 'Offre de transfert',
-          text: `${getClub(buyer).name} propose ${fee.toLocaleString('fr-FR')} € pour ${p.name} (GEN ${p.gen}, ${p.age} ans).`,
-          playerId: p.id,
-          clubId: buyer,
-          amount: fee,
-          options: [
-            { id: 'accept', label: 'Accepter', hint: `+${fee.toLocaleString('fr-FR')} € au budget transferts` },
-            { id: 'counter', label: 'Demander 25 % de plus', hint: 'Le club peut se retirer' },
-            { id: 'refuse', label: 'Refuser', hint: 'Le joueur peut mal le prendre' },
-          ],
-        });
-      },
-    });
-
   // Pépite du centre de formation
   candidates.push({
     w: 1 + staffLevel(ac, 'youth') * 0.6 + (coach.philosophy === 'youth' ? 1 : 0),

@@ -14,7 +14,6 @@ import {
   countryLeagues,
   createKnockout,
   expectedRank,
-  generateMarket,
   generateSquad,
   playKnockout,
   playLeagueRound,
@@ -45,6 +44,7 @@ import {
 import { getPhilosophy } from '../data/coach';
 import { weeklyAfterLife, yearlyAfterLife } from './afterLife';
 import { ensureLedger, ledgerCloseSeason, ledgerMatch } from './coachStats';
+import { endSeasonMercato, ensureMercato, refreshMarket, resetMercato, weeklyMercato } from './transfers';
 import { aiFor, DIFFICULTIES, difficultyOf, rivalOf, seedRivals, rivalsEndSeason, rivalsRecord, rivalsWeekly } from './rivals';
 import {
   addLedger,
@@ -224,7 +224,11 @@ function startManagedSeason(career: Career, ac: AfterCareerState, leagueId: stri
   ac.seasonWeeks = league.rounds + 3;
   club.objectiveRank = Math.min(league.clubIds.length, expectedRank(league, club.clubId, club.strength) + 1);
   club.boardConfidence = clamp(club.boardConfidence * 0.5 + 30, 30, 80);
-  club.market = ac.mode === 'coach' ? generateMarket(club, youth, rng, marketSize(ac)) : [];
+  club.market = [];
+  if (ac.mode === 'coach') {
+    ensureMercato(ac);
+    refreshMarket(ac, rng, marketSize(ac));
+  }
   const last = ac.seasonWeeks - 2;
   const spread = (start: number, count: number) => Array.from({ length: count }, (_, i) => start + i * 6).filter((w) => w <= last);
   const cups: MgmtKnockout[] = [];
@@ -301,6 +305,7 @@ export function takeCoachJob(career: Career, offerIndex: number, rng: Rng): stri
   ac.jobOffers = [];
   ac.unemployed = false;
   ac.league = null;
+  resetMercato(ac);
   career.afterCareer = ac;
   openSpell(career, offer.clubId, offer.youth, offer.youth ? 2 : rng.int(2, 4));
   // Ton staff te suit ; le budget du club permet d'en recruter davantage.
@@ -595,8 +600,6 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
       const taxRate = getLeague(getClub(club.clubId).leagueId).taxRate;
       career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: 'Salaire d\'entraîneur (net)', amount: Math.round(wage.club * (1 - taxRate)), category: 'salaire' });
       if (wage.national > 0) career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: 'Salaire de sélectionneur (net)', amount: Math.round(wage.national * (1 - taxRate)), category: 'salaire' });
-      const mid = Math.floor(ac.seasonWeeks / 2);
-      if (ac.week === mid) club.market = generateMarket(club, league.youth, rng, marketSize(ac));
       if (coach) for (const n of weeklyTraining(career, ac, rng)) push(n);
       // Limogeage
       if (club.boardConfidence <= 8 && ac.week >= 8) {
@@ -629,6 +632,14 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
   if (ac.week > ac.seasonWeeks) {
     for (const n of endAfterSeason(career, rng)) notes.push(n);
     summary.seasonEnd = true;
+  }
+  if (ac.mode === 'coach' && ac.club && !ac.unemployed && !summary.seasonEnd) {
+    // Mercato : ouverture d'hiver, offres pour tes joueurs, transferts adverses.
+    if (ac.week === Math.floor(ac.seasonWeeks / 2)) {
+      refreshMarket(ac, rng, marketSize(ac));
+      push({ text: 'Mercato d\'hiver ouvert : ta cellule de recrutement a ciblé de nouveaux joueurs.', tone: 'neutral' });
+    }
+    for (const n of weeklyMercato(career, rng)) push(n);
   }
   if (ac.mode === 'coach' && ac.coach) {
     ac.coach.lastWeek = summary;
@@ -703,6 +714,7 @@ export function endAfterSeason(career: Career, rng: Rng): Note[] {
         intakeBonus: staffLevel(ac, 'youth') * 2 + (coach2?.philosophy === 'youth' ? 3 : 0),
         extraIntake: staffLevel(ac, 'youth') >= 2 || coach2?.philosophy === 'youth' ? 1 : 0,
       };
+      for (const n2 of endSeasonMercato(ac, rng, rank)) push(n2);
       for (const text of ageSquad(club, league.youth, rng, ageOpts)) push({ text, tone: 'neutral' });
       club.budget += Math.round(getClub(club.clubId).budget * (league.youth ? 0.01 : 0.08) * (rank <= club.objectiveRank ? 1.3 : 0.8));
       if (ac.studying) {

@@ -13,7 +13,7 @@ import { clubLeagueId } from './world';
 // ============================================================================
 
 export const MAX_LEAGUE_CLUBS = 18;
-const SQUAD_TEMPLATE: Position[] = ['G', 'G', 'G', 'DG', 'DG', 'DD', 'DD', 'DC', 'DC', 'DC', 'DC', 'MDC', 'MDC', 'MC', 'MC', 'MC', 'MOC', 'MOC', 'AG', 'AG', 'AD', 'AD', 'BU', 'BU'];
+export const SQUAD_TEMPLATE: Position[] = ['G', 'G', 'G', 'DG', 'DG', 'DD', 'DD', 'DC', 'DC', 'DC', 'DC', 'MDC', 'MDC', 'MC', 'MC', 'MC', 'MOC', 'MOC', 'AG', 'AG', 'AD', 'AD', 'BU', 'BU'];
 
 /** Force (GEN moyenne) d'un club : réserve U19 nettement plus faible. */
 export function baseStrength(clubId: string, youth: boolean): number {

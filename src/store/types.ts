@@ -1024,6 +1024,8 @@ export interface MgmtPlayer {
   homegrown?: boolean;
   /** Ne prolongera pas : quitte le club en fin de saison. */
   leaving?: boolean;
+  /** Prêté par ce club (repart en fin de saison). */
+  loanFrom?: string;
 }
 
 export interface MgmtFixture {
@@ -1075,6 +1077,74 @@ export interface MgmtKnockout {
 
 export interface MgmtMarketPlayer extends MgmtPlayer {
   fee: number;
+  /** Club actuel du joueur (null : libre de tout contrat). */
+  clubId?: string | null;
+  /** Disponible uniquement en prêt (jusqu'à la fin de saison). */
+  loan?: boolean;
+}
+
+/** Offre d'un club pour un de tes joueurs. */
+export interface TransferBid {
+  id: string;
+  playerId: string;
+  clubId: string;
+  fee: number;
+  /** Semaine limite pour répondre. */
+  until: number;
+  /** Le joueur rêve de ce transfert (club plus huppé). */
+  wantsMove: boolean;
+  countered?: boolean;
+}
+
+/** Négociation en cours (indemnité puis contrat du joueur). */
+export interface TransferNegotiation {
+  playerId: string;
+  stage: 'fee' | 'contract';
+  /** Prix affiché par le club vendeur. */
+  asking: number;
+  /** Prix plancher (inconnu du joueur). */
+  floor: number;
+  patience: number;
+  counter: number | null;
+  fee: number;
+  wageAsk: number;
+  message: string;
+  tone: 'good' | 'bad' | 'neutral';
+}
+
+export interface LoanOut {
+  player: MgmtPlayer;
+  clubId: string;
+  /** Niveau du club d'accueil (temps de jeu et progression). */
+  level: number;
+  since: number;
+}
+
+export interface TransferNews {
+  y: number;
+  w: number;
+  name: string;
+  pos: Position;
+  gen: number;
+  from: string | null;
+  to: string | null;
+  fee: number;
+  kind: 'transfer' | 'loan' | 'free' | 'return';
+  /** Transfert de ton club. */
+  mine?: boolean;
+}
+
+export interface MercatoState {
+  bids: TransferBid[];
+  negotiation: TransferNegotiation | null;
+  loansOut: LoanOut[];
+  news: TransferNews[];
+  /** Plafond de la masse salariale hebdomadaire. */
+  wageBudget: number;
+  /** Joueurs dont le club a claqué la porte (jusqu'à la prochaine fenêtre). */
+  brokenOff: string[];
+  /** Joueurs placés sur la liste des transferts. */
+  listed?: string[];
 }
 
 export interface MgmtCoachHire {
@@ -1268,6 +1338,10 @@ export interface AfterCareerState {
   coach?: CoachProfile;
   /** Entraîneurs des autres clubs (persistant d'une saison et d'un championnat à l'autre). */
   rivals?: Record<string, RivalCoach>;
+  /** Entraîneurs sans club (limogés) : ils retrouvent un banc tôt ou tard. */
+  coachPool?: RivalCoach[];
+  /** Marché des transferts de l'entraîneur. */
+  mercato?: MercatoState;
   /** Vie privée branchée sur l'après-carrière (messagerie de joueur archivée). */
   lifeInit?: boolean;
   /** Président 2.0 (créé à la volée pour les anciennes sauvegardes). */

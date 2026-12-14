@@ -5,13 +5,14 @@ import { acceptNewJob, advanceAfterCareer, beginAfterCareer, buyClub, purchasabl
 import { answerOwnerEvent, clubValuation, hireOwnerCoach, ledgerNet, ownerBid, signSponsor, spendOwnerSkill, takeLoan, toggleListed, transferWindowOpen, upgradeFacility } from '../src/engine/ownerCareer';
 import { answerAgentEvent, answerOffer, clientRole, ensureAgency, hireAgentStaff, loanClient, observeProspect, renegotiate, scoutRegion, shopClient, signProspect, spendAgentSkill, upgradeOffice } from '../src/engine/agency';
 import { rankOf } from '../src/engine/management';
-import { answerCoachEvent, bidForPlayer, ensureCoach, hireStaff, setPhilosophy, setTraining, spendSkillPoint } from '../src/engine/coachCareer';
+import { answerCoachEvent, ensureCoach, hireStaff, setPhilosophy, setTraining, spendSkillPoint } from '../src/engine/coachCareer';
 import { closeCoachLive, coachHalftime, coachLiveChange, finalizeCoachLive, pendingLiveMatches, startCoachLive } from '../src/engine/coachMatch';
 import { serializeCareer, parseSave } from '../src/store/saveManager';
 import { Rng } from '../src/engine/random';
 import { resolveEvent } from '../src/engine/eventEngine';
 import { getClub } from '../src/data/clubs';
 import { rivalBonus } from '../src/engine/rivals';
+import { acceptCounter, loanOutPlayer, offerContract, offerFee, respondBid, startNegotiation, wageBill, windowInfo } from '../src/engine/transfers';
 import type { Career } from '../src/store/types';
 
 const seasons = Number(process.argv[2] ?? 5);
@@ -63,6 +64,11 @@ const check = (label: string, ok: boolean) => {
   let cupLives = 0;
   let shootouts = 0;
   let liveErrors = 0;
+  let negotiations = 0;
+  let signedMine = 0;
+  let bidsSeen = 0;
+  let loans = 0;
+  let wageErrors = 0;
   const kinds = new Set<string>();
   runSeasons(c, rng, (k) => {
     const a = k.afterCareer!;
@@ -80,8 +86,33 @@ const check = (label: string, ok: boolean) => {
     if (a.club && a.week === 2) {
       hireStaff(k, 'fitness');
       hireStaff(k, 'assistant');
-      const target = a.club.market[0];
-      if (target) bidForPlayer(k, target.id, 0.9, rng);
+    }
+    // Mercato : négociations complètes, réponses aux offres, prêts.
+    if (a.club && windowInfo(a).open) {
+      const m = a.mercato!;
+      if (a.week === 2 || a.week === Math.floor(a.seasonWeeks / 2)) {
+        for (const target of a.club.market.slice(0, 3)) {
+          negotiations++;
+          if (startNegotiation(k, target.id, rng)) continue;
+          let guardN = 0;
+          while (m.negotiation && guardN++ < 8) {
+            if (m.negotiation.stage === 'fee') {
+              if (m.negotiation.counter !== null && rng.chance(0.6)) acceptCounter(k);
+              else offerFee(k, rng.pick([0.75, 0.85, 0.95, 1]), rng);
+            } else offerContract(k, rng.pick([0.9, 1, 1.15]), 3, rng.pick(['starter', 'rotation'] as const), rng);
+            if (m.negotiation && m.negotiation.tone === 'bad' && m.negotiation.message.includes('insuffisant')) m.negotiation = null;
+            if (m.negotiation && m.negotiation.message.includes('Masse salariale')) m.negotiation = null;
+          }
+        }
+        signedMine = m.news.filter((x) => x.mine && x.to === a.club!.clubId && x.kind !== 'return').length;
+        const young = a.club.squad.find((p) => p.age <= 20 && !p.starter && !p.loanFrom);
+        if (young && rng.chance(0.5) && loanOutPlayer(k, young.id, rng).includes('prêté')) loans++;
+      }
+      for (const b of [...m.bids]) {
+        bidsSeen++;
+        respondBid(k, b.id, rng.pick(['accept', 'refuse', 'counter'] as const), rng);
+      }
+      if (wageBill(a.club) > m.wageBudget * 1.6) wageErrors++;
     }
     // Environ un match sur trois en direct (championnat et coupes), avec changements et consignes
     if (!coach.event && a.club && pendingLiveMatches(a).length > 0 && rng.chance(0.4)) {
@@ -156,6 +187,18 @@ const check = (label: string, ok: boolean) => {
     const changes = c.afterCareer!.log?.filter?.((x: { text: string }) => x.text.includes('🔄') || x.text.includes('👋')).length ?? 0;
     console.log(`  Bancs : ${changes} changement(s) d'entraîneur annoncés`);
     if (L) console.log(`  Carnet : ${L.seasons.length} saison(s), ${Object.keys(L.players).length} joueurs, ${Object.keys(L.h2h).length} adversaires, série record ${L.best.win} V / ${L.best.unbeaten} invaincu, ${L.cleanSheets} clean sheets, ${L.transfers.in} achats`);
+  }
+  {
+    const m = ac.mercato;
+    const news = m?.news ?? [];
+    console.log(`  Mercato : ${negotiations} négociations, ${signedMine} arrivées, ${bidsSeen} offres reçues, ${loans} prêt(s), ${news.length} transferts dans l'actualité, masse ${ac.club ? wageBill(ac.club) : 0}/${m?.wageBudget ?? 0}`);
+    check('mercato initialisé', !!m && m.wageBudget > 0);
+    check('négociations menées à terme', negotiations > 0 && signedMine > 0);
+    check('offres reçues pour tes joueurs', bidsSeen > 0);
+    check('actualité du mercato (transferts adverses)', news.some((x) => !x.mine));
+    check('masse salariale tenue', wageErrors === 0);
+    check('aucune négociation hors fenêtre', !m?.negotiation || windowInfo(ac).open);
+    check('prêtés rentrés en fin de saison', !ac.club || ac.week > 1 || ac.club.squad.every((p) => !p.loanFrom));
   }
   check('condition physique bornée', !ac.club || ac.club.squad.every((p) => (p.fitness ?? 100) >= 20 && (p.fitness ?? 100) <= 100));
   const json = serializeCareer(c);
