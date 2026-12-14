@@ -146,7 +146,9 @@ html.reduce-motion *::after {
 .deck-page > section:only-child {
   max-height: 100%;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* Pas de « contain » : si la carte n'a rien à faire défiler (hauteur non bornée),
+     le geste doit remonter à la page, sinon le contenu sous la carte devient inaccessible. */
+  overscroll-behavior-y: auto;
   scrollbar-width: none;
 }
 .deck-page > section:only-child::-webkit-scrollbar {
@@ -155,7 +157,7 @@ html.reduce-motion *::after {
 .stack-slot > section {
   max-height: 100%;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: auto;
   scrollbar-width: none;
 }
 .stack-slot > section::-webkit-scrollbar {
