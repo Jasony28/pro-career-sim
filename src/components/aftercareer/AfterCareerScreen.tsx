@@ -1,36 +1,33 @@
-import { useState } from 'react';
-import type { ReactNode } from 'react';
-import { Briefcase, Building2, ChevronsRight, ClipboardList, Crown, GraduationCap, Home, LogOut, Search, Shield, Trophy, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Briefcase, Building2, ChevronsRight, ClipboardList, Crown, Home, LogOut, Play, Search, Trophy, Users } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
-import type { AfterCareerState, Career, Mentality, MgmtClub, MgmtLeague, MgmtPlayer, TeamTalk } from '../../store/types';
+import type { AfterCareerState, Career } from '../../store/types';
 import { getClub } from '../../data/clubs';
 import { getLeague } from '../../data/leagues';
-import { DIPLOMAS, FORMATIONS, MENTALITIES, SCOUT_REGIONS, STADIUM_EXPANSIONS, TEAM_TALKS, TICKET_PRICES, UEFA_SEASON_COST, getDiploma } from '../../data/afterCareer';
+import { SCOUT_REGIONS, STADIUM_EXPANSIONS, TICKET_PRICES, getDiploma } from '../../data/afterCareer';
 import {
-  acceptNewJob,
   attendance,
   buyClub,
   clubPrice,
-  coachWeeklyWage,
   hireCoach,
   injectFunds,
   investInSquad,
   leaveMode,
-  nextDiploma,
   purchasableClubs,
   sellClub,
   setTicketPrice,
   startExpansion,
   strengthPointCost,
-  studyYear,
-  takeCoachJob,
 } from '../../engine/afterCareer';
 import { agentWindowOpen, answerOffer, careForClient, observeProspect, offerCommission, potentialRange, scoutRegion, signChance, signProspect } from '../../engine/agency';
-import { assignXI, autoSelect, buyPlayer, playerValue, rankOf, sellPlayer, sortedTable } from '../../engine/management';
+import { ensureCoach, myFixtureThisWeek, startCoachLiveMatch } from '../../engine/coachCareer';
+import { rankOf } from '../../engine/management';
 import { formatMoneyShort } from '../../engine/finance';
 import { Badge, Card, EmptyState, StatRow } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { ClubCrest } from '../ui/ClubCrest';
+import { CoachMode, coachBlocked } from './CoachMode';
+import { Chip, LeagueTable, MatchCard, Tabs } from './shared';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 const MODE_LABEL: Record<AfterCareerState['mode'], string> = { coach: 'Entraîneur', owner: 'Président', agent: 'Agent de joueurs' };
@@ -43,9 +40,16 @@ export function AfterCareerScreen() {
   const quitToMenu = useGameStore((s) => s.quitToMenu);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const ac = career?.afterCareer;
+  // Anciennes sauvegardes : crée le profil d'entraîneur 2.0.
+  const needsCoach = ac?.mode === 'coach' && !ac.coach;
+  useEffect(() => {
+    if (needsCoach) act((c) => void ensureCoach(c));
+  }, [needsCoach, act]);
   if (!career || !ac) return null;
   const name = `${career.player.firstName} ${career.player.lastName}`;
   const idle = (ac.mode === 'owner' && !ac.club) || (ac.mode === 'coach' && ac.unemployed);
+  const blocked = coachBlocked(ac) || (ac.mode === 'coach' && ac.unemployed && ac.jobOffers.length > 0);
+  const liveAvailable = ac.mode === 'coach' && !blocked && !!myFixtureThisWeek(ac);
 
   return (
     <div className="pt-safe pb-safe min-h-screen bg-gradient-to-b from-indigo-950/40 via-slate-950 to-slate-950">
@@ -59,10 +63,15 @@ export function AfterCareerScreen() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => advance(1)} icon={<ChevronsRight className="h-4 w-4" />} disabled={ac.mode === 'coach' && ac.unemployed && ac.jobOffers.length > 0}>
-              {idle ? 'Attendre une semaine' : 'Semaine suivante'}
+            {liveAvailable && (
+              <Button onClick={() => act((c, rng) => startCoachLiveMatch(c, rng))} icon={<Play className="h-4 w-4" />}>
+                Vivre le match
+              </Button>
+            )}
+            <Button variant={liveAvailable ? 'secondary' : 'primary'} onClick={() => advance(1)} icon={<ChevronsRight className="h-4 w-4" />} disabled={blocked}>
+              {idle ? 'Attendre une semaine' : liveAvailable ? 'Simuler la semaine' : 'Semaine suivante'}
             </Button>
-            <Button variant="secondary" onClick={() => advance(80)} disabled={ac.mode === 'coach' && ac.unemployed && ac.jobOffers.length > 0}>
+            <Button variant="secondary" onClick={() => advance(80)} disabled={blocked}>
               Jusqu'à la fin de saison
             </Button>
             <Button variant="ghost" onClick={() => setConfirmLeave(true)} icon={<LogOut className="h-4 w-4" />}>
@@ -104,25 +113,6 @@ export function AfterCareerScreen() {
 // ---------------------------------------------------------------------------
 // Éléments communs
 // ---------------------------------------------------------------------------
-
-function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ id: T; label: string }> }) {
-  return (
-    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-slate-900/90 p-1 scrollbar-thin">
-      {items.map((it) => (
-        <button
-          key={it.id}
-          type="button"
-          role="tab"
-          aria-selected={value === it.id}
-          onClick={() => onChange(it.id)}
-          className={`min-h-11 shrink-0 rounded-lg px-3 text-sm font-semibold transition-colors ${value === it.id ? 'bg-indigo-500 text-white' : 'text-slate-300 hover:bg-slate-700'}`}
-        >
-          {it.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function JournalCard({ ac }: { ac: AfterCareerState }) {
   return (
@@ -167,393 +157,6 @@ function HistoryCard({ ac }: { ac: AfterCareerState }) {
   );
 }
 
-function LeagueTable({ league, clubId }: { league: MgmtLeague; clubId: string }) {
-  const rows = sortedTable(league);
-  const n = rows.length;
-  return (
-    <div className="overflow-x-auto scrollbar-thin">
-      <table className="w-full min-w-[420px] text-sm">
-        <thead>
-          <tr className="text-xs text-slate-500">
-            <th className="py-1 text-left">#</th>
-            <th className="py-1 text-left">Club</th>
-            <th className="py-1 text-right">J</th>
-            <th className="py-1 text-right">G-N-P</th>
-            <th className="py-1 text-right">Diff.</th>
-            <th className="py-1 text-right">Pts</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={r.clubId} className={`border-t border-white/10 ${r.clubId === clubId ? 'bg-indigo-500/15 font-semibold' : ''}`}>
-              <td className={`py-1.5 ${i < 2 && !league.youth && league.tier > 1 ? 'text-emerald-300' : i >= n - 3 && !league.youth ? 'text-rose-300' : 'text-slate-400'}`}>{i + 1}</td>
-              <td className="py-1.5">{getClub(r.clubId).name}</td>
-              <td className="py-1.5 text-right">{r.played}</td>
-              <td className="py-1.5 text-right text-slate-400">
-                {r.won}-{r.drawn}-{r.lost}
-              </td>
-              <td className="py-1.5 text-right">{r.gf - r.ga > 0 ? `+${r.gf - r.ga}` : r.gf - r.ga}</td>
-              <td className="py-1.5 text-right font-bold">{r.points}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function nextFixture(ac: AfterCareerState): { opponentId: string; home: boolean; round: number } | null {
-  const league = ac.league;
-  const club = ac.club;
-  if (!league || !club) return null;
-  const round = ac.week - 2;
-  const f = league.fixtures.find((x) => x.round === round && (x.home === club.clubId || x.away === club.clubId));
-  if (!f) return null;
-  return { opponentId: f.home === club.clubId ? f.away : f.home, home: f.home === club.clubId, round };
-}
-
-function MatchCard({ ac }: { ac: AfterCareerState }) {
-  const next = nextFixture(ac);
-  const club = ac.club;
-  const cupThisWeek = ac.cups.filter((c) => c.alive && c.weeks[c.round] === ac.week);
-  return (
-    <Card title="Matchs" icon={<Shield className="h-4 w-4" />}>
-      {next && club ? (
-        <div className="flex items-center gap-3 rounded-xl bg-slate-950/60 p-3">
-          <ClubCrest club={getClub(club.clubId)} size={36} />
-          <div className="min-w-0 flex-1 text-center">
-            <p className="text-xs text-slate-400">Journée {next.round} · {next.home ? 'à domicile' : 'à l\'extérieur'}</p>
-            <p className="truncate font-semibold">{getClub(next.opponentId).name}</p>
-            <p className="text-xs text-slate-500">Force adverse {ac.league?.strengths[next.opponentId] ?? '—'}</p>
-          </div>
-          <ClubCrest club={getClub(next.opponentId)} size={36} />
-        </div>
-      ) : (
-        <p className="text-sm text-slate-400">{ac.week <= 2 ? 'Préparation estivale : le championnat débute bientôt.' : 'Pas de match de championnat cette semaine.'}</p>
-      )}
-      {cupThisWeek.map((c) => (
-        <p key={c.name} className="mt-2 rounded-lg bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
-          Cette semaine : {c.name}
-        </p>
-      ))}
-      {ac.lastMatch && (
-        <div className="mt-3 text-sm">
-          <p className="text-xs uppercase text-slate-500">Dernier match</p>
-          <p>
-            {ac.lastMatch.home ? 'vs' : '@'} {ac.lastMatch.opponent} : <b>{ac.lastMatch.score}</b>
-          </p>
-          {ac.lastMatch.scorers.length > 0 && <p className="text-xs text-slate-400">Buteurs : {ac.lastMatch.scorers.join(', ')}</p>}
-        </div>
-      )}
-      {ac.cups.length > 0 && (
-        <ul className="mt-3 space-y-1 text-xs">
-          {ac.cups.map((c) => (
-            <li key={c.name} className="flex justify-between gap-2 border-t border-white/10 pt-1">
-              <span className="text-slate-300">{c.name}</span>
-              <span className={c.won ? 'text-amber-300' : c.alive ? 'text-emerald-300' : 'text-slate-500'}>{c.won ? 'Vainqueur !' : c.alive ? `En lice (tour ${c.round + 1}/${c.weeks.length})` : 'Éliminé'}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Mode Entraîneur
-// ---------------------------------------------------------------------------
-
-type CoachTab = 'match' | 'squad' | 'market' | 'table' | 'club';
-
-function CoachMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
-  const [tab, setTab] = useState<CoachTab>('match');
-  if (ac.unemployed || !ac.club || !ac.league) return <JobOffers career={career} ac={ac} />;
-  const club = ac.club;
-  const league = ac.league;
-  return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <ClubCrest club={getClub(club.clubId)} size={44} />
-        <div>
-          <p className="text-xl font-black">
-            {getClub(club.clubId).name}
-            {league.youth ? ' U19' : ''}
-          </p>
-          <p className="text-sm text-slate-400">
-            {league.name} · {rankOf(league, club.clubId)}e · objectif top {club.objectiveRank} · confiance du conseil {Math.round(club.boardConfidence)}/100
-          </p>
-        </div>
-      </div>
-      <Tabs<CoachTab>
-        value={tab}
-        onChange={setTab}
-        items={[
-          { id: 'match', label: 'Match & tactique' },
-          { id: 'squad', label: 'Composition' },
-          { id: 'market', label: 'Mercato' },
-          { id: 'table', label: 'Classement' },
-          { id: 'club', label: 'Club & carrière' },
-        ]}
-      />
-      {tab === 'match' && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <MatchCard ac={ac} />
-          <TacticsCard club={club} />
-        </div>
-      )}
-      {tab === 'squad' && <LineupCard club={club} />}
-      {tab === 'market' && <MarketCard club={club} ac={ac} />}
-      {tab === 'table' && (
-        <Card title={league.name} icon={<Trophy className="h-4 w-4" />}>
-          <LeagueTable league={league} clubId={club.clubId} />
-        </Card>
-      )}
-      {tab === 'club' && <CoachClubCard career={career} ac={ac} />}
-    </>
-  );
-}
-
-function JobOffers({ career, ac }: { career: Career; ac: AfterCareerState }) {
-  const act = useGameStore((s) => s.afterCareerAct);
-  const next = nextDiploma(career.diplomas.level);
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Offres d'emploi" icon={<Briefcase className="h-4 w-4" />}>
-        {ac.jobOffers.length === 0 ? (
-          <EmptyState icon={<Briefcase className="h-6 w-6" />} title="Aucune offre pour l'instant">
-            Patiente quelques semaines ou complète tes diplômes : les clubs reviendront vers toi.
-          </EmptyState>
-        ) : (
-          <ul className="space-y-2">
-            {ac.jobOffers.map((o, i) => (
-              <li key={`${o.clubId}-${i}`} className="flex items-center gap-3 rounded-xl bg-slate-950/60 p-3">
-                <ClubCrest club={getClub(o.clubId)} size={36} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">
-                    {getClub(o.clubId).name}
-                    {o.youth ? ' — U19' : ''}
-                  </p>
-                  <p className="text-xs text-slate-400">
-                    {o.youth ? 'Championnat U19' : getLeague(o.leagueId).name} · salaire {formatMoneyShort(coachWeeklyWage(o.leagueId, o.youth))}/sem.
-                  </p>
-                </div>
-                <Button className="min-h-11 px-3 text-xs" onClick={() => act((c, rng) => (c.afterCareer?.club ? acceptNewJob(c, i, rng) : takeCoachJob(c, i, rng)))}>
-                  Signer
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-      <DiplomaCard career={career}>
-        {next && (
-          <Button variant="secondary" className="mt-3" disabled={career.finances.balance < UEFA_SEASON_COST} onClick={() => act((c, rng) => studyYear(c, rng))} icon={<GraduationCap className="h-4 w-4" />}>
-            Année de formation : {next.name} ({formatMoneyShort(UEFA_SEASON_COST)})
-          </Button>
-        )}
-      </DiplomaCard>
-    </div>
-  );
-}
-
-function DiplomaCard({ career, children }: { career: Career; children?: ReactNode }) {
-  return (
-    <Card title="Diplômes UEFA" icon={<GraduationCap className="h-4 w-4" />}>
-      <ol className="space-y-1.5 text-sm">
-        {DIPLOMAS.slice(1).map((d) => (
-          <li key={d.level} className={`flex justify-between gap-2 rounded-lg px-3 py-1.5 ${career.diplomas.level >= d.level ? 'bg-emerald-500/10 text-emerald-200' : 'bg-slate-950/60 text-slate-400'}`}>
-            <span>{d.name}</span>
-            <span className="text-xs">{d.access}</span>
-          </li>
-        ))}
-      </ol>
-      {children}
-    </Card>
-  );
-}
-
-function TacticsCard({ club }: { club: MgmtClub }) {
-  const act = useGameStore((s) => s.afterCareerAct);
-  const set = (fn: (c: MgmtClub) => void) =>
-    act((c) => {
-      if (c.afterCareer?.club) fn(c.afterCareer.club);
-    });
-  return (
-    <Card title="Tactique & causerie" icon={<ClipboardList className="h-4 w-4" />}>
-      <p className="mb-1 text-xs uppercase text-slate-500">Système</p>
-      <div className="mb-3 flex flex-wrap gap-1.5">
-        {FORMATIONS.map((f) => (
-          <Chip key={f.id} active={club.formation === f.id} onClick={() => set((c) => ((c.formation = f.id), autoSelect(c.squad, f.id)))}>
-            {f.name}
-          </Chip>
-        ))}
-      </div>
-      <p className="mb-1 text-xs uppercase text-slate-500">Mentalité</p>
-      <div className="mb-1 flex flex-wrap gap-1.5">
-        {(Object.keys(MENTALITIES) as Mentality[]).map((m) => (
-          <Chip key={m} active={club.mentality === m} onClick={() => set((c) => (c.mentality = m))}>
-            {MENTALITIES[m].label}
-          </Chip>
-        ))}
-      </div>
-      <p className="mb-3 text-xs text-slate-500">{MENTALITIES[club.mentality].description}</p>
-      <label className="mb-3 flex items-center gap-2 text-sm">
-        <input type="checkbox" className="h-4 w-4 accent-indigo-500" checked={club.pressing} onChange={(e) => set((c) => (c.pressing = e.target.checked))} />
-        Pressing haut <span className="text-xs text-slate-500">(plus d'occasions, plus de blessures)</span>
-      </label>
-      <p className="mb-1 text-xs uppercase text-slate-500">Causerie d'avant-match</p>
-      <div className="flex flex-wrap gap-1.5">
-        {(Object.keys(TEAM_TALKS) as TeamTalk[]).map((t) => (
-          <Chip key={t} active={club.talk === t} onClick={() => set((c) => (c.talk = t))}>
-            {TEAM_TALKS[t].label}
-          </Chip>
-        ))}
-      </div>
-      <p className="mt-1 text-xs text-slate-500">{TEAM_TALKS[club.talk].description}</p>
-    </Card>
-  );
-}
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={active} className={`min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors ${active ? 'bg-indigo-500 text-white' : 'bg-slate-700/70 text-slate-200 hover:bg-slate-600'}`}>
-      {children}
-    </button>
-  );
-}
-
-function LineupCard({ club }: { club: MgmtClub }) {
-  const act = useGameStore((s) => s.afterCareerAct);
-  const xi = assignXI(club.squad, club.formation, true);
-  const starters = club.squad.filter((p) => p.starter).length;
-  const toggle = (id: string) =>
-    act((c) => {
-      const p = c.afterCareer?.club?.squad.find((x) => x.id === id);
-      if (!p) return;
-      const count = c.afterCareer?.club?.squad.filter((x) => x.starter).length ?? 0;
-      if (!p.starter && count >= 11) return 'Déjà 11 titulaires : retire d\'abord un joueur.';
-      p.starter = !p.starter;
-    });
-  const sorted = [...club.squad].sort((a, b) => Number(b.starter) - Number(a.starter) || b.gen - a.gen);
-  return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-      <Card title={`Onze aligné (${club.formation})`} icon={<Users className="h-4 w-4" />} action={<Button variant="secondary" className="min-h-11 px-3 text-xs" onClick={() => act((c) => (c.afterCareer?.club ? (autoSelect(c.afterCareer.club.squad, c.afterCareer.club.formation), 'Meilleur onze sélectionné.') : ''))}>Auto</Button>}>
-        <ul className="space-y-1 text-sm">
-          {xi.map((x, i) => (
-            <li key={i} className="flex items-center justify-between gap-2 border-b border-white/10 py-1 last:border-0">
-              <span className="w-10 text-xs font-bold text-slate-500">{x.slot}</span>
-              <span className={`min-w-0 flex-1 truncate ${x.player && x.player.position !== x.slot ? 'text-amber-200' : ''}`}>{x.player?.name ?? '—'}</span>
-              <span className="font-semibold tabular-nums">{x.rating || '—'}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2 text-xs text-slate-500">En jaune : joueur hors de son poste naturel (malus). {starters}/11 titulaires choisis.</p>
-      </Card>
-      <Card title={`Effectif (${club.squad.length})`} icon={<Users className="h-4 w-4" />}>
-        <ul className="max-h-[560px] space-y-1 overflow-y-auto pr-1 scrollbar-thin">
-          {sorted.map((p) => (
-            <PlayerRow key={p.id} p={p}>
-              <Button variant={p.starter ? 'primary' : 'ghost'} className="min-h-11 px-2.5 text-xs" disabled={p.injuredWeeks > 0} onClick={() => toggle(p.id)}>
-                {p.starter ? 'Titulaire' : 'Remplaçant'}
-              </Button>
-            </PlayerRow>
-          ))}
-        </ul>
-      </Card>
-    </div>
-  );
-}
-
-function PlayerRow({ p, children }: { p: MgmtPlayer; children?: ReactNode }) {
-  return (
-    <li className="flex items-center gap-2 rounded-lg bg-slate-950/60 px-2.5 py-1.5 text-sm">
-      <span className="w-9 shrink-0 text-xs font-bold text-slate-400">{p.position}</span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">
-          {p.name}
-          {p.injuredWeeks > 0 && <span className="ml-1 text-xs text-rose-300">blessé {p.injuredWeeks} sem.</span>}
-        </p>
-        <p className="text-[11px] text-slate-500">
-          {p.age} ans · pot. {p.potential} · moral {Math.round(p.morale)} · {p.goals} but(s)
-        </p>
-      </div>
-      <span className="w-8 text-right text-base font-black tabular-nums">{p.gen}</span>
-      {children}
-    </li>
-  );
-}
-
-function MarketCard({ club, ac }: { club: MgmtClub; ac: AfterCareerState }) {
-  const act = useGameStore((s) => s.afterCareerAct);
-  const mid = Math.floor(ac.seasonWeeks / 2);
-  const open = ac.week <= 4 || (ac.week >= mid && ac.week <= mid + 2);
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Joueurs disponibles" icon={<Search className="h-4 w-4" />} action={<Badge className={open ? 'bg-emerald-500/20 text-emerald-200' : ''}>{open ? 'Mercato ouvert' : 'Mercato fermé'}</Badge>}>
-        <p className="mb-2 text-sm">
-          Budget transferts : <b>{formatMoneyShort(club.budget)}</b>
-        </p>
-        {club.market.length === 0 ? (
-          <p className="text-sm text-slate-400">La liste se renouvelle à chaque fenêtre de transferts.</p>
-        ) : (
-          <ul className="space-y-1">
-            {club.market.map((p) => (
-              <PlayerRow key={p.id} p={p}>
-                <Button className="min-h-11 px-2.5 text-xs" disabled={!open || p.fee > club.budget} onClick={() => act((c) => (c.afterCareer?.club ? buyPlayer(c.afterCareer.club, p.id) : ''))}>
-                  {formatMoneyShort(p.fee)}
-                </Button>
-              </PlayerRow>
-            ))}
-          </ul>
-        )}
-      </Card>
-      <Card title="Vendre" icon={<Users className="h-4 w-4" />}>
-        <ul className="max-h-[560px] space-y-1 overflow-y-auto pr-1 scrollbar-thin">
-          {[...club.squad]
-            .sort((a, b) => b.gen - a.gen)
-            .map((p) => (
-              <PlayerRow key={p.id} p={p}>
-                <Button variant="ghost" className="min-h-11 px-2.5 text-xs" disabled={!open} onClick={() => act((c, rng) => (c.afterCareer?.club ? sellPlayer(c.afterCareer.club, p.id, rng) : ''))}>
-                  ~{formatMoneyShort(playerValue(p.gen, p.age))}
-                </Button>
-              </PlayerRow>
-            ))}
-        </ul>
-      </Card>
-    </div>
-  );
-}
-
-function CoachClubCard({ career, ac }: { career: Career; ac: AfterCareerState }) {
-  const act = useGameStore((s) => s.afterCareerAct);
-  const club = ac.club;
-  const next = nextDiploma(career.diplomas.level);
-  if (!club || !ac.league) return null;
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Conseil d'administration" icon={<Building2 className="h-4 w-4" />}>
-        <StatRow label="Objectif" value={`Top ${club.objectiveRank}`} />
-        <StatRow label="Classement actuel" value={`${rankOf(ac.league, club.clubId)}e`} />
-        <StatRow label="Confiance" value={`${Math.round(club.boardConfidence)}/100`} hint={club.boardConfidence < 25 ? 'poste menacé' : undefined} />
-        <StatRow label="Salaire" value={`${formatMoneyShort(coachWeeklyWage(ac.league.leagueId, ac.league.youth))}/sem.`} />
-        <StatRow label="Saisons sur un banc" value={ac.seasonsManaged} />
-      </Card>
-      <DiplomaCard career={career}>
-        {next && (
-          <label className="mt-3 flex items-center gap-2 text-sm">
-            <input type="checkbox" className="h-4 w-4 accent-indigo-500" checked={ac.studying} onChange={(e) => act((c) => (c.afterCareer ? ((c.afterCareer.studying = e.target.checked), '') : ''))} />
-            Suivre la {next.name} cette saison ({formatMoneyShort(UEFA_SEASON_COST)}, validée en fin de saison)
-          </label>
-        )}
-      </DiplomaCard>
-      {ac.jobOffers.length > 0 && (
-        <div className="lg:col-span-2">
-          <JobOffers career={career} ac={ac} />
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Mode Président

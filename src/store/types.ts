@@ -1016,6 +1016,14 @@ export interface MgmtPlayer {
   injuredWeeks: number;
   goals: number;
   apps: number;
+  /** Entraîneur 2.0 : condition physique (0–100), forme (note moyenne récente), passes décisives. */
+  fitness?: number;
+  form?: number;
+  assists?: number;
+  /** Joueur formé au club (centre de formation ou promu par l'entraîneur). */
+  homegrown?: boolean;
+  /** Ne prolongera pas : quitte le club en fin de saison. */
+  leaving?: boolean;
 }
 
 export interface MgmtFixture {
@@ -1186,6 +1194,137 @@ export interface AfterCareerState {
   /** Formation UEFA suivie pendant la saison. */
   studying: boolean;
   seasonsManaged: number;
+  /** Entraîneur 2.0 (créé à la volée pour les anciennes sauvegardes). */
+  coach?: CoachProfile;
+}
+
+// ---------------------------------------------------------------------------
+// Entraîneur 2.0 : profil, entraînement, staff, vestiaire, match en direct, sélection
+// ---------------------------------------------------------------------------
+
+export type CoachPhilosophy = 'possession' | 'counter' | 'gegenpress' | 'lowblock' | 'youth';
+export type CoachSkill = 'tactics' | 'motivation' | 'development' | 'management' | 'scouting';
+export type TrainingFocus = 'balanced' | 'physical' | 'tactical' | 'technical' | 'recovery' | 'youth';
+export type TrainingIntensity = 'light' | 'normal' | 'hard';
+export type StaffRole = 'assistant' | 'fitness' | 'youth' | 'scout' | 'analyst';
+export type HalftimeChoice = 'keep' | 'push' | 'protect' | 'rally' | 'calm';
+
+export interface CoachStats {
+  matches: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+}
+
+export type CoachObjectiveKind = 'cup' | 'youth' | 'goals' | 'conceded' | 'unbeaten_home';
+
+export interface CoachObjective {
+  kind: CoachObjectiveKind;
+  label: string;
+  target: number;
+  /** Indice de la coupe visée (kind = cup). */
+  cupIndex?: number;
+}
+
+export interface CoachEventOption {
+  id: string;
+  label: string;
+  hint: string;
+}
+
+export interface CoachEvent {
+  uid: string;
+  kind: string;
+  title: string;
+  text: string;
+  playerId?: string;
+  clubId?: string;
+  amount?: number;
+  nation?: string;
+  options: CoachEventOption[];
+}
+
+export interface CoachLiveEvent {
+  minute: number;
+  side: 'me' | 'opp';
+  kind: 'goal' | 'chance' | 'save' | 'yellow' | 'injury' | 'info';
+  text: string;
+}
+
+export interface CoachLiveMatch {
+  phase: 'half' | 'full';
+  competition: string;
+  opponentId: string;
+  home: boolean;
+  myStrength: number;
+  oppStrength: number;
+  myGoals: number;
+  oppGoals: number;
+  /** Identifiants des buteurs de ton équipe (dans l'ordre). */
+  scorerIds: string[];
+  events: CoachLiveEvent[];
+  possession: number;
+  shots: [number, number];
+  halftime: HalftimeChoice | null;
+  /** Homme du match (fin de rencontre). */
+  motm: string | null;
+}
+
+export interface CoachClubSpell {
+  clubId: string;
+  youth: boolean;
+  from: number;
+  to: number | null;
+  matches: number;
+  wins: number;
+  trophies: number;
+}
+
+export interface NationalTeamJob {
+  nation: string;
+  since: number;
+  matches: number;
+  wins: number;
+  tournaments: string[];
+}
+
+export interface CoachProfile {
+  philosophy: CoachPhilosophy | null;
+  /** Réputation d'entraîneur (0–100) : offres, salaire, sélection. */
+  reputation: number;
+  skills: Record<CoachSkill, number>;
+  skillPoints: number;
+  stats: CoachStats;
+  seasonStats: CoachStats;
+  awards: string[];
+  /** Contrat avec le club actuel. */
+  contractYears: number;
+  wageMult: number;
+  training: { focus: TrainingFocus; intensity: TrainingIntensity };
+  /** Cohésion du groupe (0–100). */
+  cohesion: number;
+  staff: Partial<Record<StaffRole, number>>;
+  objectives: CoachObjective[];
+  event: CoachEvent | null;
+  live: CoachLiveMatch | null;
+  captainId: string | null;
+  autoRotate: boolean;
+  /** Bonus/malus ponctuel appliqué au prochain match (conférence de presse, piques…). */
+  nextMatchMod: number;
+  promises: Array<{ playerId: string; until: number }>;
+  national: NationalTeamJob | null;
+  spells: CoachClubSpell[];
+  /** Résumé de la dernière semaine d'entraînement. */
+  report: string[];
+  /** Série en cours (V = victoires, N = nuls, D = défaites) : 5 derniers matchs. */
+  lastResults: Array<'W' | 'D' | 'L'>;
+  homeUnbeaten: boolean;
+  /** Jeune du centre en attente de décision (événement « pépite »). */
+  pendingYouth?: MgmtPlayer;
+  /** Journée limite d'une promesse de résultats faite au président. */
+  boardPromise?: number;
 }
 
 // ---------------------------------------------------------------------------

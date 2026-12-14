@@ -316,6 +316,8 @@ export const useGameStore = create<GameState>()((set, get) => {
           const startYear = ac.year;
           advanceAfterCareer(c, rng);
           if (c.afterCareer && c.afterCareer.year !== startYear) break;
+          // Entraîneur : un événement du vestiaire attend une réponse.
+          if (c.afterCareer?.coach?.event) break;
         }
       });
     },

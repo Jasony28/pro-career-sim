@@ -70,10 +70,17 @@ export function generateSquad(clubId: string, strength: number, youth: boolean, 
 // Composition
 // ---------------------------------------------------------------------------
 
+/** Malus d'un joueur émoussé (condition physique < 75). */
+export function fitnessPenalty(player: MgmtPlayer): number {
+  const f = player.fitness ?? 100;
+  return f >= 75 ? 0 : Math.round((75 - f) / 6);
+}
+
 function fit(player: MgmtPlayer, slot: Position): number {
-  if (player.position === slot) return player.gen;
-  if (getPositionInfo(player.position).group === getPositionInfo(slot).group) return player.gen - 4;
-  return player.gen - 12;
+  const base = player.gen - fitnessPenalty(player);
+  if (player.position === slot) return base;
+  if (getPositionInfo(player.position).group === getPositionInfo(slot).group) return base - 4;
+  return base - 12;
 }
 
 /** Affecte des joueurs aux postes de la formation (glouton, meilleur ajustement d'abord). */
@@ -212,6 +219,9 @@ export interface MatchSetup {
   mentality: MgmtClub['mentality'];
   formation: string;
   pressing: boolean;
+  /** Philosophie de l'entraîneur (multiplicateurs de buts marqués / encaissés). */
+  forMult?: number;
+  againstMult?: number;
 }
 
 /** Score d'un match entre deux forces (avantage du terrain pour l'équipe à domicile). */
@@ -223,8 +233,8 @@ export function simulateScore(home: number, away: number, rng: Rng, homeSetup?: 
     if (!setup) return;
     const m = MENTALITIES[setup.mentality];
     const f = getFormation(setup.formation);
-    const forMult = m.forMult * (1 + f.attack) * (setup.pressing ? 1.06 : 1);
-    const againstMult = m.againstMult * (1 - f.defense) * (setup.pressing ? 1.04 : 1);
+    const forMult = m.forMult * (1 + f.attack) * (setup.pressing ? 1.06 : 1) * (setup.forMult ?? 1);
+    const againstMult = m.againstMult * (1 - f.defense) * (setup.pressing ? 1.04 : 1) * (setup.againstMult ?? 1);
     if (isHome) {
       lh *= forMult;
       la *= againstMult;
@@ -272,8 +282,8 @@ export interface RoundOutcome {
   home: boolean;
 }
 
-/** Joue une journée de championnat. `myStrength` remplace la force du club géré. */
-export function playLeagueRound(league: MgmtLeague, round: number, myClubId: string, myStrength: number, setup: MatchSetup | undefined, rng: Rng): RoundOutcome {
+/** Joue une journée de championnat. `myStrength` remplace la force du club géré ; `forced` impose le score de ton match (joué en direct). */
+export function playLeagueRound(league: MgmtLeague, round: number, myClubId: string, myStrength: number, setup: MatchSetup | undefined, rng: Rng, forced?: { myGoals: number; oppGoals: number }): RoundOutcome {
   const out: RoundOutcome = { myFixture: null, myGoals: 0, oppGoals: 0, opponentId: null, home: false };
   for (const f of league.fixtures) {
     if (f.round !== round || f.hg !== null) continue;
@@ -281,7 +291,8 @@ export function playLeagueRound(league: MgmtLeague, round: number, myClubId: str
     const mineAway = f.away === myClubId;
     const hs = mineHome ? myStrength : (league.strengths[f.home] ?? 60) + rng.normal(0, 1.5);
     const as = mineAway ? myStrength : (league.strengths[f.away] ?? 60) + rng.normal(0, 1.5);
-    const [hg, ag] = simulateScore(hs, as, rng, mineHome ? setup : undefined, mineAway ? setup : undefined);
+    let [hg, ag] = simulateScore(hs, as, rng, mineHome ? setup : undefined, mineAway ? setup : undefined);
+    if (forced && (mineHome || mineAway)) [hg, ag] = mineHome ? [forced.myGoals, forced.oppGoals] : [forced.oppGoals, forced.myGoals];
     f.hg = hg;
     f.ag = ag;
     record(league, f.home, f.away, hg, ag);
@@ -352,37 +363,77 @@ export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number
 
 const SCORER_WEIGHT: Record<string, number> = { ATT: 5, MIL: 2, DEF: 0.6, GK: 0 };
 
-/** Met à jour l'effectif après un match de ton club ; renvoie les buteurs. */
-export function afterMatchSquad(club: MgmtClub, goals: number, result: 'win' | 'draw' | 'loss', rng: Rng): string[] {
-  const xi = assignXI(club.squad, club.formation, true)
+const ASSIST_WEIGHT: Record<string, number> = { ATT: 3, MIL: 4, DEF: 1, GK: 0.1 };
+
+export interface AfterMatchOptions {
+  /** Buteurs imposés (match joué en direct). */
+  scorerIds?: string[];
+  /** Usure physique supplémentaire (philosophie, intensité). */
+  fatigue?: number;
+  /** Multiplicateur du risque de blessure. */
+  injuryMult?: number;
+  /** Buts encaissés (note des défenseurs). */
+  conceded?: number;
+}
+
+/** Tire un buteur du onze, pondéré par le poste. */
+export function pickScorer(xi: MgmtPlayer[], rng: Rng): MgmtPlayer | null {
+  const weights = xi.map((p) => SCORER_WEIGHT[getPositionInfo(p.position).group] ?? 1);
+  if (xi.length === 0 || weights.every((w) => w === 0)) return null;
+  return rng.weighted(xi, weights);
+}
+
+/** Onze effectivement aligné (titulaires valides, complété si besoin). */
+export function fieldedXI(club: MgmtClub): MgmtPlayer[] {
+  return assignXI(club.squad, club.formation, true)
     .map((x) => x.player)
     .filter((p): p is MgmtPlayer => !!p);
+}
+
+/** Met à jour l'effectif après un match de ton club ; renvoie les buteurs. */
+export function afterMatchSquad(club: MgmtClub, goals: number, result: 'win' | 'draw' | 'loss', rng: Rng, opts: AfterMatchOptions = {}): string[] {
+  const xi = fieldedXI(club);
   const scorers: string[] = [];
+  const scorerPlayers: MgmtPlayer[] = [];
   for (let g = 0; g < goals; g++) {
-    const weights = xi.map((p) => SCORER_WEIGHT[getPositionInfo(p.position).group] ?? 1);
-    if (weights.every((w) => w === 0)) break;
-    const p = rng.weighted(xi, weights);
+    const forcedId = opts.scorerIds?.[g];
+    const p = (forcedId ? club.squad.find((x) => x.id === forcedId) : null) ?? pickScorer(xi, rng);
+    if (!p) break;
     p.goals++;
+    scorerPlayers.push(p);
     scorers.push(p.name.split(' ').slice(-1)[0] ?? p.name);
+    const mates = xi.filter((m) => m.id !== p.id);
+    if (mates.length > 0 && rng.chance(0.75)) {
+      const a = rng.weighted(mates, mates.map((m) => ASSIST_WEIGHT[getPositionInfo(m.position).group] ?? 1));
+      a.assists = (a.assists ?? 0) + 1;
+    }
   }
   const delta = result === 'win' ? 4 : result === 'loss' ? -4 : 0;
   const ids = new Set(xi.map((p) => p.id));
+  const conceded = opts.conceded ?? 0;
   for (const p of club.squad) {
     if (p.injuredWeeks > 0) p.injuredWeeks--;
     if (ids.has(p.id)) {
       p.apps++;
       p.morale = clamp(p.morale + delta + (club.talk === 'demand' && p.morale < 55 ? -3 : 0), 10, 100);
-      if (rng.chance(club.pressing ? 0.03 : 0.02)) p.injuredWeeks = rng.int(1, 6);
+      p.fitness = clamp((p.fitness ?? 100) - (10 + (opts.fatigue ?? 0) + (club.pressing ? 3 : 0)), 20, 100);
+      const tired = (p.fitness ?? 100) < 55 ? 1.8 : 1;
+      if (rng.chance((club.pressing ? 0.03 : 0.02) * (opts.injuryMult ?? 1) * tired)) p.injuredWeeks = rng.int(1, 6);
+      // Note du match (forme) : résultat, buts, solidité défensive.
+      const group = getPositionInfo(p.position).group;
+      const goalsBy = scorerPlayers.filter((s) => s.id === p.id).length;
+      const rating = clamp(6.2 + (result === 'win' ? 0.6 : result === 'loss' ? -0.6 : 0) + goalsBy * 0.9 + ((group === 'DEF' || group === 'GK') && conceded === 0 ? 0.6 : 0) - ((group === 'DEF' || group === 'GK') ? conceded * 0.25 : 0) + rng.normal(0, 0.45), 3.5, 10);
+      p.form = Math.round(((p.form ?? 6.5) * 0.6 + rating * 0.4) * 10) / 10;
     } else p.morale = clamp(p.morale - (p.gen >= club.strength ? 1.2 : 0.3) + delta * 0.25, 10, 100);
   }
   return scorers;
 }
 
 /** Joueurs disponibles au mercato, adaptés au niveau du club. */
-export function generateMarket(club: MgmtClub, youth: boolean, rng: Rng): MgmtMarketPlayer[] {
+export function generateMarket(club: MgmtClub, youth: boolean, rng: Rng, count = 10): MgmtMarketPlayer[] {
   const nation = countryOfClub(club.clubId);
   const out: MgmtMarketPlayer[] = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < count; i++) {
     const age = youth ? rng.int(16, 18) : rng.int(19, 31);
     const gen = club.strength + rng.int(-6, 7);
     const pos = rng.pick(SQUAD_TEMPLATE);
@@ -417,14 +468,29 @@ export function sellPlayer(club: MgmtClub, playerId: string, rng: Rng): string {
   return `${p.name} est vendu ${fee.toLocaleString('fr-FR')} €.`;
 }
 
+export interface AgeSquadOptions {
+  /** Chance qu'un joueur en fin de contrat (non prolongé par l'entraîneur) re-signe de lui-même. */
+  renewChance?: number;
+  /** Bonus de potentiel des recrues du centre de formation. */
+  intakeBonus?: number;
+  /** Nombre de recrues supplémentaires du centre. */
+  extraIntake?: number;
+}
+
 /** Fin de saison de l'effectif : vieillissement, progression, contrats, centre de formation. */
-export function ageSquad(club: MgmtClub, youth: boolean, rng: Rng): string[] {
+export function ageSquad(club: MgmtClub, youth: boolean, rng: Rng, opts: AgeSquadOptions = {}): string[] {
   const notes: string[] = [];
   const keep: MgmtPlayer[] = [];
   for (const p of club.squad) {
     p.age++;
     p.goals = 0;
     p.apps = 0;
+    p.assists = 0;
+    p.fitness = 100;
+    if (p.leaving) {
+      notes.push(`${p.name} quitte le club en fin de contrat.`);
+      continue;
+    }
     const room = p.potential - p.gen;
     if (p.age <= 23) p.gen = clamp(p.gen + Math.round(room * rng.float(0.2, 0.45)), 30, p.potential);
     else if (p.age <= 29) p.gen = clamp(p.gen + rng.int(0, room > 0 ? 2 : 0), 30, p.potential);
@@ -439,7 +505,7 @@ export function ageSquad(club: MgmtClub, youth: boolean, rng: Rng): string[] {
       continue;
     }
     if (p.contractYears <= 0) {
-      if (p.gen >= club.strength - 3 && p.age <= 32) {
+      if (p.gen >= club.strength - 3 && p.age <= 32 && rng.chance(opts.renewChance ?? 1)) {
         p.contractYears = rng.int(2, 4);
         p.weeklyWage = playerWage(p.gen);
       } else {
@@ -452,11 +518,13 @@ export function ageSquad(club: MgmtClub, youth: boolean, rng: Rng): string[] {
   club.squad = keep;
   // Centre de formation : 2 à 4 jeunes
   const nation = countryOfClub(club.clubId);
-  const intake = rng.int(2, 4);
+  const intake = rng.int(2, 4) + (opts.extraIntake ?? 0);
   for (let i = 0; i < intake; i++) {
     const p = generateMgmtPlayer(rng, nation, rng.pick(SQUAD_TEMPLATE), club.strength - rng.int(8, 14), youth ? 16 : 17);
-    p.potential = clamp(p.potential + rng.int(0, 8), p.gen, 94);
+    p.potential = clamp(p.potential + rng.int(0, 8) + (opts.intakeBonus ?? 0), p.gen, 94);
+    p.homegrown = true;
     club.squad.push(p);
+    notes.push(`Centre de formation : ${p.name} (${p.position}, ${p.age} ans, GEN ${p.gen}) intègre le groupe.`);
   }
   // Compléter jusqu'à 22 joueurs
   while (club.squad.length < 22) club.squad.push(generateMgmtPlayer(rng, nation, rng.pick(SQUAD_TEMPLATE), club.strength + rng.int(-5, 2), youth ? rng.int(16, 18) : rng.int(20, 30)));
