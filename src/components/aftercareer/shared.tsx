@@ -162,3 +162,42 @@ export function PlayerRow({ p, children }: { p: MgmtPlayer; children?: ReactNode
     </li>
   );
 }
+
+export function Meter({ value, max = 100, tone = 'bg-indigo-400', label }: { value: number; max?: number; tone?: string; label?: ReactNode }) {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  return (
+    <div>
+      {label && <div className="mb-1 flex justify-between text-xs text-slate-400">{label}</div>}
+      <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+        <div className={`h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function fitnessTone(f: number): string {
+  return f >= 80 ? 'bg-emerald-400' : f >= 60 ? 'bg-amber-400' : 'bg-rose-400';
+}
+
+export function FormStrip({ results }: { results: Array<'W' | 'D' | 'L'> }) {
+  if (results.length === 0) return <span className="text-xs text-slate-500">—</span>;
+  return (
+    <span className="inline-flex gap-1">
+      {results.map((r, i) => (
+        <span key={i} className={`grid h-6 w-6 place-items-center rounded-md text-[11px] font-black ${r === 'W' ? 'bg-emerald-500/25 text-emerald-200' : r === 'D' ? 'bg-slate-600/40 text-slate-200' : 'bg-rose-500/25 text-rose-200'}`}>
+          {r === 'W' ? 'V' : r === 'D' ? 'N' : 'D'}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function Overlay({ children }: { children: ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center">
+      <div role="dialog" aria-modal="true" className="pb-safe max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl">
+        {children}
+      </div>
+    </div>
+  );
+}

@@ -1,34 +1,20 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Briefcase, Building2, ChevronsRight, ClipboardList, Crown, Home, LogOut, Play, Search, Settings, Trophy, UserRound, Users, Wallet } from 'lucide-react';
+import { Briefcase, ChevronsRight, ClipboardList, Home, LogOut, Play, Search, Settings, Trophy, UserRound, Users, Wallet } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import type { AfterCareerState, Career } from '../../store/types';
 import { getClub } from '../../data/clubs';
-import { getLeague } from '../../data/leagues';
-import { SCOUT_REGIONS, STADIUM_EXPANSIONS, TICKET_PRICES, getDiploma } from '../../data/afterCareer';
-import {
-  attendance,
-  buyClub,
-  clubPrice,
-  hireCoach,
-  injectFunds,
-  investInSquad,
-  leaveMode,
-  purchasableClubs,
-  sellClub,
-  setTicketPrice,
-  startExpansion,
-  strengthPointCost,
-} from '../../engine/afterCareer';
+import { SCOUT_REGIONS, getDiploma } from '../../data/afterCareer';
+import { leaveMode } from '../../engine/afterCareer';
+import { ensureOwner } from '../../engine/ownerCareer';
 import { agentWindowOpen, answerOffer, careForClient, observeProspect, offerCommission, potentialRange, scoutRegion, signChance, signProspect } from '../../engine/agency';
 import { ensureCoach, myFixtureThisWeek, startCoachLiveMatch } from '../../engine/coachCareer';
-import { rankOf } from '../../engine/management';
 import { formatMoneyShort } from '../../engine/finance';
-import { Badge, Card, EmptyState, StatRow } from '../ui/Card';
+import { Badge, Card, EmptyState } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { ClubCrest } from '../ui/ClubCrest';
 import { CoachMode, coachBlocked } from './CoachMode';
-import { Chip, LeagueTable, MatchCard, Tabs } from './shared';
+import { OwnerMode, ownerBlocked } from './OwnerMode';
+import { Tabs } from './shared';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useUiStore } from '../layout/uiStore';
 import { SettingsDrawer } from '../layout/SettingsDrawer';
@@ -64,11 +50,16 @@ export function AfterCareerScreen() {
   useEffect(() => {
     if (needsCoach) act((c) => void ensureCoach(c));
   }, [needsCoach, act]);
+  // Anciennes sauvegardes : crée le profil de président 2.0 (et un vrai effectif).
+  const needsOwner = ac?.mode === 'owner' && !!ac.club && !ac.owner;
+  useEffect(() => {
+    if (needsOwner) act((c, rng) => void ensureOwner(c, rng));
+  }, [needsOwner, act]);
   if (!career || !ac) return null;
   const name = `${career.player.firstName} ${career.player.lastName}`;
   const idle = (ac.mode === 'owner' && !ac.club) || (ac.mode === 'coach' && ac.unemployed);
   const lifePending = career.pendingEvents.length > 0;
-  const blocked = coachBlocked(ac) || lifePending || (ac.mode === 'coach' && ac.unemployed && ac.jobOffers.length > 0);
+  const blocked = coachBlocked(ac) || ownerBlocked(ac) || lifePending || (ac.mode === 'coach' && ac.unemployed && ac.jobOffers.length > 0);
   const liveAvailable = ac.mode === 'coach' && !blocked && !!myFixtureThisWeek(ac);
   const unread = career.inbox.filter((m) => !m.read).length;
   const tabs: Array<{ id: AfterTab; label: string; icon: ReactNode; badge?: number }> = [
@@ -111,7 +102,7 @@ export function AfterCareerScreen() {
           <Button variant="secondary" className="min-h-10 shrink-0 px-3 text-xs" onClick={() => advance(80)} disabled={blocked}>
             Fin de saison
           </Button>
-          {lifePending && <span className="self-center text-xs text-amber-300">Une décision t'attend.</span>}
+          {(lifePending || ownerBlocked(ac)) && <span className="self-center text-xs text-amber-300">Une décision t'attend.</span>}
         </div>
       </header>
       <main className="flex min-h-0 flex-1 flex-col">
@@ -243,172 +234,6 @@ function HistoryCard({ ac }: { ac: AfterCareerState }) {
   );
 }
 
-
-// ---------------------------------------------------------------------------
-// Mode Président
-// ---------------------------------------------------------------------------
-
-type OwnerTab = 'dashboard' | 'stadium' | 'sport' | 'table';
-
-function OwnerMode({ career, ac }: { career: Career; ac: AfterCareerState }) {
-  const [tab, setTab] = useState<OwnerTab>('dashboard');
-  const act = useGameStore((s) => s.afterCareerAct);
-  if (!ac.club || !ac.league) {
-    const clubs = purchasableClubs(career);
-    return (
-      <Card title="Racheter un club" icon={<Crown className="h-4 w-4" />}>
-        <p className="mb-3 text-sm text-slate-400">Ton patrimoine : {formatMoneyShort(career.finances.balance)}. Voici les clubs les plus prestigieux à ta portée.</p>
-        {clubs.length === 0 ? (
-          <EmptyState icon={<Crown className="h-6 w-6" />} title="Aucun club à ta portée">
-            Il te faut davantage de patrimoine : essaie d'abord le métier d'agent ou d'entraîneur.
-          </EmptyState>
-        ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {clubs.map((id) => (
-              <li key={id} className="flex items-center gap-3 rounded-xl bg-slate-950/60 p-3">
-                <ClubCrest club={getClub(id)} size={36} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{getClub(id).name}</p>
-                  <p className="text-xs text-slate-400">
-                    {getLeague(getClub(id).leagueId).name} · prestige {getClub(id).prestige}
-                  </p>
-                </div>
-                <Button className="min-h-11 px-3 text-xs" onClick={() => act((c, rng) => buyClub(c, id, rng))}>
-                  {formatMoneyShort(clubPrice(id))}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-    );
-  }
-  const club = ac.club;
-  const league = ac.league;
-  return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <ClubCrest club={getClub(club.clubId)} size={44} />
-        <div>
-          <p className="text-xl font-black">{getClub(club.clubId).name}</p>
-          <p className="text-sm text-slate-400">
-            Président · {league.name} · {rankOf(league, club.clubId)}e · force {club.strength}
-          </p>
-        </div>
-      </div>
-      <Tabs<OwnerTab>
-        value={tab}
-        onChange={setTab}
-        items={[
-          { id: 'dashboard', label: 'Tableau de bord' },
-          { id: 'stadium', label: 'Stade & billetterie' },
-          { id: 'sport', label: 'Entraîneur & recrutement' },
-          { id: 'table', label: 'Classement' },
-        ]}
-      />
-      {tab === 'dashboard' && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Finances du club" icon={<Building2 className="h-4 w-4" />}>
-            <StatRow label="Trésorerie" value={formatMoneyShort(club.balance)} />
-            <StatRow label="Prix d'achat" value={formatMoneyShort(club.purchasePrice)} />
-            <StatRow label="Humeur des supporters" value={`${Math.round(club.fanMood)}/100`} />
-            <StatRow label="Affluence attendue" value={`${attendance(club).toLocaleString('fr-FR')} / ${club.stadiumCapacity.toLocaleString('fr-FR')}`} />
-            <div className="mt-3 flex flex-wrap gap-2">
-              {[1_000_000, 5_000_000].map((amount) => (
-                <Button key={amount} variant="secondary" className="min-h-11 px-3 text-xs" disabled={career.finances.balance < amount} onClick={() => act((c) => injectFunds(c, amount))}>
-                  Injecter {formatMoneyShort(amount)}
-                </Button>
-              ))}
-              <Button variant="danger" className="min-h-11 px-3 text-xs" onClick={() => act((c) => sellClub(c))}>
-                Revendre le club
-              </Button>
-            </div>
-          </Card>
-          <MatchCard ac={ac} />
-        </div>
-      )}
-      {tab === 'stadium' && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Billetterie" icon={<Users className="h-4 w-4" />}>
-            <p className="mb-2 text-sm text-slate-400">Un billet cher remplit les caisses mais vide les tribunes et agace les supporters.</p>
-            <div className="flex flex-wrap gap-1.5">
-              {TICKET_PRICES.map((p) => (
-                <Chip key={p} active={club.ticketPrice === p} onClick={() => act((c) => setTicketPrice(c, p))}>
-                  {p} €
-                </Chip>
-              ))}
-            </div>
-            <p className="mt-2 text-sm">
-              Recette estimée par match : <b>{formatMoneyShort(attendance(club) * club.ticketPrice)}</b>
-            </p>
-          </Card>
-          <Card title="Agrandissement du stade" icon={<Building2 className="h-4 w-4" />} action={<Badge>{club.stadiumCapacity.toLocaleString('fr-FR')} places</Badge>}>
-            {club.expansion ? (
-              <p className="text-sm text-amber-200">
-                Travaux en cours : +{club.expansion.seats.toLocaleString('fr-FR')} places, fin dans {club.expansion.weeksLeft} semaine(s).
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {STADIUM_EXPANSIONS.map((e, i) => (
-                  <li key={e.label} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 px-3 py-2 text-sm">
-                    <span>
-                      {e.label} <span className="text-xs text-slate-500">+{e.seats.toLocaleString('fr-FR')} places · {e.weeks} sem.</span>
-                    </span>
-                    <Button className="min-h-11 px-2.5 text-xs" disabled={club.balance < e.seats * e.costPerSeat} onClick={() => act((c) => startExpansion(c, i))}>
-                      {formatMoneyShort(e.seats * e.costPerSeat)}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </div>
-      )}
-      {tab === 'sport' && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Entraîneur" icon={<ClipboardList className="h-4 w-4" />}>
-            {club.hiredCoach && (
-              <p className="mb-3 text-sm">
-                En poste : <b>{club.hiredCoach.name}</b> (note {club.hiredCoach.rating}, {formatMoneyShort(club.hiredCoach.weeklyWage)}/sem.)
-              </p>
-            )}
-            <p className="mb-1 text-xs uppercase text-slate-500">Candidats disponibles</p>
-            <ul className="space-y-2">
-              {club.coachCandidates.map((c, i) => (
-                <li key={c.name} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 px-3 py-2 text-sm">
-                  <span>
-                    {c.name} <span className="text-xs text-slate-500">note {c.rating} · {formatMoneyShort(c.weeklyWage)}/sem.</span>
-                  </span>
-                  <Button variant="secondary" className="min-h-11 px-2.5 text-xs" disabled={club.hiredCoach?.name === c.name} onClick={() => act((k) => hireCoach(k, i))}>
-                    Embaucher
-                  </Button>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-xs text-slate-500">Un entraîneur mieux noté que la force de l'effectif le fait progresser chaque saison.</p>
-          </Card>
-          <Card title="Budget recrutement" icon={<Users className="h-4 w-4" />}>
-            <p className="text-sm">
-              Force de l'effectif : <b>{club.strength}</b>. Un point supplémentaire coûte <b>{formatMoneyShort(strengthPointCost(club.strength))}</b> (mercato d'été et d'hiver).
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {[1, 2, 3].map((n) => (
-                <Button key={n} className="min-h-11 px-3 text-xs" disabled={club.balance < strengthPointCost(club.strength) * n} onClick={() => act((c) => investInSquad(c, n))}>
-                  +{n} ({formatMoneyShort(strengthPointCost(club.strength) * n)})
-                </Button>
-              ))}
-            </div>
-          </Card>
-        </div>
-      )}
-      {tab === 'table' && (
-        <Card title={league.name} icon={<Trophy className="h-4 w-4" />}>
-          <LeagueTable league={league} clubId={club.clubId} />
-        </Card>
-      )}
-    </>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Mode Agent

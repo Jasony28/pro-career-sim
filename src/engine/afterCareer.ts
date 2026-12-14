@@ -1,4 +1,4 @@
-import type { AfterCareerMode, AfterCareerState, Career, DiplomaLevel, MgmtClub, MgmtCoachHire, MgmtKnockout } from '../store/types';
+import type { AfterCareerMode, AfterCareerState, Career, DiplomaLevel, MgmtClub, MgmtKnockout } from '../store/types';
 import { CLUBS, getClub } from '../data/clubs';
 import { getLeague, NATIONAL_CUPS } from '../data/leagues';
 import { DIPLOMAS, getDiploma, STADIUM_EXPANSIONS, UEFA_COURSE_MIN_AGE, UEFA_SEASON_COST } from '../data/afterCareer';
@@ -43,8 +43,24 @@ import {
 } from './coachCareer';
 import { getPhilosophy } from '../data/coach';
 import { weeklyAfterLife, yearlyAfterLife } from './afterLife';
+import {
+  addLedger,
+  cupPrize,
+  endSeasonOwner,
+  ensureOwner,
+  injuryMultiplier,
+  maybeOwnerEvent,
+  ownerAgeOptions,
+  ownerMatchStrength,
+  ownerSetup,
+  recordOwnerResult,
+  refreshOwnerMarket,
+  sellOwnedClub,
+  setupClubForOwner,
+  startOwnerSeason,
+  weeklyOwnerClub,
+} from './ownerCareer';
 import { clamp, Rng } from './random';
-import { generatePersonName } from './squad';
 import { clubLeagueId } from './world';
 
 // ============================================================================
@@ -153,6 +169,10 @@ function baseState(career: Career, mode: AfterCareerMode): AfterCareerState {
     unemployed: false,
     studying: false,
     seasonsManaged: prev?.seasonsManaged ?? 0,
+    // Profils conservés d'une aventure à l'autre (compétences, réputation, palmarès).
+    coach: prev?.coach,
+    owner: prev?.owner,
+    lifeInit: prev?.lifeInit,
   };
 }
 
@@ -207,7 +227,7 @@ function startManagedSeason(career: Career, ac: AfterCareerState, leagueId: stri
   cups.push(createKnockout(cupName, 'cup', spread(5, 5)));
   if (europe && !youth) cups.push(createKnockout(europe === 'ucl' ? 'Ligue des Champions' : 'Ligue Europa', 'europe', spread(8, 5)));
   ac.cups = cups;
-  if (ac.mode === 'owner') club.coachCandidates = coachCandidates(club, rng);
+  if (ac.mode === 'owner') startOwnerSeason(career, ac, rng);
   log(ac, `Saison ${ac.year} : ${league.name}. Objectif du conseil : top ${club.objectiveRank}.${europe && !youth ? ` Qualifié pour la ${europe === 'ucl' ? 'Ligue des Champions' : 'Ligue Europa'} !` : ''}`, 'neutral');
   if (ac.mode === 'coach') {
     const coach = ensureCoach(career);
@@ -296,15 +316,6 @@ export function cheapestClubPrice(): number {
   return CLUBS.reduce((m, c) => Math.min(m, clubPrice(c.id)), Number.POSITIVE_INFINITY);
 }
 
-function coachCandidates(club: MgmtClub, rng: Rng): MgmtCoachHire[] {
-  const nation = getLeague(getClub(club.clubId).leagueId).countryCode;
-  return [0, 1, 2].map((i) => {
-    const n = generatePersonName(nation, rng);
-    const rating = clamp(Math.round(club.strength - 8 + i * 8 + rng.int(-4, 4)), 40, 95);
-    return { name: `${n.firstName} ${n.lastName}`, rating, weeklyWage: Math.round((800 * Math.pow(1.09, rating - 50)) / 100) * 100 };
-  });
-}
-
 /** Rachat d'un club. */
 export function buyClub(career: Career, clubId: string, rng: Rng): string {
   const price = clubPrice(clubId);
@@ -321,9 +332,12 @@ export function buyClub(career: Career, clubId: string, rng: Rng): string {
   ac.mode = 'owner';
   ac.club = club;
   ac.week = 1;
+  ac.league = null;
   career.afterCareer = ac;
+  const hadProfile = !!ac.owner;
+  ensureOwner(career, rng);
+  if (hadProfile) setupClubForOwner(ac, rng);
   startManagedSeason(career, ac, leagueId, false, initialEurope(career, leagueId, clubId), rng);
-  club.hiredCoach = club.coachCandidates[0] ?? null;
   const text = `Tu rachètes ${getClub(clubId).name} pour ${price.toLocaleString('fr-FR')} € !`;
   log(ac, text, 'good');
   return text;
@@ -393,34 +407,6 @@ export function startExpansion(career: Career, index: number): string {
   return `Travaux lancés : ${def.label} (+${def.seats.toLocaleString('fr-FR')} places, ${def.weeks} semaines).`;
 }
 
-export function hireCoach(career: Career, index: number): string {
-  const club = career.afterCareer?.club;
-  const c = club?.coachCandidates[index];
-  if (!club || !c) return '';
-  club.hiredCoach = c;
-  club.boardConfidence = clamp(club.boardConfidence + 5, 0, 100);
-  return `${c.name} (note ${c.rating}) est le nouvel entraîneur.`;
-}
-
-/** Coût d'un point de force supplémentaire pour l'effectif (recrutement). */
-export function strengthPointCost(strength: number): number {
-  return Math.round((400_000 * Math.pow(1.18, strength - 55)) / 10_000) * 10_000;
-}
-
-/** Investit dans le recrutement : la force de l'effectif augmente. */
-export function investInSquad(career: Career, points: number): string {
-  const ac = career.afterCareer;
-  const club = ac?.club;
-  if (!ac || !club) return '';
-  const cost = strengthPointCost(club.strength) * points;
-  if (club.balance < cost) return 'Trésorerie du club insuffisante.';
-  if (ac.week > 4 && !(ac.week >= Math.floor(ac.seasonWeeks / 2) && ac.week <= Math.floor(ac.seasonWeeks / 2) + 2)) return 'Le mercato est fermé.';
-  club.balance -= cost;
-  club.strength = Math.min(95, club.strength + points);
-  if (ac.league) ac.league.strengths[club.clubId] = club.strength;
-  return `Recrutement réalisé : force de l'effectif ${club.strength} (−${cost.toLocaleString('fr-FR')} €).`;
-}
-
 /** Injecte de l'argent personnel dans la trésorerie du club. */
 export function injectFunds(career: Career, amount: number): string {
   const ac = career.afterCareer;
@@ -428,8 +414,11 @@ export function injectFunds(career: Career, amount: number): string {
   if (!ac || !club) return '';
   if (career.finances.balance < amount) return 'Patrimoine personnel insuffisant.';
   career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: `Apport au club ${getClub(club.clubId).shortName}`, amount: -amount, category: 'investissement' });
-  if (ac.mode === 'owner') club.balance += amount;
-  else club.budget += amount;
+  if (ac.mode === 'owner') {
+    club.balance += amount;
+    const o = ensureOwner(career);
+    if (o) o.injected += amount;
+  } else club.budget += amount;
   return `${amount.toLocaleString('fr-FR')} € injectés dans le club.`;
 }
 
@@ -440,35 +429,22 @@ export function attendance(club: MgmtClub): number {
   return Math.round(Math.min(club.stadiumCapacity, demand));
 }
 
-function ownerWeeklyFinances(ac: AfterCareerState, homeMatch: boolean): number {
-  const club = ac.club;
-  const league = ac.league;
-  if (!club || !league) return 0;
-  const l = getLeague(league.leagueId);
-  const tv = (l.tier === 1 ? 160_000 : l.tier === 2 ? 35_000 : 9_000) * l.wealth;
-  const sponsor = getClub(club.clubId).prestige * 600;
-  const gate = homeMatch ? attendance(club) * club.ticketPrice : 0;
-  const wages = 45_000 * Math.pow(1.13, club.strength - 60) * l.wageFactor;
-  const coach = club.hiredCoach?.weeklyWage ?? 0;
-  const net = Math.round(tv + sponsor + gate - wages - coach);
-  club.balance += net;
-  return net;
-}
-
 // ---------------------------------------------------------------------------
 // Semaine
 // ---------------------------------------------------------------------------
 
-function myStrengthFor(career: Career, ac: AfterCareerState): number {
+function myStrengthFor(career: Career, ac: AfterCareerState, oppStrength?: number): number {
   const club = ac.club;
   if (!club) return 50;
-  if (ac.mode === 'owner') return club.strength + ((club.hiredCoach?.rating ?? 55) - 65) / 8;
-  return coachMatchStrength(career, ac);
+  if (ac.mode === 'owner') return ownerMatchStrength(ac, oppStrength);
+  return coachMatchStrength(career, ac, oppStrength);
 }
 
 function setupFor(ac: AfterCareerState): MatchSetup | undefined {
   const club = ac.club;
-  if (!club || ac.mode !== 'coach') return undefined;
+  if (!club) return undefined;
+  if (ac.mode === 'owner') return ownerSetup(ac);
+  if (ac.mode !== 'coach') return undefined;
   return coachSetup(ac);
 }
 
@@ -485,6 +461,8 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
   const coach = ac.mode === 'coach' ? ensureCoach(career) : null;
   // Un événement du vestiaire, un match en direct ou un événement de vie en attente bloque la semaine.
   if (coach && (coach.event || coach.live?.phase === 'half')) return [];
+  const owner = ac.mode === 'owner' && ac.club ? ensureOwner(career, rng) : null;
+  if (owner?.event) return [];
   if (career.pendingEvents.length > 0) return [];
   if (coach?.live) coach.live = opts.forced ? coach.live : null;
   const push = (n: Note) => {
@@ -499,20 +477,21 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
     const league = ac.league;
     const round = ac.week - 2;
     if (coach && coach.autoRotate && !opts.forced) rotateSquad(club);
-    const fx = coach ? myFixtureThisWeek(ac) : null;
-    const strength = coach ? coachMatchStrength(career, ac, fx ? league.strengths[fx.opponentId] : undefined) : myStrengthFor(career, ac);
+    const fx = myFixtureThisWeek(ac);
+    const strength = myStrengthFor(career, ac, fx ? league.strengths[fx.opponentId] : undefined);
     const setup = setupFor(ac);
-    const philo = getPhilosophy(coach?.philosophy);
+    const philo = getPhilosophy(coach?.philosophy ?? owner?.coach?.philosophy);
     const matchOpts = coach
       ? { fatigue: (philo?.fatigue ?? 0) + (coach.training.intensity === 'hard' ? 2 : 0), injuryMult: (coach.training.focus === 'physical' ? 0.75 : 1) * (1 - staffLevel(ac, 'fitness') * 0.15) }
-      : {};
+      : { fatigue: philo?.fatigue ?? 0, injuryMult: injuryMultiplier(ac) };
     let homeMatch = false;
     if (round >= 1 && round <= league.rounds) {
       const r = playLeagueRound(league, round, club.clubId, strength, setup, rng, opts.forced);
       if (r.opponentId) {
         homeMatch = r.home;
         const outcome = r.myGoals > r.oppGoals ? 'win' : r.myGoals < r.oppGoals ? 'loss' : 'draw';
-        const scorers = ac.mode === 'coach' ? afterMatchSquad(club, r.myGoals, outcome, rng, { ...matchOpts, scorerIds: opts.forced?.scorerIds, conceded: r.oppGoals }) : [];
+        const scorers = afterMatchSquad(club, r.myGoals, outcome, rng, { ...matchOpts, scorerIds: opts.forced?.scorerIds, conceded: r.oppGoals });
+        if (owner) recordOwnerResult(ac, r.myGoals, r.oppGoals);
         if (coach) {
           recordCoachResult(ac, r.myGoals, r.oppGoals, r.home);
           for (const n of checkPromises(ac, round)) push(n);
@@ -538,11 +517,16 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
     for (const cup of ac.cups) {
       const res = playKnockout(cup, ac.week, strength, setup, league.countryCode, club.clubId, league.youth, rng);
       if (!res) continue;
-      if (coach) {
-        const [mine, theirs] = res.score.split(' ')[0]?.split('–').map(Number) ?? [0, 0];
-        recordCoachResult(ac, mine ?? 0, theirs ?? 0, false);
-        afterMatchSquad(club, mine ?? 0, res.won ? 'win' : 'loss', rng, { ...matchOpts, conceded: theirs ?? 0 });
+      const [mine, theirs] = res.score.split(' ')[0]?.split('–').map(Number) ?? [0, 0];
+      if (coach) recordCoachResult(ac, mine ?? 0, theirs ?? 0, false);
+      if (owner) {
+        recordOwnerResult(ac, mine ?? 0, theirs ?? 0);
+        if (res.won) {
+          const prize = cupPrize(ac, cup.kind, cup.round, res.trophy);
+          addLedger(ac, 'prizes', prize);
+        }
       }
+      if (coach || owner) afterMatchSquad(club, mine ?? 0, res.won ? 'win' : 'loss', rng, { ...matchOpts, conceded: theirs ?? 0 });
       push({ text: res.text, tone: res.trophy ? 'good' : res.won ? 'good' : 'bad' });
       if (res.trophy) {
         ac.trophies.push(`${cup.name} ${ac.year}`);
@@ -551,7 +535,11 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
       }
     }
     if (ac.mode === 'owner') {
-      ownerWeeklyFinances(ac, homeMatch);
+      for (const n of weeklyOwnerClub(career, ac, homeMatch ? attendance(club) : null, rng)) push(n);
+      if (ac.week === Math.floor(ac.seasonWeeks / 2)) {
+        refreshOwnerMarket(ac, rng);
+        push({ text: 'Mercato d\'hiver ouvert : ta cellule de recrutement a ciblé de nouveaux joueurs.', tone: 'neutral' });
+      }
       if (club.expansion) {
         club.expansion.weeksLeft--;
         if (club.expansion.weeksLeft <= 0) {
@@ -560,7 +548,10 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
           club.expansion = null;
         }
       }
-      if (club.balance < -5_000_000) push({ text: 'Trésorerie du club dans le rouge : injecte des fonds ou réduis la voilure.', tone: 'bad' });
+      if (owner && !owner.event) {
+        owner.event = maybeOwnerEvent(career, ac, rng);
+        if (owner.event) push({ text: `Décision : ${owner.event.title}.`, tone: 'neutral' });
+      }
     } else {
       // Salaire de l'entraîneur (et de sélectionneur)
       // Salaire net d'impôts (pays du club).
@@ -682,11 +673,12 @@ export function endAfterSeason(career: Career, rng: Rng): Note[] {
         if (ac.jobOffers.length > 0) push({ text: `Tes résultats attirent l'attention : ${ac.jobOffers.length} club(s) te veulent.`, tone: 'good' });
       } else ac.jobOffers = [];
     } else {
-      // Président : progression de l'effectif selon l'entraîneur
-      const coach = club.hiredCoach?.rating ?? 55;
-      // Un entraîneur meilleur que l'effectif le fait progresser ; l'usure et les départs le tirent vers le bas.
-      club.strength = clamp(Math.round(club.strength + (coach - club.strength) / 6 + rng.int(-2, 0)), 40, 95);
-      club.coachCandidates = coachCandidates(club, rng);
+      // Président : bilan financier et sportif, puis l'effectif vieillit (centre de formation).
+      const trophiesWon = (rank === 1 ? 1 : 0) + ac.cups.filter((c) => c.won).length;
+      const promoted = nextLeague !== league.leagueId && ladder.indexOf(nextLeague) < idx;
+      const relegated = nextLeague !== league.leagueId && ladder.indexOf(nextLeague) > idx;
+      for (const n2 of endSeasonOwner(career, rank, trophiesWon, promoted, relegated, rng)) push(n2);
+      for (const text of ageSquad(club, false, rng, ownerAgeOptions(ac))) push({ text, tone: 'neutral' });
       club.fanMood = clamp(club.fanMood + (club.objectiveRank - rank) * 2, 5, 100);
     }
     ac.year++;
@@ -713,17 +705,7 @@ export function acceptNewJob(career: Career, offerIndex: number, rng: Rng): stri
 
 /** Revend le club (président) : valeur actuelle + trésorerie. */
 export function sellClub(career: Career): string {
-  const ac = career.afterCareer;
-  const club = ac?.club;
-  if (!ac || !club || ac.mode !== 'owner') return '';
-  const value = Math.round((400_000 * Math.pow(1.22, club.strength - 50) * (0.7 + club.fanMood / 200)) / 100_000) * 100_000 + Math.max(0, club.balance);
-  career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: `Revente de ${getClub(club.clubId).name}`, amount: value, category: 'investissement' });
-  ac.history.push({ year: ac.year, label: `${getClub(club.clubId).name} — revendu`, detail: `${value.toLocaleString('fr-FR')} € (acheté ${club.purchasePrice.toLocaleString('fr-FR')} €)` });
-  ac.club = null;
-  ac.league = null;
-  ac.cups = [];
-  ac.lastMatch = null;
-  return `Club revendu ${value.toLocaleString('fr-FR')} €.`;
+  return sellOwnedClub(career);
 }
 
 /** Abandonne le mode en cours pour en choisir un autre. */
@@ -733,6 +715,10 @@ export function leaveMode(career: Career): string {
   if (ac.mode === 'owner' && ac.club) return 'Revends d\'abord ton club.';
   if (ac.mode === 'agent' && ac.agency) ac.history.push({ year: ac.year, label: `${ac.agency.name} — fermeture`, detail: `${ac.agency.deals} transferts, ${ac.agency.earnings.toLocaleString('fr-FR')} € de commissions` });
   if (ac.mode === 'coach') closeSpell(ac);
+  if (ac.coach) {
+    ac.coach.event = null;
+    ac.coach.live = null;
+  }
   if (ac.mode === 'coach' && ac.club && ac.league && !ac.unemployed) ac.history.push({ year: ac.year, label: `${getClub(ac.club.clubId).name} — démission`, detail: `${rankOf(ac.league, ac.club.clubId)}e au moment du départ` });
   career.afterCareer = { ...ac, active: false, club: null, league: null, cups: [], agency: null, lastMatch: null, jobOffers: [], unemployed: false };
   return 'Tu tournes la page : choisis une nouvelle aventure.';

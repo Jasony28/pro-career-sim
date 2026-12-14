@@ -1198,6 +1198,101 @@ export interface AfterCareerState {
   coach?: CoachProfile;
   /** Vie privée branchée sur l'après-carrière (messagerie de joueur archivée). */
   lifeInit?: boolean;
+  /** Président 2.0 (créé à la volée pour les anciennes sauvegardes). */
+  owner?: OwnerProfile;
+}
+
+// ---------------------------------------------------------------------------
+// Président 2.0
+// ---------------------------------------------------------------------------
+
+export type OwnerFacility = 'training' | 'academy' | 'medical' | 'scouting' | 'commercial';
+export type OwnerSkill = 'negotiation' | 'marketing' | 'vision' | 'charisma';
+export type SponsorSlot = 'shirt' | 'kit' | 'stadium';
+export type LedgerKey = 'tv' | 'gate' | 'sponsors' | 'merch' | 'prizes' | 'sales' | 'wages' | 'coach' | 'facilities' | 'purchases' | 'loan' | 'other';
+export type OwnerAmbition = 'title' | 'europe' | 'top_half' | 'survival';
+
+export interface OwnerSponsor {
+  slot: SponsorSlot;
+  brand: string;
+  weekly: number;
+  years: number;
+  /** Prime par trophée remporté. */
+  bonus: number;
+}
+
+export interface OwnerSponsorOffer extends OwnerSponsor {
+  id: string;
+}
+
+export interface OwnerCoach {
+  name: string;
+  age: number;
+  rating: number;
+  weeklyWage: number;
+  philosophy: CoachPhilosophy;
+  contractYears: number;
+  /** Relation avec toi (0–100). */
+  relation: number;
+  /** Capacité à faire progresser les jeunes (0–5). */
+  development: number;
+  seasons: number;
+}
+
+export interface OwnerLoan {
+  principal: number;
+  weeklyRepayment: number;
+  weeksLeft: number;
+}
+
+export type OwnerObjectiveKind = 'rank' | 'profit' | 'youth' | 'cup' | 'attendance' | 'facility';
+
+export interface OwnerObjective {
+  kind: OwnerObjectiveKind;
+  label: string;
+  target: number;
+  /** Valeur de départ (infrastructures). */
+  base?: number;
+}
+
+export interface OwnerProfile {
+  /** Prestige de président dans le monde du football (0–100). */
+  reputation: number;
+  /** Cote de popularité auprès des supporters (0–100). */
+  popularity: number;
+  skills: Record<OwnerSkill, number>;
+  skillPoints: number;
+  facilities: Record<OwnerFacility, number>;
+  building: { facility: OwnerFacility; weeksLeft: number } | null;
+  sponsors: OwnerSponsor[];
+  sponsorOffers: OwnerSponsorOffer[];
+  coach: OwnerCoach | null;
+  coachCandidates: OwnerCoach[];
+  /** Ambition fixée à l'entraîneur pour la saison. */
+  ambition: OwnerAmbition;
+  ledger: Record<LedgerKey, number>;
+  lastLedger: Record<LedgerKey, number> | null;
+  /** Apports personnels de la saison (exclus du fair-play financier). */
+  injected: number;
+  ffpWarnings: number;
+  /** Interdiction de recruter (en nombre de fenêtres de mercato). */
+  transferBan: number;
+  loan: OwnerLoan | null;
+  objectives: OwnerObjective[];
+  event: CoachEvent | null;
+  /** Part du capital détenue (%). */
+  share: number;
+  listed: string[];
+  stats: CoachStats;
+  seasonStats: CoachStats;
+  lastResults: Array<'W' | 'D' | 'L'>;
+  awards: string[];
+  report: string[];
+  valueHistory: Array<{ year: number; value: number }>;
+  seasonsOwned: number;
+  /** Matchs à domicile joués et affluence cumulée (taux de remplissage). */
+  homeGames: number;
+  fillSum: number;
 }
 
 // ---------------------------------------------------------------------------

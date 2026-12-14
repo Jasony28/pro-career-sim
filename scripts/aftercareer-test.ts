@@ -1,7 +1,8 @@
 // Teste les trois modes d'après-carrière : npx tsx scripts/aftercareer-test.ts [saisons]
 import { createCareer } from '../src/engine/careerFactory';
 import { retireCareer } from '../src/engine/awards';
-import { acceptNewJob, advanceAfterCareer, beginAfterCareer, buyClub, hireCoach, investInSquad, purchasableClubs, takeCoachJob } from '../src/engine/afterCareer';
+import { acceptNewJob, advanceAfterCareer, beginAfterCareer, buyClub, purchasableClubs, sellClub, takeCoachJob } from '../src/engine/afterCareer';
+import { answerOwnerEvent, clubValuation, hireOwnerCoach, ledgerNet, ownerBid, signSponsor, spendOwnerSkill, takeLoan, toggleListed, transferWindowOpen, upgradeFacility } from '../src/engine/ownerCareer';
 import { answerOffer, observeProspect, scoutRegion, signProspect } from '../src/engine/agency';
 import { rankOf } from '../src/engine/management';
 import { answerCoachEvent, bidForPlayer, ensureCoach, finishCoachLiveMatch, hireStaff, myFixtureThisWeek, setPhilosophy, setTraining, spendSkillPoint, startCoachLiveMatch } from '../src/engine/coachCareer';
@@ -112,16 +113,83 @@ const check = (label: string, ok: boolean) => {
   check('clubs achetables avec 30 M€', options.length > 0);
   buyClub(c, options[0]!, rng);
   const ac = c.afterCareer!;
-  hireCoach(c, 2);
+  const o = ac.owner!;
+  check('profil de président créé', !!o);
+  check('vrai effectif au rachat', ac.club!.squad.length >= 22);
+  check('entraîneur en place et sponsors', !!o.coach && o.sponsors.length === 3);
+  check('candidats entraîneurs', o.coachCandidates.length === 4);
+  hireOwnerCoach(c, 2);
+  check('nouvel entraîneur embauché', !!o.coach && o.coach.contractYears >= 2);
   const startStrength = ac.club!.strength;
+  const startValue = clubValuation(ac);
+  const kinds = new Set<string>();
+  let events = 0;
+  let buys = 0;
+  let upgrades = 0;
+  let sponsorsSigned = 0;
   runSeasons(c, rng, (k) => {
     const a = k.afterCareer!;
-    if (a.week === 2 && a.club && a.club.balance > 5_000_000) investInSquad(k, 1);
-    if (a.week === 1 && a.club) hireCoach(k, 2);
+    const ow = a.owner;
+    if (!a.club || !ow) return;
+    // Décisions de président : on varie les réponses
+    let g = 0;
+    while (ow.event && g++ < 3) {
+      kinds.add(ow.event.kind);
+      events++;
+      const opts = ow.event.options;
+      const opt = ow.event.kind === 'investor' ? 'refuse' : opts[rng.int(0, opts.length - 1)]!.id;
+      answerOwnerEvent(k, opt, rng);
+    }
+    if (!k.afterCareer?.club) return;
+    if (a.week === 2) {
+      for (const off of [...ow.sponsorOffers]) if (ow.sponsorOffers.some((x) => x.id === off.id)) {
+        signSponsor(k, off.id);
+        sponsorsSigned++;
+      }
+      if (!ow.building) {
+        const f = (['training', 'academy', 'medical', 'scouting', 'commercial'] as const).find((x) => ow.facilities[x] < 5);
+        if (f && upgradeFacility(k, f).startsWith('Chantier')) upgrades++;
+      }
+      while (ow.skillPoints > 0) spendOwnerSkill(k, rng.pick(['negotiation', 'marketing', 'vision', 'charisma'] as const));
+    }
+    if (transferWindowOpen(a) && a.club.balance > 20_000_000 && a.club.market.length > 0 && a.week % 2 === 0) {
+      const best = [...a.club.market].sort((x, y) => y.gen - x.gen)[0]!;
+      if (ownerBid(k, best.id, 0.9, rng).includes('signe')) buys++;
+    }
+    if (a.week === 3 && ow.listed.length === 0) {
+      const old = [...a.club.squad].sort((x, y) => y.age - x.age)[0];
+      if (old) toggleListed(k, old.id);
+    }
   });
-  console.log(`  ${getClub(ac.club!.clubId).name} : force ${startStrength} → ${ac.club!.strength}, trésorerie ${ac.club!.balance.toLocaleString('fr-FR')} €, ${ac.league!.name} ${rankOf(ac.league!, ac.club!.clubId)}e`);
+  const club = ac.club!;
+  console.log(`  ${getClub(club.clubId).name} : force ${startStrength} → ${club.strength}, trésorerie ${club.balance.toLocaleString('fr-FR')} €, ${ac.league!.name} ${rankOf(ac.league!, club.clubId)}e`);
+  console.log(`  Valeur ${startValue.toLocaleString('fr-FR')} → ${clubValuation(ac).toLocaleString('fr-FR')} € · popularité ${Math.round(o.popularity)} · réputation ${o.reputation} · ${o.stats.wins}V/${o.stats.matches}`);
+  console.log(`  Installations ${JSON.stringify(o.facilities)} · compétences ${JSON.stringify(o.skills)} · distinctions ${o.awards.join(', ') || '—'}`);
+  console.log(`  ${events} décisions (${[...kinds].join(', ')}), ${buys} achats, ${upgrades} chantiers, ${sponsorsSigned} sponsors signés`);
+  if (o.lastLedger) console.log(`  Dernier exercice : ${ledgerNet(o.lastLedger).toLocaleString('fr-FR')} € (${Object.entries(o.lastLedger).map(([key, v]) => `${key} ${Math.round(v / 1000)}k`).join(', ')})`);
   console.log('  Historique :', ac.history.map((h) => `${h.year} ${h.detail}`).join(' | '));
   check('le club joue ses saisons', ac.history.length >= seasons - 1);
+  check('des décisions de président tombent', events >= seasons);
+  check('les infrastructures progressent', upgrades >= 1);
+  check('le grand livre est tenu', !!o.lastLedger && o.lastLedger.tv > 0 && o.lastLedger.wages < 0);
+  check(`effectif cohérent (${club.squad.length})`, club.squad.length >= 18 && club.squad.length <= 32);
+  check('valeur du club calculée', clubValuation(ac) > 0);
+  // Emprunt et sauvegarde
+  takeLoan(c, 0);
+  check('emprunt accordé', !!o.loan);
+  const round = parseSave(serializeCareer(c));
+  check('sauvegarde président relue', round.career.afterCareer?.owner?.facilities.training === o.facilities.training);
+  const before = c.finances.balance;
+  sellClub(c);
+  check('revente du club', !ac.club && c.finances.balance > before && ac.owner!.skills !== undefined);
+  // Ancienne sauvegarde : club sans effectif ni profil
+  const old = retiredCareer(14, 30_000_000, 0);
+  beginAfterCareer(old, 'owner', rng);
+  buyClub(old, purchasableClubs(old)[0]!, rng);
+  old.afterCareer!.owner = undefined;
+  old.afterCareer!.club!.squad = [];
+  advanceAfterCareer(old, rng);
+  check('ancienne sauvegarde président migrée', !!old.afterCareer!.owner && old.afterCareer!.club!.squad.length >= 22);
 }
 
 // --- Agent
