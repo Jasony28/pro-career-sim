@@ -1,4 +1,4 @@
-import type { Career, MgmtClub, MgmtFixture, MgmtKnockout, MgmtLeague, MgmtMarketPlayer, MgmtPlayer, MgmtRow, Position } from '../store/types';
+import type { EuropeGroup, EuropeGroupRow, Career, MgmtClub, MgmtFixture, MgmtKnockout, MgmtLeague, MgmtMarketPlayer, MgmtPlayer, MgmtRow, Position } from '../store/types';
 import { CLUBS, getClub } from '../data/clubs';
 import { getLeague, LEAGUES } from '../data/leagues';
 import { getFormation, MENTALITIES } from '../data/afterCareer';
@@ -335,6 +335,129 @@ export function createKnockout(name: string, kind: MgmtKnockout['kind'], weeks: 
   return { name, kind, weeks, round: 0, alive: true, results: [], won: false };
 }
 
+// ---------------------------------------------------------------------------
+// Coupes d'Europe : phase de groupes puis aller-retour
+// ---------------------------------------------------------------------------
+
+/** 6 journées de groupe, huitièmes, quarts et demies en aller-retour, finale sèche. */
+export const EUROPE_MATCHES = 13;
+const KO_TIERS = ['Huitièmes', 'Quarts', 'Demi-finale'];
+
+export interface CupStage {
+  kind: 'group' | 'leg1' | 'leg2' | 'single';
+  label: string;
+  /** Journée de groupe (1 à 6). */
+  md?: number;
+  /** Tour à élimination (0 : huitièmes… 3 : finale). */
+  tier?: number;
+}
+
+/** Étape d'une coupe pour un index de match donné. */
+export function cupStage(cup: MgmtKnockout, r = cup.round): CupStage {
+  if (cup.format === 'groups') {
+    if (r < 6) return { kind: 'group', label: `Groupe · J${r + 1}`, md: r + 1 };
+    if (r >= 12) return { kind: 'single', label: 'Finale', tier: 3 };
+    const tier = Math.floor((r - 6) / 2);
+    const leg2 = (r - 6) % 2 === 1;
+    return { kind: leg2 ? 'leg2' : 'leg1', label: `${KO_TIERS[tier] ?? 'Tour'} (${leg2 ? 'retour' : 'aller'})`, tier };
+  }
+  const names = cup.kind === 'europe' ? EUROPE_ROUND_NAMES : CUP_ROUND_NAMES;
+  return { kind: 'single', label: names[Math.min(r + (names.length - cup.weeks.length), names.length - 1)] ?? `Tour ${r + 1}`, tier: r };
+}
+
+/** Tours franchis (objectifs, primes) : pour l'Europe, sortir des poules compte pour un. */
+export function cupProgress(cup: MgmtKnockout): number {
+  if (cup.format !== 'groups') return cup.won ? cup.weeks.length : cup.round;
+  if (cup.won) return 5;
+  if (cup.round < 6) return 0;
+  return 1 + Math.floor((cup.round - 6) / 2);
+}
+
+/** Libellé d'un objectif de coupe selon le format. */
+export function cupTargetLabel(cup: MgmtKnockout, target: number): string {
+  if (cup.format !== 'groups') return `franchir ${target} tour(s)`;
+  return target <= 1 ? 'sortir de la phase de groupes' : target === 2 ? 'atteindre les quarts de finale' : target === 3 ? 'atteindre les demi-finales' : 'atteindre la finale';
+}
+
+function emptyGroupRow(clubId: string): EuropeGroupRow {
+  return { clubId, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
+}
+
+export function sortedGroup(g: EuropeGroup): EuropeGroupRow[] {
+  return [...g.table].sort((a, b) => b.pts - a.pts || b.gf - b.ga - (a.gf - a.ga) || b.gf - a.gf);
+}
+
+/** Tirage d'un groupe : trois clubs étrangers de pays différents (un cador, un égal, un plus faible). */
+export function createEuropeCup(name: string, weeks: number[], myClubId: string, myStrength: number, countryCode: string, rng: Rng): MgmtKnockout {
+  const used = new Set<string>([countryCode]);
+  const clubs = [myClubId];
+  for (const offset of [7, 1, -5]) {
+    const pool = CLUBS.filter((c) => !clubs.includes(c.id) && !used.has(getLeague(c.leagueId).countryCode) && c.prestige >= 55 && !getLeague(c.leagueId).exotic && getLeague(c.leagueId).tier === 1);
+    const scored = pool.map((c) => ({ c, d: Math.abs(c.avgGen - (myStrength + offset)) })).sort((a, b) => a.d - b.d).slice(0, 6);
+    const pick = scored.length > 0 ? rng.pick(scored).c : rng.pick(CLUBS.filter((c) => !clubs.includes(c.id)));
+    clubs.push(pick.id);
+    used.add(getLeague(pick.leagueId).countryCode);
+  }
+  // Double aller-retour à 4 : (0-1, 2-3), (2-0, 3-1), (0-3, 1-2), puis les matchs retour.
+  const pairs: Array<Array<[number, number]>> = [
+    [[0, 1], [2, 3]],
+    [[2, 0], [3, 1]],
+    [[0, 3], [1, 2]],
+  ];
+  const fixtures: EuropeGroup['fixtures'] = [];
+  pairs.forEach((md, i) => {
+    for (const [h, a] of md) fixtures.push({ md: i + 1, home: clubs[h]!, away: clubs[a]!, hg: null, ag: null });
+  });
+  pairs.forEach((md, i) => {
+    for (const [h, a] of md) fixtures.push({ md: i + 4, home: clubs[a]!, away: clubs[h]!, hg: null, ag: null });
+  });
+  return { name, kind: 'europe', weeks, round: 0, alive: true, results: [], won: false, format: 'groups', group: { clubs, table: clubs.map(emptyGroupRow), fixtures }, firstLeg: null };
+}
+
+function recordGroup(g: EuropeGroup, home: string, away: string, hg: number, ag: number): void {
+  for (const [id, gf, ga] of [
+    [home, hg, ag],
+    [away, ag, hg],
+  ] as const) {
+    const r = g.table.find((x) => x.clubId === id);
+    if (!r) continue;
+    r.p++;
+    r.gf += gf;
+    r.ga += ga;
+    if (gf > ga) {
+      r.w++;
+      r.pts += 3;
+    } else if (gf === ga) {
+      r.d++;
+      r.pts++;
+    } else r.l++;
+  }
+}
+
+/** Adversaire et terrain du prochain match d'Europe (groupe : calendrier ; retour : même adversaire). */
+export function europeDraw(cup: MgmtKnockout, myClubId: string, myStrength: number, countryCode: string, youth: boolean, rng: Rng): { opponentId: string; home: boolean } {
+  const st = cupStage(cup);
+  if (st.kind === 'group' && cup.group) {
+    const f = cup.group.fixtures.find((x) => x.md === st.md && (x.home === myClubId || x.away === myClubId));
+    if (f) return { opponentId: f.home === myClubId ? f.away : f.home, home: f.home === myClubId };
+  }
+  if (st.kind === 'leg2' && cup.firstLeg) return { opponentId: cup.firstLeg.opponentId, home: !cup.firstLeg.home };
+  const exclude = new Set(cup.group?.clubs ?? []);
+  const target = myStrength + 3 + (st.tier ?? 0) * 2;
+  const pool = CLUBS.filter((c) => !exclude.has(c.id) && getLeague(c.leagueId).countryCode !== countryCode && c.prestige >= 60);
+  const scored = pool.map((c) => ({ id: c.id, d: Math.abs(baseStrength(c.id, youth) - target) })).sort((a, b) => a.d - b.d).slice(0, 8);
+  return { opponentId: rng.pick(scored.length > 0 ? scored : [{ id: rng.pick(CLUBS).id, d: 0 }]).id, home: st.kind === 'single' ? rng.chance(0.5) : rng.chance(0.5) };
+}
+
+/** Un match nul doit-il être départagé aux tirs au but ? (coupes à un match, retour à égalité au cumul) */
+export function cupNeedsPens(cup: MgmtKnockout | undefined, mine: number, theirs: number): boolean {
+  if (!cup) return false;
+  const st = cupStage(cup);
+  if (st.kind === 'group' || st.kind === 'leg1') return false;
+  if (st.kind === 'leg2') return !!cup.firstLeg && mine + cup.firstLeg.mine === theirs + cup.firstLeg.theirs;
+  return mine === theirs;
+}
+
 /** Adversaire d'un tour de coupe : de plus en plus relevé. */
 export function knockoutOpponent(cup: MgmtKnockout, countryCode: string, myClubId: string, myStrength: number, youth: boolean, rng: Rng): string {
   const target = myStrength - 6 + cup.round * 3 + (cup.kind === 'europe' ? 6 : 0);
@@ -353,13 +476,32 @@ export interface ForcedKnockout {
   pensScore?: string;
 }
 
-export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number, setup: MatchSetup | undefined, countryCode: string, myClubId: string, youth: boolean, rng: Rng, forced?: ForcedKnockout, ai?: AiStrength): { text: string; won: boolean; opponentId: string; score: string; trophy: boolean; mine: number; theirs: number; home: boolean } | null {
+export interface KnockoutResult {
+  text: string;
+  /** Victoire (ou qualification aux tirs au but). */
+  won: boolean;
+  opponentId: string;
+  score: string;
+  trophy: boolean;
+  mine: number;
+  theirs: number;
+  home: boolean;
+  /** Séance de tirs au but disputée. */
+  pens: boolean;
+  /** Le tour est franchi (qualification) : primes, objectifs. */
+  advanced: boolean;
+  stage: CupStage;
+}
+
+export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number, setup: MatchSetup | undefined, countryCode: string, myClubId: string, youth: boolean, rng: Rng, forced?: ForcedKnockout, ai?: AiStrength): KnockoutResult | null {
   if (!cup.alive || cup.won || cup.weeks[cup.round] !== week) return null;
+  const st = cupStage(cup);
   const draw = cup.draw && cup.draw.week === week ? cup.draw : null;
-  const opp = forced?.opponentId ?? draw?.opponentId ?? knockoutOpponent(cup, countryCode, myClubId, myStrength, youth, rng);
+  const planned = cup.format === 'groups' && !draw ? europeDraw(cup, myClubId, myStrength, countryCode, youth, rng) : null;
+  const opp = forced?.opponentId ?? draw?.opponentId ?? planned?.opponentId ?? knockoutOpponent(cup, countryCode, myClubId, myStrength, youth, rng);
   const oppStrength = baseStrength(opp, youth) + (ai?.bonus(opp) ?? 0) + rng.normal(0, 1.5);
   const oppSetup = ai?.setup(opp);
-  const home = draw ? draw.home : rng.chance(0.5);
+  const home = draw ? draw.home : planned ? planned.home : rng.chance(0.5);
   cup.draw = null;
   let mine: number;
   let theirs: number;
@@ -371,16 +513,66 @@ export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number
     mine = home ? hg : ag;
     theirs = home ? ag : hg;
   }
-  let won = mine > theirs;
+  const oppName = getClub(opp).shortName;
+  const base = { opponentId: opp, mine, theirs, home, stage: st, trophy: false };
+  // Phase de groupes : on joue aussi l'autre match de la journée.
+  if (st.kind === 'group' && cup.group) {
+    const g = cup.group;
+    const f = g.fixtures.find((x) => x.md === st.md && (x.home === myClubId || x.away === myClubId));
+    if (f) {
+      f.hg = home ? mine : theirs;
+      f.ag = home ? theirs : mine;
+      recordGroup(g, f.home, f.away, f.hg, f.ag);
+    }
+    for (const o of g.fixtures.filter((x) => x.md === st.md && x.home !== myClubId && x.away !== myClubId && x.hg === null)) {
+      const hs = baseStrength(o.home, youth) + (ai?.bonus(o.home) ?? 0) + rng.normal(0, 1.5);
+      const as = baseStrength(o.away, youth) + (ai?.bonus(o.away) ?? 0) + rng.normal(0, 1.5);
+      const [hg, ag] = simulateScore(hs, as, rng, ai?.setup(o.home), ai?.setup(o.away));
+      o.hg = hg;
+      o.ag = ag;
+      recordGroup(g, o.home, o.away, hg, ag);
+    }
+    const score = `${mine}–${theirs}`;
+    cup.results.push(`${st.label} : ${score} contre ${oppName}`);
+    cup.round++;
+    const pos = sortedGroup(g).findIndex((r) => r.clubId === myClubId) + 1;
+    let tail = ` ${pos}e du groupe.`;
+    let advanced = false;
+    if (st.md === 6) {
+      if (pos <= 2) {
+        advanced = true;
+        tail = ` Qualifié pour les huitièmes (${pos}e du groupe) !`;
+        cup.results.push(`Phase de groupes : ${pos}e, qualifié`);
+      } else {
+        cup.alive = false;
+        tail = ` Éliminé : ${pos}e du groupe.`;
+        cup.results.push(`Phase de groupes : ${pos}e, éliminé`);
+      }
+    }
+    return { ...base, text: `${cup.name} — ${st.label} : ${score} contre ${getClub(opp).name}.${tail}`, won: mine > theirs, score, pens: false, advanced };
+  }
+  if (st.kind === 'leg1') {
+    cup.firstLeg = { opponentId: opp, mine, theirs, home };
+    const score = `${mine}–${theirs}`;
+    cup.results.push(`${st.label} : ${score} contre ${oppName}`);
+    cup.round++;
+    return { ...base, text: `${cup.name} — ${st.label} : ${score} contre ${getClub(opp).name}. Tout se jouera au retour.`, won: mine > theirs, score, pens: false, advanced: false };
+  }
+  // Match à élimination (sec, ou retour avec cumul).
+  const first = st.kind === 'leg2' ? cup.firstLeg : null;
+  const aggMine = mine + (first?.mine ?? 0);
+  const aggTheirs = theirs + (first?.theirs ?? 0);
+  let won = aggMine > aggTheirs;
   let suffix = '';
-  if (mine === theirs) {
+  const pens = aggMine === aggTheirs;
+  if (pens) {
     won = forced?.pensWon ?? rng.chance(clamp(0.5 + (myStrength - oppStrength) / 60, 0.25, 0.75));
     suffix = won ? ` (t.a.b. gagnés${forced?.pensScore ? ` ${forced.pensScore}` : ''})` : ` (t.a.b. perdus${forced?.pensScore ? ` ${forced.pensScore}` : ''})`;
   }
-  const names = cup.kind === 'europe' ? EUROPE_ROUND_NAMES : CUP_ROUND_NAMES;
-  const roundName = names[Math.min(cup.round + (names.length - cup.weeks.length), names.length - 1)] ?? `Tour ${cup.round + 1}`;
+  const agg = first ? ` · cumul ${aggMine}–${aggTheirs}` : '';
   const score = `${mine}–${theirs}${suffix}`;
-  cup.results.push(`${roundName} : ${score} contre ${getClub(opp).shortName}`);
+  cup.results.push(`${st.label} : ${score}${agg} contre ${oppName}`);
+  cup.firstLeg = null;
   let trophy = false;
   if (won) {
     cup.round++;
@@ -390,7 +582,7 @@ export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number
       trophy = true;
     }
   } else cup.alive = false;
-  return { text: `${cup.name} — ${roundName} : ${score} contre ${getClub(opp).name}.${trophy ? ' TROPHÉE !' : won ? ' Qualifié !' : ' Éliminé.'}`, won, opponentId: opp, score, trophy, mine, theirs, home };
+  return { ...base, trophy, text: `${cup.name} — ${st.label} : ${score}${agg} contre ${getClub(opp).name}.${trophy ? ' TROPHÉE !' : won ? ' Qualifié !' : ' Éliminé.'}`, won, score, pens, advanced: won };
 }
 
 // ---------------------------------------------------------------------------

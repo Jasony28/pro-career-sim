@@ -4,7 +4,7 @@ import type { AfterCareerState, CoachDifficulty } from '../../store/types';
 import { getClub } from '../../data/clubs';
 import { getNation } from '../../data/nations';
 import { sortedTable } from '../../engine/management';
-import { closestRival, DIFFICULTIES, onTheHotSeat, peekRival, setDifficulty, STYLE_LABEL } from '../../engine/rivals';
+import { closestRival, DIFFICULTIES, onTheHotSeat, peekRival, setDifficulty, STYLE_LABEL, freeCoaches } from '../../engine/rivals';
 import { Badge, Card } from '../ui/Card';
 import { ClubCrest } from '../ui/ClubCrest';
 
@@ -79,6 +79,7 @@ export function CoachesCard({ ac, fill }: { ac: AfterCareerState; fill?: boolean
                 </p>
                 <p className="truncate text-[11px] text-slate-500">
                   {c.shortName} · {r.age} ans · {STYLE_LABEL[r.style]} · depuis {r.since}
+                  {r.clubs?.length ? ` · ex-${r.clubs.map((id) => getClub(id).shortName).join(', ')}` : ''}
                   {d ? ` · toi ${d.w}-${d.d}-${d.l}` : ''}
                 </p>
               </div>
@@ -93,6 +94,28 @@ export function CoachesCard({ ac, fill }: { ac: AfterCareerState; fill?: boolean
       <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-500">
         <ShieldAlert className="h-3 w-3 text-rose-300" /> sur la sellette : club loin de son rang attendu et en mauvaise passe. Les présidents n'hésitent pas à changer d'entraîneur.
       </p>
+      {freeCoaches(ac).length > 0 && (
+        <div className="mt-3">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Sans club ({freeCoaches(ac).length})</p>
+          <ul className="space-y-1">
+            {freeCoaches(ac)
+              .slice(0, 6)
+              .map((r) => (
+                <li key={r.name} className="flex items-center gap-2 rounded-lg bg-slate-950/40 px-2.5 py-1.5 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-slate-300">{r.name}</p>
+                    <p className="truncate text-[11px] text-slate-500">
+                      {r.age} ans · {STYLE_LABEL[r.style]}
+                      {r.clubs?.length ? ` · ex-${r.clubs.map((id) => getClub(id).shortName).join(', ')}` : ''}
+                    </p>
+                  </div>
+                  <RatingDots value={r.rating} />
+                </li>
+              ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-slate-500">Les entraîneurs limogés attendent un nouveau banc : ils peuvent rebondir chez un rival.</p>
+        </div>
+      )}
     </Card>
   );
 }

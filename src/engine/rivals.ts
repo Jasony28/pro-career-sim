@@ -131,14 +131,47 @@ function expected(league: MgmtLeague, clubId: string): number {
   return league.clubIds.filter((id) => id !== clubId && (league.strengths[id] ?? 60) > s).length + 1;
 }
 
-/** Remplace l'entraîneur d'un club (limogeage, démission, départ). */
-export function replaceRival(ac: AfterCareerState, clubId: string, rng: Rng): RivalCoach {
+const POOL_MAX = 14;
+
+/** Remplace l'entraîneur d'un club (limogeage, démission, départ). Un entraîneur libre peut rebondir. */
+export function replaceRival(ac: AfterCareerState, clubId: string, rng: Rng, retired = false): RivalCoach {
   const old = ac.rivals?.[clubId];
-  const fresh = makeRival(clubId, ac.year, rng, takenNames(ac));
-  fresh.since = ac.year;
-  if (old) fresh.rating = clamp(fresh.rating + (rng.chance(0.5) ? 1 : 0), 1, 10);
+  const pool = (ac.coachPool ??= []);
+  if (old && !retired && old.age < 64) {
+    pool.push({ ...old, clubs: [...(old.clubs ?? []), clubId].slice(-4) });
+    if (pool.length > POOL_MAX) pool.splice(0, pool.length - POOL_MAX);
+  }
+  const taken = takenNames(ac);
+  const want = clamp(Math.round(4 + (clubStrength(clubId) - 62) / 6), 1, 10);
+  const candidates = pool.filter((c) => !taken.has(c.name) && !(c.clubs ?? []).includes(clubId) && Math.abs(c.rating - want) <= 2);
+  let fresh: RivalCoach;
+  if (candidates.length > 0 && rng.chance(0.45)) {
+    fresh = rng.pick(candidates);
+    pool.splice(pool.indexOf(fresh), 1);
+    fresh = { ...fresh, since: ac.year };
+  } else {
+    fresh = makeRival(clubId, ac.year, rng, taken);
+    fresh.since = ac.year;
+    if (old) fresh.rating = clamp(fresh.rating + (rng.chance(0.5) ? 1 : 0), 1, 10);
+  }
   (ac.rivals ??= {})[clubId] = fresh;
   return fresh;
+}
+
+/** « Untel » ou « Untel (ex-Club) » quand l'entraîneur a déjà un passé. */
+export function coachLabel(r: RivalCoach): string {
+  const last = r.clubs?.[r.clubs.length - 1];
+  if (!last) return r.name;
+  try {
+    return `${r.name} (ex-${getClub(last).shortName})`;
+  } catch {
+    return r.name;
+  }
+}
+
+/** Les entraîneurs sans club, du mieux coté au moins coté. */
+export function freeCoaches(ac: AfterCareerState): RivalCoach[] {
+  return [...(ac.coachPool ?? [])].sort((a, b) => b.rating - a.rating);
 }
 
 /** Comptabilise les résultats des entraîneurs de la journée. */
@@ -172,13 +205,28 @@ export function rivalsWeekly(ac: AfterCareerState, rng: Rng): Note[] {
     const form = league.form?.[id] ?? 0;
     const r = rivalOf(ac, id);
     // Sous la barre, en série noire, loin de l'objectif : le président perd patience.
-    if (gap >= 4 && form <= -1 && rank > n / 2 && rng.chance(0.18)) {
+    if (gap >= 4 && form <= -1 && rank > n / 2 && rng.chance(wantsYou(ac, id) ? 0.3 : 0.18)) {
       const fresh = replaceRival(ac, id, rng);
-      notes.push({ text: `🔄 ${getClub(id).name} limoge ${r.name} (${rank}e). ${fresh.name} prend le relais.`, tone: 'neutral' });
+      if (wantsYou(ac, id) && rng.chance(0.6)) {
+        ac.poachOffer = { clubId: id, until: ac.week + 1 };
+        notes.push({ text: `🔄 ${getClub(id).name} limoge ${r.name} (${rank}e) et confie l'intérim à ${fresh.name}… mais c'est toi que le président veut !`, tone: 'good' });
+      } else notes.push({ text: `🔄 ${getClub(id).name} limoge ${r.name} (${rank}e). ${coachLabel(fresh)} prend le relais.`, tone: 'neutral' });
       break;
     }
   }
   return notes;
+}
+
+/** Un club plus huppé du championnat pourrait-il te débaucher ? Il faut une réputation et des résultats. */
+export function wantsYou(ac: AfterCareerState, clubId: string): boolean {
+  const league = ac.league;
+  const club = ac.club;
+  const coach = ac.coach;
+  if (!league || !club || !coach || league.youth || ac.mode !== 'coach' || ac.unemployed || ac.poachOffer || clubId === club.clubId) return false;
+  const theirs = clubStrength(clubId);
+  const mine = league.strengths[club.clubId] ?? club.strength;
+  const overperform = expected(league, club.clubId) - rankOf(league, club.clubId);
+  return theirs >= mine + 3 && overperform >= 1 && coach.reputation >= 25 + (theirs - 65) * 1.5;
 }
 
 /** Bilan des entraîneurs en fin de saison : progression, limogeages, retraites. */
@@ -198,8 +246,8 @@ export function rivalsEndSeason(ac: AfterCareerState, rng: Rng): Note[] {
     const sacked = !league.youth && gap <= -5 && rng.chance(0.6);
     const retires = r.age >= 66 && rng.chance(0.35);
     if (sacked || retires) {
-      const fresh = replaceRival(ac, id, rng);
-      notes.push({ text: sacked ? `🔄 ${getClub(id).name} se sépare de ${r.name} (${rank}e, attendu ${expected(league, id)}e). Arrivée de ${fresh.name}.` : `👋 ${r.name} (${r.age} ans) prend sa retraite. ${fresh.name} lui succède à ${getClub(id).name}.`, tone: 'neutral' });
+      const fresh = replaceRival(ac, id, rng, !sacked);
+      notes.push({ text: sacked ? `🔄 ${getClub(id).name} se sépare de ${r.name} (${rank}e, attendu ${expected(league, id)}e). Arrivée de ${coachLabel(fresh)}.` : `👋 ${r.name} (${r.age} ans) prend sa retraite. ${fresh.name} lui succède à ${getClub(id).name}.`, tone: 'neutral' });
     }
   }
   return notes.slice(0, 4);

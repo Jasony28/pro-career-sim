@@ -23,7 +23,7 @@ import { NATIONS, getNation } from '../data/nations';
 import { getPhilosophy, SKILL_MAX, SKILLS, STAFF_MAX, STAFF_ROLES, TRAINING_INTENSITY } from '../data/coach';
 import { MENTALITIES, getFormation } from '../data/afterCareer';
 import { legendScore } from './awards';
-import { autoSelect, fieldedXI, generateMgmtPlayer, lineupStrength, playerValue, playerWage, rankOf, simulateScore } from './management';
+import { autoSelect, cupProgress, cupStage, cupTargetLabel, fieldedXI, generateMgmtPlayer, lineupStrength, playerValue, playerWage, rankOf, simulateScore } from './management';
 import type { MatchSetup } from './management';
 import { clamp, Rng } from './random';
 
@@ -338,8 +338,9 @@ export function setupObjectives(ac: AfterCareerState, rng: Rng): void {
   const cup = ac.cups.findIndex((c) => c.kind === 'cup');
   const europe = ac.cups.findIndex((c) => c.kind === 'europe');
   if (europe >= 0) {
-    const target = league.strengths[club.clubId] !== undefined && club.strength >= 82 ? 3 : 2;
-    objs.push({ kind: 'cup', cupIndex: europe, target, label: `${ac.cups[europe]?.name} : franchir ${target} tour(s)` });
+    const eu = ac.cups[europe]!;
+    const target = eu.format === 'groups' ? (club.strength >= 84 ? 3 : club.strength >= 78 ? 2 : 1) : club.strength >= 82 ? 3 : 2;
+    objs.push({ kind: 'cup', cupIndex: europe, target, label: `${eu.name} : ${cupTargetLabel(eu, target)}` });
   } else if (cup >= 0) {
     const target = club.objectiveRank <= 3 ? 3 : 2;
     objs.push({ kind: 'cup', cupIndex: cup, target, label: `${ac.cups[cup]?.name} : franchir ${target} tour(s)` });
@@ -368,8 +369,9 @@ export function objectiveProgress(ac: AfterCareerState, o: CoachObjective): { va
   switch (o.kind) {
     case 'cup': {
       const c = ac.cups[o.cupIndex ?? -1];
-      const v = c ? c.round : 0;
-      return { value: v, done: v >= o.target, text: `${v}/${o.target} tour(s)${c?.won ? ' · vainqueur !' : c && !c.alive ? ' · éliminé' : ''}` };
+      const v = c ? cupProgress(c) : 0;
+      const where = c?.format === 'groups' && c.alive && !c.won ? ` · ${cupStage(c).label.toLowerCase()}` : '';
+      return { value: v, done: v >= o.target, text: `${v}/${o.target} tour(s)${c?.won ? ' · vainqueur !' : c && !c.alive ? ' · éliminé' : where}` };
     }
     case 'youth': {
       const v = club.squad.filter((p) => p.age <= 21 && p.apps >= 8).length;

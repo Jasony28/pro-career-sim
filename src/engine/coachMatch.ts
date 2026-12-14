@@ -5,7 +5,7 @@ import { findNation } from '../data/nations';
 import { NAME_POOLS } from '../data/names';
 import { MENTALITIES } from '../data/afterCareer';
 import { getPhilosophy, MAX_SUBS } from '../data/coach';
-import { CUP_ROUND_NAMES, EUROPE_ROUND_NAMES, assignXI, baseStrength, knockoutOpponent } from './management';
+import { assignXI, baseStrength, cupNeedsPens, cupStage, europeDraw, knockoutOpponent } from './management';
 import type { MatchSetup } from './management';
 import { coachMatchStrength, ensureCoach, halftimeEffect, matchLambdas, myFixtureThisWeek, rotateSquad } from './coachCareer';
 import { getPositionInfo } from './progression';
@@ -27,10 +27,6 @@ export interface WeekMatch {
   played: boolean;
 }
 
-function roundName(kind: 'cup' | 'europe', round: number, total: number): string {
-  const names = kind === 'europe' ? EUROPE_ROUND_NAMES : CUP_ROUND_NAMES;
-  return names[Math.min(round + (names.length - total), names.length - 1)] ?? `Tour ${round + 1}`;
-}
 
 /** Tous les matchs de ton club cette semaine (championnat + coupes). */
 export function weekMatches(ac: AfterCareerState): WeekMatch[] {
@@ -42,7 +38,7 @@ export function weekMatches(ac: AfterCareerState): WeekMatch[] {
   ac.cups.forEach((c, i) => {
     if (!c.alive || c.won || c.weeks[c.round] !== ac.week) return;
     const draw = c.draw && c.draw.week === ac.week ? c.draw : null;
-    out.push({ kind: c.kind, cupIndex: i, opponentId: draw?.opponentId ?? null, home: draw?.home ?? true, competition: c.name, round: roundName(c.kind, c.round, c.weeks.length), played: played.some((p) => p.kind !== 'league' && p.cupIndex === i) });
+    out.push({ kind: c.kind, cupIndex: i, opponentId: draw?.opponentId ?? null, home: draw?.home ?? true, competition: c.name, round: cupStage(c).label, played: played.some((p) => p.kind !== 'league' && p.cupIndex === i) });
   });
   return out;
 }
@@ -60,7 +56,10 @@ export function drawCups(ac: AfterCareerState, rng: Rng): void {
   for (const c of ac.cups) {
     if (!c.alive || c.won || c.weeks[c.round] !== ac.week) continue;
     if (c.draw && c.draw.week === ac.week) continue;
-    c.draw = { opponentId: knockoutOpponent(c, league.countryCode, club.clubId, club.strength, league.youth, rng), home: rng.chance(0.5), week: ac.week };
+    if (c.format === 'groups') {
+      const d = europeDraw(c, club.clubId, club.strength, league.countryCode, league.youth, rng);
+      c.draw = { ...d, week: ac.week };
+    } else c.draw = { opponentId: knockoutOpponent(c, league.countryCode, club.clubId, club.strength, league.youth, rng), home: rng.chance(0.5), week: ac.week };
   }
 }
 
@@ -278,6 +277,8 @@ export function startCoachLive(career: Career, rng: Rng, which?: { kind: CoachMa
   const rset = rivalSetup(ac, m.opponentId);
   const oppStrength = oppBase + rivalBonus(ac, m.opponentId) + rng.normal(0, 1.5);
   const myStrength = coachMatchStrength(career, ac, oppStrength);
+  const cupObj = m.kind !== 'league' ? ac.cups[m.cupIndex ?? -1] : undefined;
+  const fl = cupObj && cupStage(cupObj).kind === 'leg2' ? cupObj.firstLeg : null;
   const possession = clamp(Math.round(50 + (myStrength - oppStrength) * 1.2 + (coach.philosophy === 'possession' ? 7 : coach.philosophy === 'counter' || coach.philosophy === 'lowblock' ? -8 : 0)), 28, 72);
   const live: CoachLiveMatch = {
     phase: 'half',
@@ -294,7 +295,8 @@ export function startCoachLive(career: Career, rng: Rng, which?: { kind: CoachMa
     myGoals: 0,
     oppGoals: 0,
     scorerIds: [],
-    events: [{ minute: 0, side: 'me', kind: 'info', text: `Coup d'envoi ! ${club.formation} · ${MENTALITIES[club.mentality].label.toLowerCase()}${club.pressing ? ' · pressing haut' : ''}. En face, ${rival.name} (${STYLE_LABEL[rival.style].toLowerCase()}).`, x: 0.5, y: 0.5 }],
+    events: [{ minute: 0, side: 'me', kind: 'info', text: `Coup d'envoi ! ${club.formation} · ${MENTALITIES[club.mentality].label.toLowerCase()}${club.pressing ? ' · pressing haut' : ''}. En face, ${rival.name} (${STYLE_LABEL[rival.style].toLowerCase()}).${fl ? ` Match aller : ${fl.mine}–${fl.theirs}.` : ''}`, x: 0.5, y: 0.5 }],
+    firstLeg: fl ? [fl.mine, fl.theirs] : undefined,
     possession,
     shots: [0, 0],
     halftime: null,
@@ -392,7 +394,7 @@ export function finalizeCoachLive(career: Career, rng: Rng): string {
   live.events.push({ minute: 90, side: 'me', kind: 'info', text: `Coup de sifflet final : ${live.myGoals}–${live.oppGoals}.`, x: 0.5, y: 0.5 });
   const myS = currentStrength(career, ac, live, 90);
   // Tirs au but (coupes)
-  if (live.kind && live.kind !== 'league' && live.myGoals === live.oppGoals) {
+  if (live.kind && live.kind !== 'league' && cupNeedsPens(ac.cups[live.cupIndex ?? -1], live.myGoals, live.oppGoals)) {
     const takers = players(ac, live.onPitch ?? []).sort((a, b) => (SCORER_W[getPositionInfo(b.position).group] ?? 0) - (SCORER_W[getPositionInfo(a.position).group] ?? 0) || b.gen - a.gen);
     const pMe = clamp(0.76 + (myS - live.oppStrength) / 120, 0.6, 0.88);
     const pOpp = clamp(0.76 - (myS - live.oppStrength) / 120, 0.6, 0.88);

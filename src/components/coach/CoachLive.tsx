@@ -225,6 +225,7 @@ export function CoachLive({ ac }: { ac: AfterCareerState }) {
           {live.competition}
           {live.round && live.kind !== 'league' ? ` · ${live.round}` : ''}
           {live.kind === 'league' && live.round ? ` · ${live.round}` : ''}
+          {live.firstLeg ? <span className="text-amber-300"> · cumul {live.firstLeg[0] + live.myGoals}–{live.firstLeg[1] + live.oppGoals}</span> : ''}
         </p>
         <div className="mt-1 flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2">

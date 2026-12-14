@@ -1073,6 +1073,29 @@ export interface MgmtKnockout {
   won: boolean;
   /** Tirage du prochain tour (adversaire connu à l'avance). */
   draw?: { opponentId: string; home: boolean; week: number } | null;
+  /** Coupe d'Europe moderne : phase de groupes (6 journées) puis tours à élimination en aller-retour. */
+  format?: 'groups';
+  group?: EuropeGroup;
+  /** Match aller du tour en cours (aller-retour). */
+  firstLeg?: { opponentId: string; mine: number; theirs: number; home: boolean } | null;
+}
+
+export interface EuropeGroupRow {
+  clubId: string;
+  p: number;
+  w: number;
+  d: number;
+  l: number;
+  gf: number;
+  ga: number;
+  pts: number;
+}
+
+export interface EuropeGroup {
+  /** Le premier club est le tien. */
+  clubs: string[];
+  table: EuropeGroupRow[];
+  fixtures: Array<{ md: number; home: string; away: string; hg: number | null; ag: number | null }>;
 }
 
 export interface MgmtMarketPlayer extends MgmtPlayer {
@@ -1341,6 +1364,8 @@ export interface AfterCareerState {
   /** Entraîneurs sans club (limogés) : ils retrouvent un banc tôt ou tard. */
   coachPool?: RivalCoach[];
   /** Marché des transferts de l'entraîneur. */
+  /** Un club plus huppé du championnat te veut en cours de saison. */
+  poachOffer?: { clubId: string; until: number } | null;
   mercato?: MercatoState;
   /** Vie privée branchée sur l'après-carrière (messagerie de joueur archivée). */
   lifeInit?: boolean;
@@ -1535,6 +1560,8 @@ export interface CoachLiveMatch {
   /** half : 1re mi-temps en cours ; second : 2e mi-temps en cours ; full : terminé. */
   phase: 'half' | 'second' | 'full';
   /** Entraîneur adverse et effet de son style [ses buts, tes buts]. */
+  /** Score du match aller (retour d'un tour en aller-retour) : [toi, adversaire]. */
+  firstLeg?: [number, number];
   oppCoach?: string;
   oppMult?: [number, number];
   kind?: CoachMatchKind;
@@ -1728,6 +1755,8 @@ export interface RivalCoach {
   since: number;
   matches: number;
   wins: number;
+  /** Clubs entraînés auparavant (marché des entraîneurs). */
+  clubs?: string[];
 }
 
 export type CoachDifficulty = 'easy' | 'normal' | 'hard';

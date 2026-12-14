@@ -290,7 +290,8 @@ export function CoachScreen() {
   const coach = ac.coach;
   const unread = career.inbox.filter((m) => !m.read).length;
   const badges: Partial<Record<CoachTabId, number>> = {
-    home: unread,
+    home: unread + (ac.poachOffer ? 1 : 0),
+    market: ac.mercato?.bids.length ?? 0,
     career: (coach?.skillPoints ?? 0) + (ac.jobOffers.length > 0 && !ac.unemployed ? 1 : 0),
   };
 

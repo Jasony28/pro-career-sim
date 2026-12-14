@@ -6,7 +6,7 @@ import { getClub } from '../../data/clubs';
 import { getLeague } from '../../data/leagues';
 import { TRAINING_FOCUS, TRAINING_INTENSITY } from '../../data/coach';
 import { UEFA_SEASON_COST } from '../../data/afterCareer';
-import { acceptNewJob, coachWage, coachWeeklyWage, nextDiploma, studyYear, takeCoachJob } from '../../engine/afterCareer';
+import { acceptNewJob, acceptPoachOffer, coachWage, coachWeeklyWage, declinePoachOffer, nextDiploma, studyYear, takeCoachJob } from '../../engine/afterCareer';
 import { objectiveProgress, opponentReport } from '../../engine/coachCareer';
 import { pendingLiveMatches, startCoachLive, weekMatches } from '../../engine/coachMatch';
 import type { WeekMatch } from '../../engine/coachMatch';
@@ -300,6 +300,38 @@ export function JobOffersCard({ ac }: { ac: AfterCareerState }) {
   );
 }
 
+/** Un club plus huppé du championnat veut te débaucher en cours de saison. */
+export function PoachOfferCard({ ac }: { ac: AfterCareerState }) {
+  const act = useGameStore((s) => s.afterCareerAct);
+  const offer = ac.poachOffer;
+  const league = ac.league;
+  if (!offer || !league || !ac.club) return null;
+  const c = getClub(offer.clubId);
+  const rank = rankOf(league, offer.clubId);
+  return (
+    <Card title="Un club te veut" icon={<Briefcase className="h-4 w-4" />} accent="violet">
+      <div className="flex items-center gap-3">
+        <ClubCrest club={c} size={40} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{c.name}</p>
+          <p className="text-xs text-slate-400">
+            {rank}e de {league.name} · prestige {c.prestige} · réponse avant la semaine {offer.until + 1}
+          </p>
+        </div>
+      </div>
+      <p className="mt-2 text-sm text-slate-300">
+        Son président vient de limoger l'entraîneur et te propose le poste tout de suite. Tu reprendrais son effectif et son classement ; {getClub(ac.club.clubId).shortName} nommerait un successeur. Une éventuelle campagne européenne ne te suivrait pas.
+      </p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Button onClick={() => act((k, rng) => acceptPoachOffer(k, rng))}>Accepter</Button>
+        <Button variant="secondary" onClick={() => act((k) => declinePoachOffer(k))}>
+          Rester fidèle
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
 /** Bouton principal (comme « Jouer le match » du jeu de base) + simulation accélérée. */
 function CoachCTA({ career, ac }: { career: Career; ac: AfterCareerState }) {
   const act = useGameStore((s) => s.afterCareerAct);
@@ -430,7 +462,7 @@ export function CoachHome({ career, ac }: { career: Career; ac: AfterCareerState
   const league = ac.league;
   if (ac.unemployed || !club || !league || !coach) return <UnemployedHome career={career} ac={ac} />;
   const unread = career.inbox.filter((m) => !m.read).length;
-  const offers = ac.jobOffers.length > 0 ? <JobOffersCard ac={ac} /> : null;
+  const offers = ac.poachOffer ? <PoachOfferCard ac={ac} /> : ac.jobOffers.length > 0 ? <JobOffersCard ac={ac} /> : null;
   if (desktop)
     return (
       <Deck

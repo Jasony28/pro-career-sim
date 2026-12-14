@@ -1,7 +1,7 @@
 // Teste les trois modes d'après-carrière : npx tsx scripts/aftercareer-test.ts [saisons]
 import { createCareer } from '../src/engine/careerFactory';
 import { retireCareer } from '../src/engine/awards';
-import { acceptNewJob, advanceAfterCareer, beginAfterCareer, buyClub, purchasableClubs, sellClub, takeCoachJob } from '../src/engine/afterCareer';
+import { acceptNewJob, acceptPoachOffer, declinePoachOffer, advanceAfterCareer, beginAfterCareer, buyClub, purchasableClubs, sellClub, takeCoachJob } from '../src/engine/afterCareer';
 import { answerOwnerEvent, clubValuation, hireOwnerCoach, ledgerNet, ownerBid, signSponsor, spendOwnerSkill, takeLoan, toggleListed, transferWindowOpen, upgradeFacility } from '../src/engine/ownerCareer';
 import { answerAgentEvent, answerOffer, clientRole, ensureAgency, hireAgentStaff, loanClient, observeProspect, renegotiate, scoutRegion, shopClient, signProspect, spendAgentSkill, upgradeOffice } from '../src/engine/agency';
 import { rankOf } from '../src/engine/management';
@@ -65,6 +65,9 @@ const check = (label: string, ok: boolean) => {
   let shootouts = 0;
   let liveErrors = 0;
   let negotiations = 0;
+  let poachOffers = 0;
+  let poached = 0;
+  let poachErrors = 0;
   let signedMine = 0;
   let bidsSeen = 0;
   let loans = 0;
@@ -79,6 +82,15 @@ const check = (label: string, ok: boolean) => {
       events++;
       kinds.add(coach.event.kind);
       answerCoachEvent(k, coach.event.options[rng.int(0, coach.event.options.length - 1)]!.id, rng);
+    }
+    if (a.poachOffer) {
+      poachOffers++;
+      if (rng.chance(0.6)) {
+        const target = a.poachOffer.clubId;
+        acceptPoachOffer(k, rng);
+        poached++;
+        if (a.club?.clubId !== target || !a.league?.clubIds.includes(target) || a.club.squad.length < 18 || (a.rivals ?? {})[target]) poachErrors++;
+      } else declinePoachOffer(k);
     }
     if (a.week === 1 && a.jobOffers.length > 0) acceptNewJob(k, 0, rng);
     if (a.unemployed && a.jobOffers.length > 0) takeCoachJob(k, 0, rng);
@@ -192,6 +204,9 @@ const check = (label: string, ok: boolean) => {
     const m = ac.mercato;
     const news = m?.news ?? [];
     console.log(`  Mercato : ${negotiations} négociations, ${signedMine} arrivées, ${bidsSeen} offres reçues, ${loans} prêt(s), ${news.length} transferts dans l'actualité, masse ${ac.club ? wageBill(ac.club) : 0}/${m?.wageBudget ?? 0}`);
+    console.log(`  Marché des entraîneurs : ${poachOffers} offre(s) de débauchage, ${poached} acceptée(s), ${ac.coachPool?.length ?? 0} entraîneur(s) sans club`);
+    check('débauchage en cours de saison cohérent', poachErrors === 0);
+    check('vivier d\'entraîneurs sans club', (ac.coachPool ?? []).every((r) => r.rating >= 1 && r.rating <= 10));
     check('mercato initialisé', !!m && m.wageBudget > 0);
     check('négociations menées à terme', negotiations > 0 && signedMine > 0);
     check('offres reçues pour tes joueurs', bidsSeen > 0);
@@ -207,6 +222,50 @@ const check = (label: string, ok: boolean) => {
   console.log('  Trophées :', ac.trophies.join(', ') || '—', '| salaire cumulé', c.finances.balance.toLocaleString('fr-FR'));
   check('saisons d\'entraîneur jouées', ac.seasonsManaged >= seasons - 1);
   check('classement complet', !ac.league || ac.league.table.every((r) => r.played <= ac.league!.rounds));
+}
+
+// --- Coupes d'Europe (phase de groupes, aller-retour)
+{
+  console.log('\n▶ Coupes d\'Europe');
+  let groupsOk = 0;
+  let koLegs = 0;
+  let errors = 0;
+  let livePens = 0;
+  for (const seed of [21, 22, 23, 24, 25]) {
+    const rng = new Rng(seed);
+    const c = retiredCareer(seed, 1_000_000, 4);
+    beginAfterCareer(c, 'coach', rng);
+    const a = c.afterCareer!;
+    a.jobOffers = [{ clubId: 'psg', leagueId: getClub('psg').leagueId, youth: false }];
+    takeCoachJob(c, 0, rng);
+    const eu = () => a.cups.find((x) => x.kind === 'europe');
+    if (!eu() || eu()!.format !== 'groups' || eu()!.weeks.length !== 13 || new Set(eu()!.weeks).size !== 13) errors++;
+    const cup = eu()!;
+    let guard = 0;
+    while (a.week < a.seasonWeeks && guard++ < 80) {
+      c.pendingEvents = [];
+      if (a.coach) a.coach.event = null;
+      for (const m of pendingLiveMatches(a)) {
+        if (m.kind !== 'europe' || !rng.chance(0.35)) continue;
+        startCoachLive(c, rng, { kind: m.kind, cupIndex: m.cupIndex });
+        const live = a.coach!.live;
+        if (!live) continue;
+        finalizeCoachLive(c, rng);
+        if (live.pens && (m.round.startsWith('Groupe') || m.round.includes('aller'))) errors++;
+        if (live.pens) livePens++;
+        closeCoachLive(c);
+      }
+      advanceAfterCareer(c, rng);
+      if (cup.round > 6 && cup.group && cup.group.table.some((r) => r.p !== 6)) errors++;
+    }
+    if (cup.results.some((r) => r.startsWith('Phase de groupes'))) groupsOk++;
+    if (cup.results.some((r) => r.includes('(retour)') && r.includes('cumul'))) koLegs++;
+    if (cup.results.some((r) => (r.startsWith('Groupe') || r.includes('(aller)')) && r.includes('t.a.b.'))) errors++;
+    console.log(`  graine ${seed} : ${cup.results.length} résultats · ${cup.results.slice(6).join(' ; ') || '—'}${cup.won ? ' · VAINQUEUR' : ''}`);
+  }
+  check('phase de groupes jouée', groupsOk === 5);
+  check('tours à élimination en aller-retour', koLegs >= 1);
+  check(`coupes d'Europe cohérentes (pas de t.a.b. en poule ni à l'aller, ${livePens} séance(s))`, errors === 0);
 }
 
 // --- Président
