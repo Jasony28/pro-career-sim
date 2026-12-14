@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Briefcase, ChevronsRight, ClipboardList, Home, LogOut, Play, Settings, Trophy, UserRound, Wallet } from 'lucide-react';
+import { Briefcase, ChevronsRight, ClipboardList, Home, LogOut, Settings, Trophy, UserRound, Wallet } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import type { AfterCareerState } from '../../store/types';
 import { getDiploma } from '../../data/afterCareer';
 import { leaveMode } from '../../engine/afterCareer';
 import { ensureOwner } from '../../engine/ownerCareer';
 import { agencyBlocked, ensureAgency } from '../../engine/agency';
-import { ensureCoach, myFixtureThisWeek, startCoachLiveMatch } from '../../engine/coachCareer';
 import { formatMoneyShort } from '../../engine/finance';
 import { Badge, Card } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { CoachMode, coachBlocked } from './CoachMode';
+import { CoachScreen } from '../coach/CoachScreen';
 import { OwnerMode, ownerBlocked } from './OwnerMode';
 import { AgentMode } from './AgentMode';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -44,11 +43,6 @@ export function AfterCareerScreen() {
     setTabState(t);
   };
   const ac = career?.afterCareer;
-  // Anciennes sauvegardes : crée le profil d'entraîneur 2.0.
-  const needsCoach = ac?.mode === 'coach' && !ac.coach;
-  useEffect(() => {
-    if (needsCoach) act((c) => void ensureCoach(c));
-  }, [needsCoach, act]);
   // Anciennes sauvegardes : crée le profil de président 2.0 (et un vrai effectif).
   const needsOwner = ac?.mode === 'owner' && !!ac.club && !ac.owner;
   useEffect(() => {
@@ -60,11 +54,12 @@ export function AfterCareerScreen() {
     if (needsAgency) act((c, rng) => void ensureAgency(c.afterCareer, rng));
   }, [needsAgency, act]);
   if (!career || !ac) return null;
+  // L'entraîneur a son propre écran, calqué sur le jeu de base.
+  if (ac.mode === 'coach') return <CoachScreen />;
   const name = `${career.player.firstName} ${career.player.lastName}`;
-  const idle = (ac.mode === 'owner' && !ac.club) || (ac.mode === 'coach' && ac.unemployed);
+  const idle = ac.mode === 'owner' && !ac.club;
   const lifePending = career.pendingEvents.length > 0;
-  const blocked = coachBlocked(ac) || ownerBlocked(ac) || agencyBlocked(ac) || lifePending || (ac.mode === 'coach' && ac.unemployed && ac.jobOffers.length > 0);
-  const liveAvailable = ac.mode === 'coach' && !blocked && !!myFixtureThisWeek(ac);
+  const blocked = ownerBlocked(ac) || agencyBlocked(ac) || lifePending;
   const unread = career.inbox.filter((m) => !m.read).length;
   const tabs: Array<{ id: AfterTab; label: string; icon: ReactNode; badge?: number }> = [
     { id: 'work', label: WORK_LABEL[ac.mode], icon: <Briefcase className="h-5 w-5" /> },
@@ -95,13 +90,8 @@ export function AfterCareerScreen() {
           </div>
         </div>
         <div className="main-pad mx-auto flex max-w-6xl gap-2 overflow-x-auto pb-2 no-scrollbar">
-          {liveAvailable && (
-            <Button className="min-h-10 shrink-0 px-3 text-xs" onClick={() => act((c, rng) => startCoachLiveMatch(c, rng))} icon={<Play className="h-4 w-4" />}>
-              Vivre le match
-            </Button>
-          )}
-          <Button variant={liveAvailable ? 'secondary' : 'primary'} className="min-h-10 shrink-0 px-3 text-xs" onClick={() => advance(1)} icon={<ChevronsRight className="h-4 w-4" />} disabled={blocked}>
-            {idle ? 'Attendre une semaine' : liveAvailable ? 'Simuler' : 'Semaine suivante'}
+          <Button variant="primary" className="min-h-10 shrink-0 px-3 text-xs" onClick={() => advance(1)} icon={<ChevronsRight className="h-4 w-4" />} disabled={blocked}>
+            {idle ? 'Attendre une semaine' : 'Semaine suivante'}
           </Button>
           <Button variant="secondary" className="min-h-10 shrink-0 px-3 text-xs" onClick={() => advance(80)} disabled={blocked}>
             Fin de saison
@@ -113,7 +103,6 @@ export function AfterCareerScreen() {
         {tab === 'work' && (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="main-pad mx-auto max-w-6xl py-4">
-              {ac.mode === 'coach' && <CoachMode career={career} ac={ac} />}
               {ac.mode === 'owner' && <OwnerMode career={career} ac={ac} />}
               {ac.mode === 'agent' && <AgentMode career={career} ac={ac} />}
             </div>

@@ -2,7 +2,6 @@ import type {
   AfterCareerState,
   Career,
   CoachEvent,
-  CoachLiveEvent,
   CoachLiveMatch,
   CoachObjective,
   CoachPhilosophy,
@@ -22,9 +21,8 @@ import { NATIONS, getNation } from '../data/nations';
 import { getPhilosophy, SKILL_MAX, SKILLS, STAFF_MAX, STAFF_ROLES, TRAINING_INTENSITY } from '../data/coach';
 import { MENTALITIES, getFormation } from '../data/afterCareer';
 import { legendScore } from './awards';
-import { autoSelect, fieldedXI, generateMgmtPlayer, lineupStrength, pickScorer, playerValue, playerWage, rankOf, simulateScore } from './management';
+import { autoSelect, fieldedXI, generateMgmtPlayer, lineupStrength, playerValue, playerWage, rankOf, simulateScore } from './management';
 import type { MatchSetup } from './management';
-import { getPositionInfo } from './progression';
 import { clamp, Rng } from './random';
 
 // ============================================================================
@@ -84,6 +82,9 @@ export function ensureCoach(career: Career): CoachProfile | null {
   c.staff ??= {};
   c.objectives ??= [];
   if (c.homeUnbeaten === undefined) c.homeUnbeaten = true;
+  c.weekPlayed ??= [];
+  // Ancien match en direct (format 1.7) : abandonné, la semaine sera simulée.
+  if (c.live && !c.live.startXI) c.live = null;
   return c;
 }
 
@@ -268,17 +269,6 @@ export function checkPromises(ac: AfterCareerState, round: number): Note[] {
 // Match en direct
 // ---------------------------------------------------------------------------
 
-function poisson(lambda: number, rng: Rng): number {
-  const l = Math.exp(-lambda);
-  let k = 0;
-  let p = 1;
-  do {
-    k++;
-    p *= rng.next();
-  } while (p > l && k < 10);
-  return k - 1;
-}
-
 /** Espérance de buts (toi, adversaire) pour un match complet. */
 export function matchLambdas(myStrength: number, oppStrength: number, home: boolean, setup: MatchSetup | undefined): [number, number] {
   const diff = (myStrength - oppStrength) / 14;
@@ -305,90 +295,6 @@ export function myFixtureThisWeek(ac: AfterCareerState): { opponentId: string; h
   return { opponentId: f.home === club.clubId ? f.away : f.home, home: f.home === club.clubId, round };
 }
 
-const CHANCE_LINES = ['frappe de peu à côté', 'tête sur la barre', 'occasion manquée face au gardien', 'tir détourné en corner', 'reprise au-dessus'];
-const SAVE_LINES = ['parade décisive de ton gardien', 'sauvetage sur la ligne', 'ton gardien s\'interpose'];
-
-function lastName(p: MgmtPlayer): string {
-  return p.name.split(' ').slice(-1)[0] ?? p.name;
-}
-
-/** Simule une période (minutes from–to) et ajoute les faits de jeu. */
-function playPeriod(live: CoachLiveMatch, club: MgmtClub, lMe: number, lOpp: number, from: number, to: number, rng: Rng): void {
-  const share = (to - from + 1) / 90;
-  const myG = poisson(lMe * share, rng);
-  const oppG = poisson(lOpp * share, rng);
-  const xi = fieldedXI(club);
-  const opp = getClub(live.opponentId).shortName;
-  const minute = () => rng.int(from, to);
-  const evs: CoachLiveEvent[] = [];
-  for (let i = 0; i < myG; i++) {
-    const s = pickScorer(xi, rng);
-    if (!s) continue;
-    live.scorerIds.push(s.id);
-    evs.push({ minute: minute(), side: 'me', kind: 'goal', text: `BUT ! ${s.name}` });
-  }
-  for (let i = 0; i < oppG; i++) evs.push({ minute: minute(), side: 'opp', kind: 'goal', text: `But de ${opp}` });
-  const chances = rng.int(1, 3);
-  for (let i = 0; i < chances; i++) {
-    const mine = rng.chance(lMe / (lMe + lOpp));
-    if (mine) {
-      const s = pickScorer(xi, rng);
-      evs.push({ minute: minute(), side: 'me', kind: 'chance', text: `${s ? lastName(s) : 'Ton équipe'} : ${rng.pick(CHANCE_LINES)}` });
-    } else evs.push({ minute: minute(), side: 'opp', kind: 'save', text: `${opp} pousse : ${rng.pick(SAVE_LINES)}` });
-  }
-  if (rng.chance(0.45) && xi.length > 0) {
-    const p = rng.pick(xi);
-    evs.push({ minute: minute(), side: 'me', kind: 'yellow', text: `Carton jaune pour ${p.name}` });
-  }
-  if (rng.chance(0.35)) evs.push({ minute: minute(), side: 'opp', kind: 'yellow', text: `Carton jaune côté ${opp}` });
-  evs.sort((a, b) => a.minute - b.minute);
-  // Les buts dans l'ordre chronologique : on réordonne les buteurs.
-  const goalsMine = evs.filter((e) => e.side === 'me' && e.kind === 'goal').length;
-  live.myGoals += goalsMine;
-  live.oppGoals += oppG;
-  live.events.push(...evs);
-  // Statistiques
-  const shotsMe = goalsMine + rng.int(2, 5) + Math.round(lMe * 2 * share * 2);
-  const shotsOpp = oppG + rng.int(1, 4) + Math.round(lOpp * 2 * share * 2);
-  live.shots = [live.shots[0] + shotsMe, live.shots[1] + shotsOpp];
-}
-
-/** Lance ton match de championnat de la semaine en direct (1re mi-temps). */
-export function startCoachLiveMatch(career: Career, rng: Rng): string {
-  const ac = career.afterCareer;
-  const coach = ensureCoach(career);
-  const club = ac?.club;
-  if (!ac || !coach || !club || !ac.league) return '';
-  if (coach.event) return 'Réponds d\'abord à l\'événement en cours.';
-  const fx = myFixtureThisWeek(ac);
-  if (!fx) return 'Pas de match de championnat cette semaine.';
-  if (coach.autoRotate) rotateSquad(club);
-  const oppStrength = (ac.league.strengths[fx.opponentId] ?? 60) + rng.normal(0, 1.5);
-  const myStrength = coachMatchStrength(career, ac, oppStrength);
-  const setup = coachSetup(ac);
-  const [lMe, lOpp] = matchLambdas(myStrength, oppStrength, fx.home, setup);
-  const live: CoachLiveMatch = {
-    phase: 'half',
-    competition: `${ac.league.name} — J${fx.round}`,
-    opponentId: fx.opponentId,
-    home: fx.home,
-    myStrength,
-    oppStrength,
-    myGoals: 0,
-    oppGoals: 0,
-    scorerIds: [],
-    events: [{ minute: 0, side: 'me', kind: 'info', text: `Coup d'envoi ! ${club.formation} · ${MENTALITIES[club.mentality].label.toLowerCase()}${club.pressing ? ' · pressing haut' : ''}.` }],
-    possession: clamp(Math.round(50 + (myStrength - oppStrength) * 1.2 + (coach.philosophy === 'possession' ? 7 : coach.philosophy === 'counter' || coach.philosophy === 'lowblock' ? -8 : 0)), 28, 72),
-    shots: [0, 0],
-    halftime: null,
-    motm: null,
-  };
-  playPeriod(live, club, lMe, lOpp, 1, 45, rng);
-  live.events.push({ minute: 45, side: 'me', kind: 'info', text: `Mi-temps : ${live.myGoals}–${live.oppGoals}.` });
-  coach.live = live;
-  return '';
-}
-
 /** Effet d'un choix de mi-temps sur les espérances de buts de la 2e période. */
 export function halftimeEffect(choice: HalftimeChoice, live: CoachLiveMatch, motivation: number, avgMorale: number): { me: number; opp: number; text: string } {
   const diff = live.myGoals - live.oppGoals;
@@ -408,32 +314,6 @@ export function halftimeEffect(choice: HalftimeChoice, live: CoachLiveMatch, mot
     default:
       return { me: 1, opp: 1, text: 'Pas de changement.' };
   }
-}
-
-/** Joue la 2e mi-temps puis termine la semaine (le score est imposé au championnat). */
-export function finishCoachLiveMatch(career: Career, choice: HalftimeChoice, rng: Rng): { myGoals: number; oppGoals: number; scorerIds: string[] } | null {
-  const ac = career.afterCareer;
-  const coach = ac?.coach;
-  const club = ac?.club;
-  const live = coach?.live;
-  if (!ac || !coach || !club || !live || live.phase !== 'half') return null;
-  const setup = coachSetup(ac);
-  const [lMe, lOpp] = matchLambdas(live.myStrength, live.oppStrength, live.home, setup);
-  const avgMorale = club.squad.reduce((s, p) => s + p.morale, 0) / Math.max(1, club.squad.length);
-  const eff = halftimeEffect(choice, live, coach.skills.motivation, avgMorale);
-  live.halftime = choice;
-  live.events.push({ minute: 46, side: 'me', kind: 'info', text: eff.text });
-  playPeriod(live, club, lMe * eff.me, lOpp * eff.opp, 46, 90, rng);
-  live.events.push({ minute: 90, side: 'me', kind: 'info', text: `Coup de sifflet final : ${live.myGoals}–${live.oppGoals}.` });
-  live.phase = 'full';
-  // Homme du match : buteur le plus prolifique, sinon un titulaire.
-  const counts = new Map<string, number>();
-  for (const id of live.scorerIds) counts.set(id, (counts.get(id) ?? 0) + 1);
-  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
-  const xi = fieldedXI(club);
-  const motm = best ? club.squad.find((p) => p.id === best[0]) : live.oppGoals === 0 ? xi.find((p) => getPositionInfo(p.position).group === 'GK') ?? xi[0] : xi[0];
-  live.motm = motm?.name ?? null;
-  return { myGoals: live.myGoals, oppGoals: live.oppGoals, scorerIds: [...live.scorerIds] };
 }
 
 // ---------------------------------------------------------------------------
@@ -1341,6 +1221,7 @@ export function openSpell(career: Career, clubId: string, youth: boolean, years:
   coach.promises = [];
   coach.event = null;
   coach.live = null;
+  coach.weekPlayed = [];
   coach.nextMatchMod = 0;
   coach.lastResults = [];
   coach.homeUnbeaten = true;

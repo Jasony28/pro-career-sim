@@ -47,6 +47,9 @@ interface UiState {
   /** APK : nouvelle version publiée (lien de téléchargement). */
   apkUpdate: { version: string; url: string } | null;
   setApkUpdate: (u: { version: string; url: string } | null) => void;
+  /** Entraîneur : fenêtre « Bilan de la semaine » ouverte. */
+  coachReport: boolean;
+  setCoachReport: (open: boolean) => void;
 }
 
 export const useUiStore = create<UiState>((set, get) => ({
@@ -56,6 +59,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   setUpdateReady: (updateReady) => set({ updateReady }),
   apkUpdate: null,
   setApkUpdate: (apkUpdate) => set({ apkUpdate }),
+  coachReport: false,
+  setCoachReport: (coachReport) => set({ coachReport }),
   prefs: loadPrefs(),
   setPrefs: (patch) => {
     const prefs = { ...get().prefs, ...patch };

@@ -1067,6 +1067,8 @@ export interface MgmtKnockout {
   alive: boolean;
   results: string[];
   won: boolean;
+  /** Tirage du prochain tour (adversaire connu à l'avance). */
+  draw?: { opponentId: string; home: boolean; week: number } | null;
 }
 
 export interface MgmtMarketPlayer extends MgmtPlayer {
@@ -1412,12 +1414,52 @@ export interface CoachEvent {
 export interface CoachLiveEvent {
   minute: number;
   side: 'me' | 'opp';
-  kind: 'goal' | 'chance' | 'save' | 'yellow' | 'injury' | 'info';
+  kind: 'goal' | 'chance' | 'save' | 'yellow' | 'red' | 'injury' | 'sub' | 'pen' | 'info';
   text: string;
+  /** Joueur concerné (buteur, carton, blessé, entrant) de ton équipe. */
+  playerId?: string;
+  /** Passeur décisif (but de ton équipe). */
+  assistId?: string;
+  /** Joueur sortant (remplacement). */
+  outId?: string;
+  /** Position du ballon sur le terrain 2D (x : 0 = ton but → 1 = but adverse ; y : 0–1). */
+  x?: number;
+  y?: number;
+  /** Tir au but réussi (kind = pen). */
+  scored?: boolean;
+  /** Fait de jeu discret (tir anodin) : compté dans les statistiques, absent du direct. */
+  quiet?: boolean;
+}
+
+export type CoachMatchKind = 'league' | 'cup' | 'europe';
+
+/** Résultat d'un match joué en direct, consommé par la simulation de la semaine. */
+export interface CoachPlayedMatch {
+  kind: CoachMatchKind;
+  cupIndex?: number;
+  opponentId: string;
+  home: boolean;
+  myGoals: number;
+  oppGoals: number;
+  /** Tirs au but (coupes) : vainqueur de la séance. */
+  pensWon?: boolean;
+  pensScore?: string;
+  scorerIds: string[];
+  assistIds: string[];
+  /** Tous les joueurs entrés sur le terrain. */
+  playedIds: string[];
+  ratings: Record<string, number>;
+  /** Blessures subies pendant le match (semaines). */
+  injuries: Record<string, number>;
 }
 
 export interface CoachLiveMatch {
-  phase: 'half' | 'full';
+  /** half : 1re mi-temps en cours ; second : 2e mi-temps en cours ; full : terminé. */
+  phase: 'half' | 'second' | 'full';
+  kind?: CoachMatchKind;
+  cupIndex?: number;
+  /** Tour / journée (affichage). */
+  round?: string;
   competition: string;
   opponentId: string;
   home: boolean;
@@ -1433,6 +1475,36 @@ export interface CoachLiveMatch {
   halftime: HalftimeChoice | null;
   /** Homme du match (fin de rencontre). */
   motm: string | null;
+  /** Entraîneur 2.0+ : réglages en cours de match. */
+  mentality?: Mentality;
+  pressing?: boolean;
+  /** Onze de départ et joueurs sur le terrain (identifiants). */
+  startXI?: string[];
+  onPitch?: string[];
+  subs?: Array<{ minute: number; outId: string; inId: string }>;
+  /** Exclus (ton équipe) et cartons rouges [toi, adversaire]. */
+  sentOff?: string[];
+  oppReds?: number;
+  /** Blessés pendant le match (encore sur le terrain s'ils n'ont pas été remplacés). */
+  injured?: Record<string, number>;
+  /** Minute jusqu'à laquelle le match a été regardé (reprise après fermeture). */
+  clock?: number;
+  /** Notes des joueurs (fin de match). */
+  ratings?: Record<string, number>;
+  /** Séance de tirs au but (coupes). */
+  pens?: { me: number; opp: number; won: boolean } | null;
+  /** Multiplicateurs de la causerie de mi-temps [toi, adversaire]. */
+  boost?: [number, number];
+}
+
+/** Bilan de la dernière semaine (fenêtre « Bilan de la semaine »). */
+export interface CoachWeekSummary {
+  year: number;
+  week: number;
+  matches: Array<{ competition: string; opponentId: string; home: boolean; myGoals: number; oppGoals: number; pens?: string; scorers: string[]; live: boolean }>;
+  notes: Array<{ text: string; tone: 'good' | 'bad' | 'neutral' }>;
+  /** Fin de saison incluse dans cette avance. */
+  seasonEnd?: boolean;
 }
 
 export interface CoachClubSpell {
@@ -1488,6 +1560,10 @@ export interface CoachProfile {
   pendingYouth?: MgmtPlayer;
   /** Journée limite d'une promesse de résultats faite au président. */
   boardPromise?: number;
+  /** Matchs de la semaine déjà joués en direct (consommés au passage de la semaine). */
+  weekPlayed?: CoachPlayedMatch[];
+  /** Résultats de la dernière semaine jouée. */
+  lastWeek?: CoachWeekSummary | null;
 }
 
 // ---------------------------------------------------------------------------

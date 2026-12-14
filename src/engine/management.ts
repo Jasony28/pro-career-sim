@@ -327,19 +327,37 @@ export function knockoutOpponent(cup: MgmtKnockout, countryCode: string, myClubI
 }
 
 /** Joue le tour de coupe prévu cette semaine. Renvoie un résumé ou null. */
-export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number, setup: MatchSetup | undefined, countryCode: string, myClubId: string, youth: boolean, rng: Rng): { text: string; won: boolean; opponentId: string; score: string; trophy: boolean } | null {
+/** Score imposé d'un tour de coupe joué en direct. */
+export interface ForcedKnockout {
+  opponentId: string;
+  mine: number;
+  theirs: number;
+  pensWon?: boolean;
+  pensScore?: string;
+}
+
+export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number, setup: MatchSetup | undefined, countryCode: string, myClubId: string, youth: boolean, rng: Rng, forced?: ForcedKnockout): { text: string; won: boolean; opponentId: string; score: string; trophy: boolean; mine: number; theirs: number; home: boolean } | null {
   if (!cup.alive || cup.won || cup.weeks[cup.round] !== week) return null;
-  const opp = knockoutOpponent(cup, countryCode, myClubId, myStrength, youth, rng);
+  const draw = cup.draw && cup.draw.week === week ? cup.draw : null;
+  const opp = forced?.opponentId ?? draw?.opponentId ?? knockoutOpponent(cup, countryCode, myClubId, myStrength, youth, rng);
   const oppStrength = baseStrength(opp, youth) + rng.normal(0, 1.5);
-  const home = rng.chance(0.5);
-  const [hg, ag] = home ? simulateScore(myStrength, oppStrength, rng, setup) : simulateScore(oppStrength, myStrength, rng, undefined, setup);
-  const mine = home ? hg : ag;
-  const theirs = home ? ag : hg;
+  const home = draw ? draw.home : rng.chance(0.5);
+  cup.draw = null;
+  let mine: number;
+  let theirs: number;
+  if (forced) {
+    mine = forced.mine;
+    theirs = forced.theirs;
+  } else {
+    const [hg, ag] = home ? simulateScore(myStrength, oppStrength, rng, setup) : simulateScore(oppStrength, myStrength, rng, undefined, setup);
+    mine = home ? hg : ag;
+    theirs = home ? ag : hg;
+  }
   let won = mine > theirs;
   let suffix = '';
   if (mine === theirs) {
-    won = rng.chance(clamp(0.5 + (myStrength - oppStrength) / 60, 0.25, 0.75));
-    suffix = won ? ' (t.a.b. gagnés)' : ' (t.a.b. perdus)';
+    won = forced?.pensWon ?? rng.chance(clamp(0.5 + (myStrength - oppStrength) / 60, 0.25, 0.75));
+    suffix = won ? ` (t.a.b. gagnés${forced?.pensScore ? ` ${forced.pensScore}` : ''})` : ` (t.a.b. perdus${forced?.pensScore ? ` ${forced.pensScore}` : ''})`;
   }
   const names = cup.kind === 'europe' ? EUROPE_ROUND_NAMES : CUP_ROUND_NAMES;
   const roundName = names[Math.min(cup.round + (names.length - cup.weeks.length), names.length - 1)] ?? `Tour ${cup.round + 1}`;
@@ -354,7 +372,7 @@ export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number
       trophy = true;
     }
   } else cup.alive = false;
-  return { text: `${cup.name} — ${roundName} : ${score} contre ${getClub(opp).name}.${trophy ? ' TROPHÉE !' : won ? ' Qualifié !' : ' Éliminé.'}`, won, opponentId: opp, score, trophy };
+  return { text: `${cup.name} — ${roundName} : ${score} contre ${getClub(opp).name}.${trophy ? ' TROPHÉE !' : won ? ' Qualifié !' : ' Éliminé.'}`, won, opponentId: opp, score, trophy, mine, theirs, home };
 }
 
 // ---------------------------------------------------------------------------
@@ -374,6 +392,11 @@ export interface AfterMatchOptions {
   injuryMult?: number;
   /** Buts encaissés (note des défenseurs). */
   conceded?: number;
+  /** Match joué en direct : passeurs, joueurs entrés, notes et blessures imposés. */
+  assistIds?: string[];
+  playedIds?: string[];
+  ratings?: Record<string, number>;
+  injuries?: Record<string, number>;
 }
 
 /** Tire un buteur du onze, pondéré par le poste. */
@@ -392,7 +415,9 @@ export function fieldedXI(club: MgmtClub): MgmtPlayer[] {
 
 /** Met à jour l'effectif après un match de ton club ; renvoie les buteurs. */
 export function afterMatchSquad(club: MgmtClub, goals: number, result: 'win' | 'draw' | 'loss', rng: Rng, opts: AfterMatchOptions = {}): string[] {
-  const xi = fieldedXI(club);
+  const fielded = fieldedXI(club);
+  const xi = opts.playedIds ? opts.playedIds.map((id) => club.squad.find((p) => p.id === id)).filter((p): p is MgmtPlayer => !!p) : fielded;
+  const live = !!opts.playedIds;
   const scorers: string[] = [];
   const scorerPlayers: MgmtPlayer[] = [];
   for (let g = 0; g < goals; g++) {
@@ -403,7 +428,10 @@ export function afterMatchSquad(club: MgmtClub, goals: number, result: 'win' | '
     scorerPlayers.push(p);
     scorers.push(p.name.split(' ').slice(-1)[0] ?? p.name);
     const mates = xi.filter((m) => m.id !== p.id);
-    if (mates.length > 0 && rng.chance(0.75)) {
+    if (live) {
+      const a = opts.assistIds?.[g] ? club.squad.find((x) => x.id === opts.assistIds?.[g]) : null;
+      if (a) a.assists = (a.assists ?? 0) + 1;
+    } else if (mates.length > 0 && rng.chance(0.75)) {
       const a = rng.weighted(mates, mates.map((m) => ASSIST_WEIGHT[getPositionInfo(m.position).group] ?? 1));
       a.assists = (a.assists ?? 0) + 1;
     }
@@ -418,11 +446,12 @@ export function afterMatchSquad(club: MgmtClub, goals: number, result: 'win' | '
       p.morale = clamp(p.morale + delta + (club.talk === 'demand' && p.morale < 55 ? -3 : 0), 10, 100);
       p.fitness = clamp((p.fitness ?? 100) - (10 + (opts.fatigue ?? 0) + (club.pressing ? 3 : 0)), 20, 100);
       const tired = (p.fitness ?? 100) < 55 ? 1.8 : 1;
-      if (rng.chance((club.pressing ? 0.03 : 0.02) * (opts.injuryMult ?? 1) * tired)) p.injuredWeeks = rng.int(1, 6);
+      if (!live && rng.chance((club.pressing ? 0.03 : 0.02) * (opts.injuryMult ?? 1) * tired)) p.injuredWeeks = rng.int(1, 6);
+      if (opts.injuries?.[p.id]) p.injuredWeeks = Math.max(p.injuredWeeks, opts.injuries[p.id] ?? 0);
       // Note du match (forme) : résultat, buts, solidité défensive.
       const group = getPositionInfo(p.position).group;
       const goalsBy = scorerPlayers.filter((s) => s.id === p.id).length;
-      const rating = clamp(6.2 + (result === 'win' ? 0.6 : result === 'loss' ? -0.6 : 0) + goalsBy * 0.9 + ((group === 'DEF' || group === 'GK') && conceded === 0 ? 0.6 : 0) - ((group === 'DEF' || group === 'GK') ? conceded * 0.25 : 0) + rng.normal(0, 0.45), 3.5, 10);
+      const rating = opts.ratings?.[p.id] ?? clamp(6.2 + (result === 'win' ? 0.6 : result === 'loss' ? -0.6 : 0) + goalsBy * 0.9 + ((group === 'DEF' || group === 'GK') && conceded === 0 ? 0.6 : 0) - ((group === 'DEF' || group === 'GK') ? conceded * 0.25 : 0) + rng.normal(0, 0.45), 3.5, 10);
       p.form = Math.round(((p.form ?? 6.5) * 0.6 + rating * 0.4) * 10) / 10;
     } else p.morale = clamp(p.morale - (p.gen >= club.strength ? 1.2 : 0.3) + delta * 0.25, 10, 100);
   }

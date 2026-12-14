@@ -5,7 +5,8 @@ import { acceptNewJob, advanceAfterCareer, beginAfterCareer, buyClub, purchasabl
 import { answerOwnerEvent, clubValuation, hireOwnerCoach, ledgerNet, ownerBid, signSponsor, spendOwnerSkill, takeLoan, toggleListed, transferWindowOpen, upgradeFacility } from '../src/engine/ownerCareer';
 import { answerAgentEvent, answerOffer, clientRole, ensureAgency, hireAgentStaff, loanClient, observeProspect, renegotiate, scoutRegion, shopClient, signProspect, spendAgentSkill, upgradeOffice } from '../src/engine/agency';
 import { rankOf } from '../src/engine/management';
-import { answerCoachEvent, bidForPlayer, ensureCoach, finishCoachLiveMatch, hireStaff, myFixtureThisWeek, setPhilosophy, setTraining, spendSkillPoint, startCoachLiveMatch } from '../src/engine/coachCareer';
+import { answerCoachEvent, bidForPlayer, ensureCoach, hireStaff, setPhilosophy, setTraining, spendSkillPoint } from '../src/engine/coachCareer';
+import { closeCoachLive, coachHalftime, coachLiveChange, finalizeCoachLive, pendingLiveMatches, startCoachLive } from '../src/engine/coachMatch';
 import { serializeCareer, parseSave } from '../src/store/saveManager';
 import { Rng } from '../src/engine/random';
 import { resolveEvent } from '../src/engine/eventEngine';
@@ -58,6 +59,9 @@ const check = (label: string, ok: boolean) => {
   setTraining(c, 'technical', 'hard');
   let events = 0;
   let lives = 0;
+  let cupLives = 0;
+  let shootouts = 0;
+  let liveErrors = 0;
   const kinds = new Set<string>();
   runSeasons(c, rng, (k) => {
     const a = k.afterCareer!;
@@ -78,13 +82,30 @@ const check = (label: string, ok: boolean) => {
       const target = a.club.market[0];
       if (target) bidForPlayer(k, target.id, 0.9, rng);
     }
-    // Un match sur trois en direct
-    if (!coach.event && myFixtureThisWeek(a) && rng.chance(0.33)) {
-      startCoachLiveMatch(k, rng);
-      const forced = finishCoachLiveMatch(k, rng.pick(['keep', 'push', 'protect', 'rally', 'calm'] as const), rng);
-      if (forced) {
+    // Environ un match sur trois en direct (championnat et coupes), avec changements et consignes
+    if (!coach.event && a.club && pendingLiveMatches(a).length > 0 && rng.chance(0.4)) {
+      for (const m of pendingLiveMatches(a)) {
+        startCoachLive(k, rng, { kind: m.kind, cupIndex: m.cupIndex });
+        const live = coach.live;
+        if (!live) {
+          liveErrors++;
+          break;
+        }
+        coachLiveChange(k, { type: 'pressing', value: true }, 20, rng);
+        coachHalftime(k, rng.pick(['keep', 'push', 'protect', 'rally', 'calm'] as const), rng);
+        const bench = a.club.squad.find((p) => !live.onPitch!.includes(p.id) && p.injuredWeeks === 0 && !live.sentOff!.includes(p.id));
+        const out = live.onPitch![live.onPitch!.length - 1];
+        if (bench && out) coachLiveChange(k, { type: 'sub', outId: out, inId: bench.id }, 62, rng);
+        coachLiveChange(k, { type: 'mentality', value: rng.pick(['attacking', 'defensive', 'balanced'] as const) }, 75, rng);
+        finalizeCoachLive(k, rng);
+        const goals = live.events.filter((e) => e.kind === 'goal' && e.side === 'me').length;
+        if (live.phase !== 'full' || goals !== live.myGoals || (live.subs?.length ?? 0) > 5 || (bench && out && !live.events.some((e) => e.kind === 'sub'))) liveErrors++;
+        if (live.kind !== 'league' && live.myGoals === live.oppGoals && !live.pens) liveErrors++;
+        if (live.pens) shootouts++;
+        if (Object.keys(live.ratings ?? {}).length < 11) liveErrors++;
         lives++;
-        advanceAfterCareer(k, rng, { forced });
+        if (m.kind !== 'league') cupLives++;
+        closeCoachLive(k);
       }
     }
   });
@@ -94,7 +115,11 @@ const check = (label: string, ok: boolean) => {
   check('statistiques d\'entraîneur tenues', coach.stats.matches > 20 && coach.stats.wins + coach.stats.draws + coach.stats.losses === coach.stats.matches);
   check('événements du vestiaire', events > 3);
   check('matchs en direct joués', lives > 3);
+  check('matchs de coupe joués en direct', cupLives > 0);
+  check('matchs en direct cohérents (score, changements, notes, t.a.b.)', liveErrors === 0);
+  console.log(`  ${lives} matchs en direct dont ${cupLives} en coupe, ${shootouts} séance(s) de tirs au but`);
   check('aucun match en direct bloqué', !coach.live || coach.live.phase === 'full');
+  check('bilan de la semaine tenu', !!coach.lastWeek && coach.lastWeek.year >= ac.year - 1);
   check('condition physique bornée', !ac.club || ac.club.squad.every((p) => (p.fitness ?? 100) >= 20 && (p.fitness ?? 100) <= 100));
   const json = serializeCareer(c);
   check('relecture de la sauvegarde (entraîneur)', parseSave(json).career.afterCareer?.coach?.stats.matches === coach.stats.matches);

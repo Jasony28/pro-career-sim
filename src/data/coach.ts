@@ -138,3 +138,22 @@ export const HALFTIME: Record<HalftimeChoice, { label: string; description: stri
   rally: { label: 'Coup de gueule', description: 'Réveille un groupe qui dort (efficace si tu es mené).' },
   calm: { label: 'Rassurer', description: 'Calme les esprits : utile quand on mène ou que le moral est bas.' },
 };
+
+/**
+ * Coordonnées des postes de chaque système (même ordre que `FORMATIONS[].slots`).
+ * x : 0 = ton but → 1 = but adverse ; y : 0 = côté gauche → 1 = côté droit.
+ */
+export const FORMATION_COORDS: Record<string, Array<[number, number]>> = {
+  '4-4-2': [[0.05, 0.5], [0.24, 0.13], [0.2, 0.37], [0.2, 0.63], [0.24, 0.87], [0.46, 0.38], [0.46, 0.62], [0.5, 0.13], [0.5, 0.87], [0.73, 0.4], [0.73, 0.6]],
+  '4-3-3': [[0.05, 0.5], [0.24, 0.13], [0.2, 0.37], [0.2, 0.63], [0.24, 0.87], [0.37, 0.5], [0.5, 0.31], [0.5, 0.69], [0.7, 0.15], [0.7, 0.85], [0.77, 0.5]],
+  '4-2-3-1': [[0.05, 0.5], [0.24, 0.13], [0.2, 0.37], [0.2, 0.63], [0.24, 0.87], [0.39, 0.36], [0.39, 0.64], [0.58, 0.5], [0.62, 0.15], [0.62, 0.85], [0.78, 0.5]],
+  '3-5-2': [[0.05, 0.5], [0.21, 0.27], [0.19, 0.5], [0.21, 0.73], [0.45, 0.09], [0.45, 0.91], [0.37, 0.5], [0.52, 0.32], [0.55, 0.68], [0.74, 0.4], [0.74, 0.6]],
+  '5-4-1': [[0.05, 0.5], [0.3, 0.08], [0.2, 0.3], [0.18, 0.5], [0.2, 0.7], [0.3, 0.92], [0.46, 0.38], [0.46, 0.62], [0.52, 0.15], [0.52, 0.85], [0.74, 0.5]],
+};
+
+export function formationCoords(id: string): Array<[number, number]> {
+  return FORMATION_COORDS[id] ?? (FORMATION_COORDS['4-4-2'] as Array<[number, number]>);
+}
+
+/** Changements autorisés par match. */
+export const MAX_SUBS = 5;
