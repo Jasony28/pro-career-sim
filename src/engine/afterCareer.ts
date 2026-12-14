@@ -463,6 +463,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
   if (coach && (coach.event || coach.live?.phase === 'half')) return [];
   const owner = ac.mode === 'owner' && ac.club ? ensureOwner(career, rng) : null;
   if (owner?.event) return [];
+  if (ac.mode === 'agent' && ac.agency?.pro?.event) return [];
   if (career.pendingEvents.length > 0) return [];
   if (coach?.live) coach.live = opts.forced ? coach.live : null;
   const push = (n: Note) => {
@@ -471,7 +472,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
   };
 
   if (ac.mode === 'agent') {
-    for (const n of weeklyAgency(ac, rng)) push(n);
+    for (const n of weeklyAgency(career, rng)) push(n);
   } else if (ac.club && ac.league && !ac.unemployed) {
     const club = ac.club;
     const league = ac.league;

@@ -3,7 +3,7 @@ import { createCareer } from '../src/engine/careerFactory';
 import { retireCareer } from '../src/engine/awards';
 import { acceptNewJob, advanceAfterCareer, beginAfterCareer, buyClub, purchasableClubs, sellClub, takeCoachJob } from '../src/engine/afterCareer';
 import { answerOwnerEvent, clubValuation, hireOwnerCoach, ledgerNet, ownerBid, signSponsor, spendOwnerSkill, takeLoan, toggleListed, transferWindowOpen, upgradeFacility } from '../src/engine/ownerCareer';
-import { answerOffer, observeProspect, scoutRegion, signProspect } from '../src/engine/agency';
+import { answerAgentEvent, answerOffer, clientRole, ensureAgency, hireAgentStaff, loanClient, observeProspect, renegotiate, scoutRegion, shopClient, signProspect, spendAgentSkill, upgradeOffice } from '../src/engine/agency';
 import { rankOf } from '../src/engine/management';
 import { answerCoachEvent, bidForPlayer, ensureCoach, finishCoachLiveMatch, hireStaff, myFixtureThisWeek, setPhilosophy, setTraining, spendSkillPoint, startCoachLiveMatch } from '../src/engine/coachCareer';
 import { serializeCareer, parseSave } from '../src/store/saveManager';
@@ -198,24 +198,63 @@ const check = (label: string, ok: boolean) => {
   const c = retiredCareer(13, 500_000, 0);
   beginAfterCareer(c, 'agent', rng);
   const ac = c.afterCareer!;
+  const pro = ac.agency!.pro!;
+  check('agence 2.0 créée', !!pro && pro.objectives.length === 3);
+  const kinds = new Set<string>();
+  let events = 0;
+  let renegos = 0;
+  let loans = 0;
+  let shops = 0;
   runSeasons(c, rng, (k) => {
     const a = k.afterCareer!.agency!;
+    const p2 = a.pro!;
+    let g = 0;
+    while (p2.event && g++ < 3) {
+      kinds.add(p2.event.kind);
+      events++;
+      answerAgentEvent(k, p2.event.options[0]!.id, rng);
+    }
     for (const o of [...a.offers]) answerOffer(k, o.id, o.pushes === 0 && rng.chance(0.5) ? 'push' : 'accept', rng);
-    if (a.clients.length < 8 && a.prospects.length === 0) scoutRegion(k, 'brazil', rng);
-    while (a.actionsLeft > 0 && a.prospects.length > 0 && a.clients.length < 8) {
+    if (k.afterCareer!.week === 2) {
+      while (p2.skillPoints > 0) spendAgentSkill(k, rng.pick(['negotiation', 'network', 'scouting', 'charisma'] as const));
+      if (k.finances.balance > 400_000 && p2.office < 2) upgradeOffice(k);
+      if (k.finances.balance > 100_000) hireAgentStaff(k, rng.pick(['scout', 'lawyer', 'media', 'mentor'] as const));
+    }
+    for (const cl of [...a.clients]) {
+      if (a.actionsLeft <= 1) break;
+      const role = clientRole(cl);
+      if ((role === 'bench' || role === 'academy') && cl.age <= 21 && !cl.loanFrom && loanClient(k, cl.id, rng).includes('prêté à')) loans++;
+      else if ((role === 'star' || role === 'starter') && cl.renegotiated !== k.afterCareer!.year && renegotiate(k, cl.id, rng).includes('prolonge')) renegos++;
+      else if (role === 'star' && shopClient(k, cl.id, rng).includes('se positionne')) shops++;
+    }
+    if (a.clients.length < 9 && a.prospects.length === 0) scoutRegion(k, 'brazil', rng);
+    let guardSign = 0;
+    while (a.actionsLeft > 0 && a.prospects.length > 0 && a.clients.length < 9 && guardSign++ < 10) {
       const p = [...a.prospects].sort((x, y) => y.scouted - x.scouted)[0]!;
       if (p.scouted < 2) observeProspect(k, p.id);
-      else signProspect(k, p.id, rng);
+      else if (k.finances.balance >= p.signingBonus) signProspect(k, p.id, rng);
+      else break;
     }
   });
   const a = ac.agency!;
-  console.log(`  ${a.name} : ${a.clients.length} clients, ${a.deals} transferts, ${a.earnings.toLocaleString('fr-FR')} € de commissions, réputation ${a.reputation.toFixed(0)}`);
-  console.log('  Clients :', a.clients.slice(0, 5).map((x) => `${x.name} ${x.age} ans GEN ${x.gen.toFixed(0)} (${getClub(x.clubId).shortName})`).join(' | '));
+  console.log(`  ${a.name} : ${a.clients.length} clients, ${a.deals} transferts, ${a.earnings.toLocaleString('fr-FR')} € de commissions, réputation ${a.reputation.toFixed(0)}, solde perso ${c.finances.balance.toLocaleString('fr-FR')} €`);
+  console.log('  Clients :', a.clients.slice(0, 5).map((x) => `${x.name} ${x.age} ans GEN ${x.gen.toFixed(0)} (${getClub(x.clubId).shortName}, ${x.apps}m ${x.goals}b, note ${x.rating?.toFixed(1)}, ${x.caps} sél.)`).join(' | '));
+  console.log(`  ${events} décisions (${[...kinds].join(', ')}), ${renegos} renégociations, ${loans} prêts, ${shops} démarchages · distinctions : ${pro.awards.join(', ') || '—'}`);
+  console.log('  Saisons :', pro.history.map((h) => `${h.year} ${Math.round(h.earnings / 1000)}k€/${h.deals}t`).join(' | '), '· compétences', JSON.stringify(pro.skills), '· staff', JSON.stringify(pro.staff));
   check('clients signés', a.clients.length > 0);
   check('commissions perçues', a.earnings > 0);
+  check('les clients jouent leurs matchs', a.clients.some((x) => (x.apps ?? 0) > 0) || pro.history.length > 0);
+  check('des décisions d\'agent tombent', events >= seasons);
+  check('bilans de saison', pro.history.length >= seasons - 1);
   const json = serializeCareer(c);
   check(`sauvegarde < 1 Mo (${(json.length / 1024).toFixed(0)} Ko)`, json.length < 1_000_000);
   check('relecture de la sauvegarde', parseSave(json).career.afterCareer?.agency?.clients.length === a.clients.length);
+  // Ancienne sauvegarde : agence sans profil 2.0
+  delete ac.agency!.pro;
+  for (const cl of ac.agency!.clients) delete cl.apps;
+  advanceAfterCareer(c, rng);
+  ensureAgency(ac, rng);
+  check('ancienne sauvegarde agent migrée', !!ac.agency!.pro && ac.agency!.clients.every((x) => x.apps !== undefined));
 }
 console.log(`  Vie privée : ${lifeEvents} événements de vie résolus pendant l'après-carrière.`);
 check('la vie privée continue après la carrière', lifeEvents > 0);

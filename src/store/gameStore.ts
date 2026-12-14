@@ -317,7 +317,7 @@ export const useGameStore = create<GameState>()((set, get) => {
           advanceAfterCareer(c, rng);
           if (c.afterCareer && c.afterCareer.year !== startYear) break;
           // Entraîneur : un événement du vestiaire attend une réponse.
-          if ((c.afterCareer?.mode === 'coach' && c.afterCareer.coach?.event) || (c.afterCareer?.mode === 'owner' && c.afterCareer.owner?.event)) break;
+          if ((c.afterCareer?.mode === 'coach' && c.afterCareer.coach?.event) || (c.afterCareer?.mode === 'owner' && c.afterCareer.owner?.event) || (c.afterCareer?.mode === 'agent' && c.afterCareer.agency?.pro?.event)) break;
           // Vie privée : un événement attend une décision.
           if (c.pendingEvents.length > 0) break;
         }

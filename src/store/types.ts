@@ -1133,6 +1133,70 @@ export interface AgentClient {
   happiness: number;
   /** Total des commissions générées par ce client. */
   earned: number;
+  /** Agent 2.0 : ce qui compte le plus pour lui. */
+  priority?: ClientPriority;
+  /** Saison en cours : matchs, buts, passes, note moyenne. */
+  apps?: number;
+  goals?: number;
+  assists?: number;
+  rating?: number;
+  injuredWeeks?: number;
+  /** Sélections nationales (carrière). */
+  caps?: number;
+  endorsements?: AgentEndorsement[];
+  /** Prêté par ce club (retour en fin de saison). */
+  loanFrom?: string | null;
+  /** Année de la dernière renégociation. */
+  renegotiated?: number;
+  /** Année de son dernier changement de club (un seul par saison). */
+  movedYear?: number;
+  awards?: string[];
+  signedYear?: number;
+}
+
+export type AgentSkill = 'negotiation' | 'network' | 'scouting' | 'charisma';
+export type AgentStaffRole = 'scout' | 'lawyer' | 'media' | 'mentor';
+export type ClientPriority = 'money' | 'playtime' | 'prestige';
+export type AgentObjectiveKind = 'earnings' | 'deals' | 'gem' | 'topclub' | 'caps' | 'happy';
+
+export interface AgentEndorsement {
+  brand: string;
+  weekly: number;
+  years: number;
+}
+
+export interface AgentObjective {
+  kind: AgentObjectiveKind;
+  label: string;
+  target: number;
+}
+
+export interface AgencyLedger {
+  transfers: number;
+  renewals: number;
+  endorsements: number;
+  costs: number;
+}
+
+export interface AgencyPro {
+  skills: Record<AgentSkill, number>;
+  skillPoints: number;
+  staff: Partial<Record<AgentStaffRole, number>>;
+  /** Bureaux : 1 (chez toi) à 4 (siège international). */
+  office: number;
+  ledger: AgencyLedger;
+  lastLedger: AgencyLedger | null;
+  objectives: AgentObjective[];
+  event: CoachEvent | null;
+  awards: string[];
+  report: string[];
+  seasonDeals: number;
+  /** Faits marquants de la saison (objectifs). */
+  gemSigned: boolean;
+  topClubDeal: boolean;
+  seasonCaps: number;
+  rival: string;
+  history: Array<{ year: number; earnings: number; deals: number; clients: number; reputation: number }>;
 }
 
 export interface AgentOffer {
@@ -1156,6 +1220,8 @@ export interface AgencyState {
   actionsLeft: number;
   earnings: number;
   deals: number;
+  /** Agent 2.0 (créé à la volée pour les anciennes sauvegardes). */
+  pro?: AgencyPro;
 }
 
 export interface AfterCareerLogEntry {
