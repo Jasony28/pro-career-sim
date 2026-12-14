@@ -18,6 +18,7 @@ import { GenBadge } from '../ui/GenBadge';
 import { StatBar } from '../ui/StatBar';
 import { DiplomaCard } from '../aftercareer/shared';
 import { JobOffersCard } from './CoachHome';
+import { DifficultyCard } from './CoachRivals';
 import { GoalsChartCard, MatchLogCard, OpponentsCard, OverviewCard, PlayersCard, RecordsCard, SeasonsCard, SplitsCard, TransfersCard } from './CoachStats';
 
 function IdentityCard({ career, ac, coach }: { career: Career; ac: AfterCareerState; coach: CoachProfile }) {
@@ -245,6 +246,7 @@ export function CoachCareerTab({ career, ac, onLegend }: { career: Career; ac: A
               <Columns className="grid-cols-12">
                 <Column className="col-span-4">
                   <IdentityCard career={career} ac={ac} coach={coach} />
+                  <DifficultyCard ac={ac} />
                   <MoreCard ac={ac} onLegend={onLegend} />
                 </Column>
                 <Column className="col-span-4">
@@ -313,7 +315,7 @@ export function CoachCareerTab({ career, ac, onLegend }: { career: Career; ac: A
     <Deck
       id="coach-career"
       pages={[
-        { id: 'profile', label: 'Profil', content: <Page>{offers}<IdentityCard career={career} ac={ac} coach={coach} /><MoreCard ac={ac} onLegend={onLegend} /></Page> },
+        { id: 'profile', label: 'Profil', content: <Page>{offers}<IdentityCard career={career} ac={ac} coach={coach} /><DifficultyCard ac={ac} /><MoreCard ac={ac} onLegend={onLegend} /></Page> },
         { id: 'stats', label: 'Bilan', content: <Page><OverviewCard coach={coach} /><SplitsCard coach={coach} /><TransfersCard coach={coach} /></Page> },
         { id: 'records', label: 'Records', content: <Page><RecordsCard coach={coach} /></Page> },
         { id: 'matches', label: 'Matchs', content: <Page><MatchLogCard coach={coach} /></Page> },

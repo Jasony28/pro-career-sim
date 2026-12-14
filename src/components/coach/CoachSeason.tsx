@@ -7,6 +7,7 @@ import { Badge, Card, EmptyState } from '../ui/Card';
 import { ClubCrest } from '../ui/ClubCrest';
 import { Column, Columns, Deck, Page } from '../ui/Deck';
 import { MySeasonCard } from './CoachStats';
+import { CoachesCard } from './CoachRivals';
 
 function StandingsCard({ league, clubId, fill }: { league: MgmtLeague; clubId: string; fill?: boolean }) {
   const rows = sortedTable(league);
@@ -217,6 +218,20 @@ export function CoachSeason({ ac }: { ac: AfterCareerState }) {
             ),
           },
           {
+            id: 'coaches',
+            label: 'Entraîneurs',
+            content: (
+              <Columns className="grid-cols-12">
+                <Column className="col-span-7">
+                  <CoachesCard ac={ac} fill />
+                </Column>
+                <Column className="col-span-5">
+                  <StandingsCard league={league} clubId={club.clubId} fill />
+                </Column>
+              </Columns>
+            ),
+          },
+          {
             id: 'cups',
             label: 'Ma saison & coupes',
             content: (
@@ -241,6 +256,7 @@ export function CoachSeason({ ac }: { ac: AfterCareerState }) {
         { id: 'table', label: 'Classement', content: <Page><StandingsCard league={league} clubId={club.clubId} /></Page> },
         { id: 'mine', label: 'Ma saison', content: <Page>{ac.coach && <MySeasonCard ac={ac} coach={ac.coach} />}</Page> },
         { id: 'fixtures', label: 'Calendrier', content: <Page><FixturesCard ac={ac} league={league} club={club} /></Page> },
+        { id: 'coaches', label: 'Entraîneurs', content: <Page><CoachesCard ac={ac} /></Page> },
         { id: 'cups', label: 'Coupes', content: <Page>{cups}</Page> },
         { id: 'stats', label: 'Stats', content: <Page><StatsCard club={club} league={league} /></Page> },
       ]}

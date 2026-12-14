@@ -11,6 +11,7 @@ import { serializeCareer, parseSave } from '../src/store/saveManager';
 import { Rng } from '../src/engine/random';
 import { resolveEvent } from '../src/engine/eventEngine';
 import { getClub } from '../src/data/clubs';
+import { rivalBonus } from '../src/engine/rivals';
 import type { Career } from '../src/store/types';
 
 const seasons = Number(process.argv[2] ?? 5);
@@ -134,6 +135,26 @@ const check = (label: string, ok: boolean) => {
     const goalsLedger = L ? Object.values(L.players).reduce((a, r) => a + r.goals, 0) : -1;
     check(`buts des joueurs = buts marqués (${goalsLedger}/${st.goalsFor})`, goalsLedger <= st.goalsFor && goalsLedger >= st.goalsFor * 0.95);
     check('records et séries', !!L && L.best.unbeaten >= L.best.win && (!L.bestWin || L.bestWin.gf > L.bestWin.ga));
+    const rivals = ac.rivals ?? {};
+    const leagueIds = ac.league ? ac.league.clubIds.filter((id) => id !== ac.club?.clubId) : [];
+    check(`entraîneurs adverses (${Object.keys(rivals).length})`, leagueIds.every((id) => !!rivals[id] && rivals[id]!.rating >= 1 && rivals[id]!.rating <= 10));
+    const duels = L?.duels ? Object.values(L.duels).reduce((a, d) => a + d.p, 0) : 0;
+    check(`duels d'entraîneurs comptés (${duels}/${st.matches})`, duels === st.matches);
+    const names = leagueIds.map((id) => rivals[id]?.name);
+    check('noms d\'entraîneurs uniques dans le championnat', new Set(names).size === names.length);
+    check('ton club n\'a pas d\'entraîneur adverse', !ac.club || !rivals[ac.club.clubId]);
+    const sample = leagueIds[0];
+    if (sample) {
+      const before = rivalBonus(ac, sample);
+      coach.difficulty = 'hard';
+      const hard = rivalBonus(ac, sample);
+      coach.difficulty = 'easy';
+      const easy = rivalBonus(ac, sample);
+      coach.difficulty = 'normal';
+      check('la difficulté pèse sur les adversaires', hard > before && before > easy);
+    }
+    const changes = c.afterCareer!.log?.filter?.((x: { text: string }) => x.text.includes('🔄') || x.text.includes('👋')).length ?? 0;
+    console.log(`  Bancs : ${changes} changement(s) d'entraîneur annoncés`);
     if (L) console.log(`  Carnet : ${L.seasons.length} saison(s), ${Object.keys(L.players).length} joueurs, ${Object.keys(L.h2h).length} adversaires, série record ${L.best.win} V / ${L.best.unbeaten} invaincu, ${L.cleanSheets} clean sheets, ${L.transfers.in} achats`);
   }
   check('condition physique bornée', !ac.club || ac.club.squad.every((p) => (p.fitness ?? 100) >= 20 && (p.fitness ?? 100) <= 100));

@@ -1,4 +1,5 @@
-import { ensureLedger, ledgerBuy } from './coachStats';
+import { ensureLedger, ledgerBuy, ledgerSale } from './coachStats';
+import { onTheHotSeat, peekRival, rivalOf, seedRivals, STYLE_LABEL } from './rivals';
 import type {
   AfterCareerState,
   Career,
@@ -87,6 +88,7 @@ export function ensureCoach(career: Career): CoachProfile | null {
   // Ancien match en direct (format 1.7) : abandonné, la semaine sera simulée.
   if (c.live && !c.live.startXI) c.live = null;
   ensureLedger(ac, c);
+  seedRivals(ac);
   return c;
 }
 
@@ -272,7 +274,7 @@ export function checkPromises(ac: AfterCareerState, round: number): Note[] {
 // ---------------------------------------------------------------------------
 
 /** Espérance de buts (toi, adversaire) pour un match complet. */
-export function matchLambdas(myStrength: number, oppStrength: number, home: boolean, setup: MatchSetup | undefined): [number, number] {
+export function matchLambdas(myStrength: number, oppStrength: number, home: boolean, setup: MatchSetup | undefined, oppMult?: [number, number]): [number, number] {
   const diff = (myStrength - oppStrength) / 14;
   let me = (home ? 1.38 : 1.12) * Math.exp(diff);
   let opp = (home ? 1.12 : 1.38) * Math.exp(-diff);
@@ -281,6 +283,11 @@ export function matchLambdas(myStrength: number, oppStrength: number, home: bool
     const f = getFormation(setup.formation);
     me *= m.forMult * (1 + f.attack) * (setup.pressing ? 1.06 : 1) * (setup.forMult ?? 1);
     opp *= m.againstMult * (1 - f.defense) * (setup.pressing ? 1.04 : 1) * (setup.againstMult ?? 1);
+  }
+  // Style de l'entraîneur adverse : [ses buts, tes buts].
+  if (oppMult) {
+    opp *= oppMult[0];
+    me *= oppMult[1];
   }
   return [clamp(me, 0.15, 4.5), clamp(opp, 0.15, 4.5)];
 }
@@ -520,10 +527,20 @@ export function opponentReport(ac: AfterCareerState, opponentId: string): string
   const row = league.table.find((r) => r.clubId === opponentId);
   const lines: string[] = [];
   lines.push(`${opp.name} : force ${lvl >= 1 ? s : '≈ ' + Math.round(s / 5) * 5}, ${rankOf(league, opponentId)}e du classement.`);
-  if (lvl >= 1 && row) lines.push(`Bilan ${row.won}V ${row.drawn}N ${row.lost}D · ${row.gf} buts marqués, ${row.ga} encaissés.`);
+  const rc = peekRival(ac, opponentId);
+  const form = league.form?.[opponentId] ?? 0;
+  lines.push(`Entraîneur : ${rc.name} (${rc.age} ans) · ${STYLE_LABEL[rc.style].toLowerCase()}${lvl >= 1 ? ` · note ${rc.rating}/10` : ''}${onTheHotSeat(ac, opponentId) ? ' · sur la sellette' : ''}.`);
+  if (lvl >= 1 && row) lines.push(`Bilan ${row.won}V ${row.drawn}N ${row.lost}D · ${row.gf} buts marqués, ${row.ga} encaissés · ${form >= 0.8 ? 'en pleine bourre' : form <= -0.8 ? 'en crise' : 'forme moyenne'}.`);
   if (lvl >= 2) {
-    const style = opp.style;
-    lines.push(`Style : ${style === 'possession' ? 'possession, aime avoir le ballon' : style === 'counter' ? 'contre-attaque rapide' : style === 'pressing' ? 'pressing haut' : 'défensif, bloc bas'}.`);
+    const tip: Record<string, string> = {
+      possession: 'il voudra le ballon : un bloc bas et des contres peuvent le piéger',
+      counter: 'il attend tes erreurs : ne te découvre pas trop',
+      gegenpress: 'il presse haut : ses joueurs fatiguent en fin de match',
+      lowblock: 'il défend bas : il faudra de la patience et de la largeur',
+      youth: 'équipe jeune et irrégulière',
+      pragmatic: 'il s\'adapte à l\'adversaire, sans style marqué',
+    };
+    lines.push(`Plan de jeu : ${tip[rc.style] ?? ''}.`);
   }
   if (lvl >= 3) {
     const diff = club.strength - s;
@@ -583,7 +600,7 @@ export function maybeCoachEvent(career: Career, ac: AfterCareerState, rng: Rng):
         ev(rng, {
           kind: 'press',
           title: 'Conférence de presse',
-          text: `Avant d'affronter ${getClub(fx.opponentId).name}, un journaliste te demande : « Pouvez-vous gagner ce match ? »`,
+          text: `Avant d'affronter ${getClub(fx.opponentId).name} de ${rivalOf(ac, fx.opponentId).name}, un journaliste te demande : « Pouvez-vous gagner ce match ? »`,
           clubId: fx.opponentId,
           options: [
             { id: 'confident', label: '« Nous allons gagner. »', hint: 'Groupe galvanisé (+1 de force), mais gare à la défaite' },
@@ -753,7 +770,7 @@ export function maybeCoachEvent(career: Career, ac: AfterCareerState, rng: Rng):
         ev(rng, {
           kind: 'rival',
           title: 'Provocation',
-          text: `L'entraîneur de ${getClub(fx.opponentId).name} déclare : « Leur coach ? Un ancien joueur qui joue à l'entraîneur. »`,
+          text: `${rivalOf(ac, fx.opponentId).name}, l'entraîneur de ${getClub(fx.opponentId).name}, déclare : « Leur coach ? Un ancien joueur qui joue à l'entraîneur. »`,
           clubId: fx.opponentId,
           options: [
             { id: 'reply', label: 'Répondre sèchement', hint: 'Groupe remonté (+1,5 de force), réputation en jeu' },
@@ -821,7 +838,8 @@ export function answerCoachEvent(career: Career, optionId: string, rng: Rng): st
         for (const x of club.squad) x.morale = clamp(x.morale + 2, 10, 100);
         return 'Discours mesuré : la pression retombe.';
       }
-      if (rng.chance(0.45 + mgmt * 0.08)) {
+      // Un entraîneur adverse chevronné ne tombe pas facilement dans le piège.
+      if (rng.chance(clamp(0.45 + mgmt * 0.08 - ((e.clubId ? rivalOf(ac, e.clubId).rating : 5) - 5) * 0.05, 0.1, 0.9))) {
         coach.nextMatchMod += 1.8;
         rep(2);
         return 'Ta pique fait mouche : l\'adversaire est déstabilisé.';
@@ -855,6 +873,7 @@ export function answerCoachEvent(career: Career, optionId: string, rng: Rng): st
         if (coach.captainId === p.id) coach.captainId = null;
         coach.promises = coach.promises.filter((pr) => pr.playerId !== p.id);
         coh(-3);
+        ledgerSale(ac, coach, p.name, amount);
         return `${p.name} part à ${getClub(e.clubId as string).name} pour ${amount.toLocaleString('fr-FR')} €.`;
       };
       if (club.squad.length <= 16 && optionId !== 'refuse') return 'Effectif trop court pour vendre (16 joueurs minimum).';
@@ -885,6 +904,7 @@ export function answerCoachEvent(career: Career, optionId: string, rng: Rng): st
 
     case 'injuries':
       if (optionId === 'sign') {
+        if (club.squad.length >= 32) return 'Effectif complet (32 joueurs maximum) : pas de joker possible.';
         const cost = staffCostBase(ac) / 2;
         if (club.budget < cost) return 'Budget insuffisant pour un joker.';
         club.budget -= cost;

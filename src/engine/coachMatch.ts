@@ -1,3 +1,4 @@
+import { rivalBonus, rivalOf, rivalSetup, STYLE_LABEL } from './rivals';
 import type { AfterCareerState, Career, CoachLiveEvent, CoachLiveMatch, CoachMatchKind, CoachPlayedMatch, HalftimeChoice, Mentality, MgmtPlayer } from '../store/types';
 import { getClub } from '../data/clubs';
 import { findNation } from '../data/nations';
@@ -166,7 +167,7 @@ function simulateSpan(career: Career, ac: AfterCareerState, live: CoachLiveMatch
   for (let m = from; m <= to; m++) {
     const setup = liveSetup(ac, live);
     const oppS = live.oppStrength - (live.oppReds ?? 0) * 4.5;
-    let [lMe, lOpp] = matchLambdas(myS, oppS, live.home, setup);
+    let [lMe, lOpp] = matchLambdas(myS, oppS, live.home, setup, live.oppMult);
     if (live.boost && m > 45) {
       lMe *= live.boost[0];
       lOpp *= live.boost[1];
@@ -273,7 +274,9 @@ export function startCoachLive(career: Career, rng: Rng, which?: { kind: CoachMa
     .filter((id): id is string => !!id);
   for (const p of club.squad) p.starter = startXI.includes(p.id);
   const oppBase = m.kind === 'league' ? (league.strengths[m.opponentId] ?? 60) : baseStrength(m.opponentId, league.youth);
-  const oppStrength = oppBase + rng.normal(0, 1.5);
+  const rival = rivalOf(ac, m.opponentId);
+  const rset = rivalSetup(ac, m.opponentId);
+  const oppStrength = oppBase + rivalBonus(ac, m.opponentId) + rng.normal(0, 1.5);
   const myStrength = coachMatchStrength(career, ac, oppStrength);
   const possession = clamp(Math.round(50 + (myStrength - oppStrength) * 1.2 + (coach.philosophy === 'possession' ? 7 : coach.philosophy === 'counter' || coach.philosophy === 'lowblock' ? -8 : 0)), 28, 72);
   const live: CoachLiveMatch = {
@@ -286,10 +289,12 @@ export function startCoachLive(career: Career, rng: Rng, which?: { kind: CoachMa
     home: m.home,
     myStrength,
     oppStrength,
+    oppCoach: rival.name,
+    oppMult: rset ? [rset.forMult ?? 1, rset.againstMult ?? 1] : undefined,
     myGoals: 0,
     oppGoals: 0,
     scorerIds: [],
-    events: [{ minute: 0, side: 'me', kind: 'info', text: `Coup d'envoi ! ${club.formation} · ${MENTALITIES[club.mentality].label.toLowerCase()}${club.pressing ? ' · pressing haut' : ''}.`, x: 0.5, y: 0.5 }],
+    events: [{ minute: 0, side: 'me', kind: 'info', text: `Coup d'envoi ! ${club.formation} · ${MENTALITIES[club.mentality].label.toLowerCase()}${club.pressing ? ' · pressing haut' : ''}. En face, ${rival.name} (${STYLE_LABEL[rival.style].toLowerCase()}).`, x: 0.5, y: 0.5 }],
     possession,
     shots: [0, 0],
     halftime: null,

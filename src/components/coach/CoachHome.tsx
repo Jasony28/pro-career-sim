@@ -23,6 +23,7 @@ import { StatBar } from '../ui/StatBar';
 import { DiplomaCard, FormStrip } from '../aftercareer/shared';
 import { coachNav } from './CoachScreen';
 import { useCoachAdvance } from './coachUi';
+import { RivalLine } from './CoachRivals';
 import { coachBlocked } from './CoachDialogs';
 
 function competitionTone(kind: WeekMatch['kind'], name: string): string {
@@ -128,7 +129,7 @@ function WeekMatchesCard({ ac, coach, club, league }: { ac: AfterCareerState; co
 }
 
 /** Mini-classement autour de ton club. */
-function LeagueMiniCard({ club, league }: { club: MgmtClub; league: MgmtLeague }) {
+function LeagueMiniCard({ ac, club, league }: { ac: AfterCareerState; club: MgmtClub; league: MgmtLeague }) {
   const rows = sortedTable(league);
   const me = rows.findIndex((r) => r.clubId === club.clubId);
   const n = rows.length;
@@ -163,6 +164,7 @@ function LeagueMiniCard({ club, league }: { club: MgmtClub; league: MgmtLeague }
           );
         })}
       </ul>
+      <RivalLine ac={ac} />
     </Card>
   );
 }
@@ -440,7 +442,7 @@ export function CoachHome({ career, ac }: { career: Career; ac: AfterCareerState
             content: (
               <Columns className="grid-cols-12">
                 <Column className="col-span-4">
-                  <LeagueMiniCard club={club} league={league} />
+                  <LeagueMiniCard ac={ac} club={club} league={league} />
                   <ObjectivesCard ac={ac} coach={coach} club={club} league={league} />
                 </Column>
                 <Column className="col-span-5">
@@ -488,7 +490,7 @@ export function CoachHome({ career, ac }: { career: Career; ac: AfterCareerState
             <Page>
               {offers}
               <WeekMatchesCard ac={ac} coach={coach} club={club} league={league} />
-              <LeagueMiniCard club={club} league={league} />
+              <LeagueMiniCard ac={ac} club={club} league={league} />
             </Page>
           ),
         },

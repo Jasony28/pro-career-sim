@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowLeftRight, BarChart3, ChevronDown, Flame, History, LineChart, ListOrdered, Medal, Shield, Swords, Trophy, Users } from 'lucide-react';
-import type { AfterCareerState, CoachCompKind, CoachLedger, CoachMatchLog, CoachPlayerRecord, CoachProfile, CoachSeasonRecord, CoachStats, MgmtPlayer } from '../../store/types';
+import type { AfterCareerState, CoachCompKind, CoachH2H, CoachLedger, CoachMatchLog, CoachPlayerRecord, CoachProfile, CoachSeasonRecord, CoachStats, MgmtPlayer } from '../../store/types';
 import { getClub } from '../../data/clubs';
 import { avgRating, bestSeason, clubName, clubShort, logScore, outcomeOf, pct, pointsPerGame, ratio, tablePosition } from '../../engine/coachStats';
 import { formatMoneyShort } from '../../engine/finance';
@@ -479,6 +479,7 @@ export function MatchLogCard({ coach, fill }: { coach: CoachProfile; fill?: bool
                     </p>
                     <p className="truncate text-[11px] text-slate-500">
                       {m.n}
+                      {m.oc ? ` · ${m.oc}` : ''}
                       {m.motm ? ` · ⭐ ${m.motm}` : ''}
                       {m.live ? ' · en direct' : ''}
                     </p>
@@ -702,38 +703,44 @@ export function PlayersCard({ ac, coach, fill }: { ac: AfterCareerState; coach: 
 export function OpponentsCard({ coach, fill }: { coach: CoachProfile; fill?: boolean }) {
   const L = coach.ledger;
   const [sort, setSort] = useState<'p' | 'w' | 'l'>('p');
+  const [mode, setMode] = useState<'clubs' | 'coaches'>('clubs');
   if (!L) return <Card title="Adversaires" icon={<Swords className="h-4 w-4" />}>{noLedger()}</Card>;
-  const rows = Object.entries(L.h2h);
-  const eligible = rows.filter(([, h]) => h.p >= 3);
-  const nemesis = [...eligible].sort(([, a], [, b]) => b.l / b.p - a.l / a.p || b.l - a.l)[0];
-  const victim = [...eligible].sort(([, a], [, b]) => b.w / b.p - a.w / a.p || b.w - a.w)[0];
-  const sorted = rows.sort(([, a], [, b]) => (sort === 'p' ? b.p - a.p : sort === 'w' ? b.w - a.w : b.l - a.l) || b.p - a.p);
+  type Row = { key: string; label: string; short: string; crest: string; h: CoachH2H };
+  const rows: Row[] =
+    mode === 'clubs'
+      ? Object.entries(L.h2h).map(([id, h]) => ({ key: id, label: clubName(id), short: clubShort(id), crest: id, h }))
+      : Object.entries(L.duels ?? {}).map(([name, h]) => ({ key: name, label: name, short: name, crest: h.club, h }));
+  const eligible = rows.filter((r) => r.h.p >= 3);
+  const nemesis = [...eligible].sort((a, b) => b.h.l / b.h.p - a.h.l / a.h.p || b.h.l - a.h.l)[0];
+  const victim = [...eligible].sort((a, b) => b.h.w / b.h.p - a.h.w / a.h.p || b.h.w - a.h.w)[0];
+  const sorted = rows.sort((a, b) => (sort === 'p' ? b.h.p - a.h.p : sort === 'w' ? b.h.w - a.h.w : b.h.l - a.h.l) || b.h.p - a.h.p);
+  const Highlight = ({ r, good }: { r: Row; good: boolean }) => (
+    <div className={`rounded-xl border p-2.5 ${good ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-rose-500/20 bg-rose-500/5'}`}>
+      <p className={`text-[10px] font-semibold uppercase tracking-wider ${good ? 'text-emerald-300' : 'text-rose-300'}`}>{good ? 'Victime préférée' : 'Bête noire'}</p>
+      <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+        <Crest id={r.crest} /> <span className="truncate">{r.short}</span>
+      </p>
+      <p className="text-[11px] text-slate-400">
+        {good ? `${r.h.w} V` : `${r.h.l} D`} en {r.h.p} matchs
+      </p>
+    </div>
+  );
   return (
-    <Card title="Face-à-face" icon={<Swords className="h-4 w-4" />} fill={fill} action={<Badge>{rows.length} clubs</Badge>}>
+    <Card title="Face-à-face" icon={<Swords className="h-4 w-4" />} fill={fill} action={<Badge>{rows.length} {mode === 'clubs' ? 'clubs' : 'coachs'}</Badge>}>
+      <SubTabs
+        size="sm"
+        className="mb-2"
+        value={mode}
+        onChange={setMode}
+        tabs={[
+          { id: 'clubs', label: 'Clubs' },
+          { id: 'coaches', label: 'Entraîneurs' },
+        ]}
+      />
       {(nemesis || victim) && (
         <div className="mb-2 grid grid-cols-2 gap-2">
-          {victim && victim[1].w > 0 && (
-            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-2.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Victime préférée</p>
-              <p className="mt-1 flex items-center gap-1.5 truncate text-sm font-semibold">
-                <Crest id={victim[0]} /> {clubShort(victim[0])}
-              </p>
-              <p className="text-[11px] text-slate-400">
-                {victim[1].w} V en {victim[1].p} matchs
-              </p>
-            </div>
-          )}
-          {nemesis && nemesis[1].l > 0 && (
-            <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-2.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-300">Bête noire</p>
-              <p className="mt-1 flex items-center gap-1.5 truncate text-sm font-semibold">
-                <Crest id={nemesis[0]} /> {clubShort(nemesis[0])}
-              </p>
-              <p className="text-[11px] text-slate-400">
-                {nemesis[1].l} D en {nemesis[1].p} matchs
-              </p>
-            </div>
-          )}
+          {victim && victim.h.w > 0 && <Highlight r={victim} good />}
+          {nemesis && nemesis.h.l > 0 && <Highlight r={nemesis} good={false} />}
         </div>
       )}
       <SubTabs
@@ -748,19 +755,22 @@ export function OpponentsCard({ coach, fill }: { coach: CoachProfile; fill?: boo
         ]}
       />
       {sorted.length === 0 ? (
-        <p className="py-4 text-center text-sm text-slate-500">Aucun adversaire affronté.</p>
+        <p className="py-4 text-center text-sm text-slate-500">{mode === 'clubs' ? 'Aucun adversaire affronté.' : 'Les duels d\'entraîneurs sont suivis à partir de maintenant.'}</p>
       ) : (
         <ul className="space-y-1">
-          {sorted.slice(0, 40).map(([id, h]) => (
-            <li key={id} className="flex items-center gap-2 rounded-lg bg-slate-950/60 px-2.5 py-1.5 text-sm">
-              <Crest id={id} />
-              <span className="min-w-0 flex-1 truncate">{clubName(id)}</span>
-              <span className="shrink-0 text-xs tabular-nums text-slate-400">{h.p} m</span>
+          {sorted.slice(0, 40).map((r) => (
+            <li key={r.key} className="flex items-center gap-2 rounded-lg bg-slate-950/60 px-2.5 py-1.5 text-sm">
+              <Crest id={r.crest} />
+              <span className="min-w-0 flex-1 truncate">
+                {r.label}
+                {mode === 'coaches' && <span className="ml-1 text-[11px] text-slate-500">{clubShort(r.crest)}</span>}
+              </span>
+              <span className="shrink-0 text-xs tabular-nums text-slate-400">{r.h.p} m</span>
               <span className="w-[4.5rem] shrink-0 text-right text-xs tabular-nums">
-                <span className="text-emerald-300">{h.w}</span>-{h.d}-<span className="text-rose-300">{h.l}</span>
+                <span className="text-emerald-300">{r.h.w}</span>-{r.h.d}-<span className="text-rose-300">{r.h.l}</span>
               </span>
               <span className="w-12 shrink-0 text-right text-xs tabular-nums text-slate-400">
-                {h.gf}–{h.ga}
+                {r.h.gf}–{r.h.ga}
               </span>
             </li>
           ))}

@@ -1056,6 +1056,8 @@ export interface MgmtLeague {
   fixtures: MgmtFixture[];
   table: MgmtRow[];
   rounds: number;
+  /** Dynamique de chaque club (−2 à +2) : séries, confiance. */
+  form?: Record<string, number>;
 }
 
 export interface MgmtKnockout {
@@ -1264,6 +1266,8 @@ export interface AfterCareerState {
   seasonsManaged: number;
   /** Entraîneur 2.0 (créé à la volée pour les anciennes sauvegardes). */
   coach?: CoachProfile;
+  /** Entraîneurs des autres clubs (persistant d'une saison et d'un championnat à l'autre). */
+  rivals?: Record<string, RivalCoach>;
   /** Vie privée branchée sur l'après-carrière (messagerie de joueur archivée). */
   lifeInit?: boolean;
   /** Président 2.0 (créé à la volée pour les anciennes sauvegardes). */
@@ -1456,6 +1460,9 @@ export interface CoachPlayedMatch {
 export interface CoachLiveMatch {
   /** half : 1re mi-temps en cours ; second : 2e mi-temps en cours ; full : terminé. */
   phase: 'half' | 'second' | 'full';
+  /** Entraîneur adverse et effet de son style [ses buts, tes buts]. */
+  oppCoach?: string;
+  oppMult?: [number, number];
   kind?: CoachMatchKind;
   cupIndex?: number;
   /** Tour / journée (affichage). */
@@ -1545,6 +1552,8 @@ export interface CoachMatchLog {
   live?: boolean;
   /** Homme du match (nom). */
   motm?: string;
+  /** Entraîneur adverse. */
+  oc?: string;
 }
 
 export interface CoachH2H {
@@ -1620,6 +1629,8 @@ export interface CoachLedger {
   worstLoss?: CoachMatchLog;
   mostGoals?: CoachMatchLog;
   h2h: Record<string, CoachH2H>;
+  /** Duels contre chaque entraîneur adverse (par nom). */
+  duels?: Record<string, CoachH2H & { club: string }>;
   players: Record<string, CoachPlayerRecord>;
   seasons: CoachSeasonRecord[];
   /** Saison en cours : classement et points après chaque journée. */
@@ -1629,6 +1640,23 @@ export interface CoachLedger {
   /** Jeunes formés au club lancés en match. */
   debuts: number;
 }
+
+/** Entraîneur d'un club adverse (monde vivant : forme, réputation, limogeages). */
+export interface RivalCoach {
+  name: string;
+  nation: string;
+  age: number;
+  /** Qualité (1–10) : force ajoutée à son équipe. */
+  rating: number;
+  /** Style de jeu (philosophie) ou pragmatique. */
+  style: CoachPhilosophy | 'pragmatic';
+  /** Saison d'arrivée au club. */
+  since: number;
+  matches: number;
+  wins: number;
+}
+
+export type CoachDifficulty = 'easy' | 'normal' | 'hard';
 
 export interface CoachProfile {
   philosophy: CoachPhilosophy | null;
@@ -1671,6 +1699,8 @@ export interface CoachProfile {
   lastWeek?: CoachWeekSummary | null;
   /** Carnet de statistiques complet (matchs, records, saisons, joueurs, adversaires). */
   ledger?: CoachLedger;
+  /** Niveau de difficulté (force des entraîneurs adverses). */
+  difficulty?: CoachDifficulty;
 }
 
 // ---------------------------------------------------------------------------

@@ -229,9 +229,10 @@ export function CoachLive({ ac }: { ac: AfterCareerState }) {
         <div className="mt-1 flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <ClubCrest club={leftCrest} size={34} />
-            <span className="truncate text-sm font-semibold">
+            <span className="min-w-0 truncate text-sm font-semibold">
               <span className="sm:hidden">{leftCrest.shortName}</span>
               <span className="hidden sm:inline">{leftCrest.name}</span>
+              <span className="hidden truncate text-[11px] font-normal text-slate-500 sm:block">{left ? 'Toi' : live.oppCoach ?? ''}</span>
             </span>
           </div>
           <div className="shrink-0 text-center">
@@ -251,9 +252,10 @@ export function CoachLive({ ac }: { ac: AfterCareerState }) {
             </p>
           </div>
           <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-            <span className="truncate text-right text-sm font-semibold">
+            <span className="min-w-0 truncate text-right text-sm font-semibold">
               <span className="sm:hidden">{rightCrest.shortName}</span>
               <span className="hidden sm:inline">{rightCrest.name}</span>
+              <span className="hidden truncate text-[11px] font-normal text-slate-500 sm:block">{left ? live.oppCoach ?? '' : 'Toi'}</span>
             </span>
             <ClubCrest club={rightCrest} size={34} />
           </div>

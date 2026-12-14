@@ -31,7 +31,7 @@ export function playerWage(gen: number): number {
   return Math.round((500 * Math.pow(1.13, gen - 50)) / 10) * 10;
 }
 
-function countryOfClub(clubId: string): string {
+export function countryOfClub(clubId: string): string {
   return getLeague(getClub(clubId).leagueId).countryCode;
 }
 
@@ -131,8 +131,8 @@ export function lineupStrength(club: MgmtClub, coachBonus: number): number {
   let talk = 1;
   if (club.talk === 'encourage') talk = morale < 55 ? 1.5 : 0.4;
   else if (club.talk === 'demand') talk = morale >= 65 ? 1.8 : -1.5;
-  else talk = 0.6;
-  return avg + clamp((morale - 60) / 14, -2.5, 2.5) + talk + coachBonus;
+  else talk = 0.4;
+  return avg + clamp((morale - 62) / 16, -2.5, 2) + talk + coachBonus;
 }
 
 // ---------------------------------------------------------------------------
@@ -283,19 +283,36 @@ export interface RoundOutcome {
 }
 
 /** Joue une journée de championnat. `myStrength` remplace la force du club géré ; `forced` impose le score de ton match (joué en direct). */
-export function playLeagueRound(league: MgmtLeague, round: number, myClubId: string, myStrength: number, setup: MatchSetup | undefined, rng: Rng, forced?: { myGoals: number; oppGoals: number }): RoundOutcome {
+/** Les autres clubs ont eux aussi un entraîneur, un vestiaire et une dynamique. */
+export interface AiStrength {
+  /** Bonus de force d'un club adverse (entraîneur, forme, difficulté). */
+  bonus: (clubId: string) => number;
+  /** Style de jeu de son entraîneur. */
+  setup: (clubId: string) => MatchSetup | undefined;
+}
+
+/** Dynamique d'un club après un résultat (−2 à +2). */
+export function updateForm(league: MgmtLeague, clubId: string, gf: number, ga: number): void {
+  const form = (league.form ??= {});
+  const cur = form[clubId] ?? 0;
+  form[clubId] = Math.round(clamp(cur * 0.75 + (gf > ga ? 0.5 : gf < ga ? -0.5 : 0.05), -2, 2) * 100) / 100;
+}
+
+export function playLeagueRound(league: MgmtLeague, round: number, myClubId: string, myStrength: number, setup: MatchSetup | undefined, rng: Rng, forced?: { myGoals: number; oppGoals: number }, ai?: AiStrength): RoundOutcome {
   const out: RoundOutcome = { myFixture: null, myGoals: 0, oppGoals: 0, opponentId: null, home: false };
   for (const f of league.fixtures) {
     if (f.round !== round || f.hg !== null) continue;
     const mineHome = f.home === myClubId;
     const mineAway = f.away === myClubId;
-    const hs = mineHome ? myStrength : (league.strengths[f.home] ?? 60) + rng.normal(0, 1.5);
-    const as = mineAway ? myStrength : (league.strengths[f.away] ?? 60) + rng.normal(0, 1.5);
-    let [hg, ag] = simulateScore(hs, as, rng, mineHome ? setup : undefined, mineAway ? setup : undefined);
+    const hs = mineHome ? myStrength : (league.strengths[f.home] ?? 60) + (ai?.bonus(f.home) ?? 0) + rng.normal(0, 1.5);
+    const as = mineAway ? myStrength : (league.strengths[f.away] ?? 60) + (ai?.bonus(f.away) ?? 0) + rng.normal(0, 1.5);
+    let [hg, ag] = simulateScore(hs, as, rng, mineHome ? setup : ai?.setup(f.home), mineAway ? setup : ai?.setup(f.away));
     if (forced && (mineHome || mineAway)) [hg, ag] = mineHome ? [forced.myGoals, forced.oppGoals] : [forced.oppGoals, forced.myGoals];
     f.hg = hg;
     f.ag = ag;
     record(league, f.home, f.away, hg, ag);
+    updateForm(league, f.home, hg, ag);
+    updateForm(league, f.away, ag, hg);
     if (mineHome || mineAway) {
       out.myFixture = f;
       out.home = mineHome;
@@ -336,11 +353,12 @@ export interface ForcedKnockout {
   pensScore?: string;
 }
 
-export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number, setup: MatchSetup | undefined, countryCode: string, myClubId: string, youth: boolean, rng: Rng, forced?: ForcedKnockout): { text: string; won: boolean; opponentId: string; score: string; trophy: boolean; mine: number; theirs: number; home: boolean } | null {
+export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number, setup: MatchSetup | undefined, countryCode: string, myClubId: string, youth: boolean, rng: Rng, forced?: ForcedKnockout, ai?: AiStrength): { text: string; won: boolean; opponentId: string; score: string; trophy: boolean; mine: number; theirs: number; home: boolean } | null {
   if (!cup.alive || cup.won || cup.weeks[cup.round] !== week) return null;
   const draw = cup.draw && cup.draw.week === week ? cup.draw : null;
   const opp = forced?.opponentId ?? draw?.opponentId ?? knockoutOpponent(cup, countryCode, myClubId, myStrength, youth, rng);
-  const oppStrength = baseStrength(opp, youth) + rng.normal(0, 1.5);
+  const oppStrength = baseStrength(opp, youth) + (ai?.bonus(opp) ?? 0) + rng.normal(0, 1.5);
+  const oppSetup = ai?.setup(opp);
   const home = draw ? draw.home : rng.chance(0.5);
   cup.draw = null;
   let mine: number;
@@ -349,7 +367,7 @@ export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number
     mine = forced.mine;
     theirs = forced.theirs;
   } else {
-    const [hg, ag] = home ? simulateScore(myStrength, oppStrength, rng, setup) : simulateScore(oppStrength, myStrength, rng, undefined, setup);
+    const [hg, ag] = home ? simulateScore(myStrength, oppStrength, rng, setup, oppSetup) : simulateScore(oppStrength, myStrength, rng, oppSetup, setup);
     mine = home ? hg : ag;
     theirs = home ? ag : hg;
   }
@@ -449,7 +467,9 @@ export function afterMatchSquad(club: MgmtClub, goals: number, result: 'win' | '
       opts.report?.assistIds.push(a.id);
     }
   }
-  const delta = result === 'win' ? 4 : result === 'loss' ? -4 : 0;
+  const delta = result === 'win' ? 3 : result === 'loss' ? -4 : 0;
+  // Le moral revient doucement vers la normale : une série ne gonfle pas le vestiaire à l'infini.
+  for (const p of club.squad) p.morale = p.morale + (68 - p.morale) * 0.05;
   const ids = new Set(xi.map((p) => p.id));
   const conceded = opts.conceded ?? 0;
   for (const p of club.squad) {
@@ -561,7 +581,8 @@ export function ageSquad(club: MgmtClub, youth: boolean, rng: Rng, opts: AgeSqua
   club.squad = keep;
   // Centre de formation : 2 à 4 jeunes
   const nation = countryOfClub(club.clubId);
-  const intake = rng.int(2, 4) + (opts.extraIntake ?? 0);
+  // Le centre de formation ne fait monter que s'il reste de la place (32 joueurs au maximum).
+  const intake = Math.min(rng.int(2, 4) + (opts.extraIntake ?? 0), Math.max(0, 32 - club.squad.length));
   for (let i = 0; i < intake; i++) {
     const p = generateMgmtPlayer(rng, nation, rng.pick(SQUAD_TEMPLATE), club.strength - rng.int(8, 14), youth ? 16 : 17);
     p.potential = clamp(p.potential + rng.int(0, 8) + (opts.intakeBonus ?? 0), p.gen, 94);

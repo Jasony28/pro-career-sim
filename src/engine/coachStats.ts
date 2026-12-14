@@ -68,6 +68,7 @@ export interface LedgerMatch {
   pensScore?: string;
   live: boolean;
   report?: MatchReport;
+  oppCoach?: string;
 }
 
 /** Enregistre un match de l'entraîneur dans le carnet. */
@@ -151,6 +152,20 @@ export function ledgerMatch(ac: AfterCareerState, coach: CoachProfile, club: Mgm
   else if (loss) h.l++;
   else h.d++;
 
+  // Duels d'entraîneurs
+  if (m.oppCoach) {
+    entry.oc = m.oppCoach;
+    const duels = (L.duels ??= {});
+    const dd = (duels[m.oppCoach] ??= { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, club: m.opponentId });
+    dd.p++;
+    dd.gf += gf;
+    dd.ga += ga;
+    dd.club = m.opponentId;
+    if (win) dd.w++;
+    else if (loss) dd.l++;
+    else dd.d++;
+  }
+
   // Trajectoire en championnat
   if (m.kind === 'league' && ac.league) {
     if (L.trail.year !== ac.year) L.trail = { year: ac.year, ranks: [], pts: [] };
@@ -211,6 +226,14 @@ export function ledgerBuy(ac: AfterCareerState, coach: CoachProfile, name: strin
   if (!t.topBuy || fee > t.topBuy.fee) t.topBuy = { name, fee, year: ac.year };
 }
 
+/** Vente enregistrée dans le carnet. */
+export function ledgerSale(ac: AfterCareerState, coach: CoachProfile, name: string, fee: number): void {
+  const t = ensureLedger(ac, coach).transfers;
+  t.out++;
+  t.earned += fee;
+  if (!t.topSale || fee > t.topSale.fee) t.topSale = { name, fee, year: ac.year };
+}
+
 /** Vente par l'entraîneur (prix enregistré dans le carnet). */
 export function sellCoachPlayer(career: Career, playerId: string, rng: Rng): string {
   const ac = career.afterCareer;
@@ -225,10 +248,7 @@ export function sellCoachPlayer(career: Career, playerId: string, rng: Rng): str
   club.budget += fee;
   club.squad.splice(idx, 1);
   if (coach.captainId === p.id) coach.captainId = null;
-  const t = ensureLedger(ac, coach).transfers;
-  t.out++;
-  t.earned += fee;
-  if (!t.topSale || fee > t.topSale.fee) t.topSale = { name: p.name, fee, year: ac.year };
+  ledgerSale(ac, coach, p.name, fee);
   return `${p.name} est vendu ${fee.toLocaleString('fr-FR')} €.`;
 }
 
