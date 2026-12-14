@@ -1525,6 +1525,111 @@ export interface NationalTeamJob {
   tournaments: string[];
 }
 
+export type CoachCompKind = 'league' | 'cup' | 'europe';
+
+/** Un match dans le carnet de l'entraîneur (clés courtes : la sauvegarde reste légère). */
+export interface CoachMatchLog {
+  y: number;
+  w: number;
+  c: CoachCompKind;
+  /** Compétition (« Pro League — J3 », « Coupe de Belgique »). */
+  n: string;
+  club: string;
+  opp: string;
+  h: boolean;
+  gf: number;
+  ga: number;
+  /** Tirs au but : score et vainqueur. */
+  p?: string;
+  pw?: boolean;
+  live?: boolean;
+  /** Homme du match (nom). */
+  motm?: string;
+}
+
+export interface CoachH2H {
+  p: number;
+  w: number;
+  d: number;
+  l: number;
+  gf: number;
+  ga: number;
+}
+
+/** Bilan d'un joueur sous tes ordres (tous clubs confondus). */
+export interface CoachPlayerRecord {
+  name: string;
+  pos: Position;
+  club: string;
+  apps: number;
+  goals: number;
+  assists: number;
+  rSum: number;
+  rN: number;
+  motm: number;
+  from: number;
+  to: number;
+  homegrown?: boolean;
+}
+
+export interface CoachSeasonRecord {
+  year: number;
+  club: string;
+  league: string;
+  tier: number;
+  youth: boolean;
+  rank: number;
+  teams: number;
+  /** Points de championnat. */
+  pts: number;
+  objectiveRank: number;
+  st: CoachStats;
+  cups: string[];
+  trophies: string[];
+  scorer?: { name: string; goals: number };
+  objectives?: [number, number];
+  rep: number;
+  /** Classement après chaque journée. */
+  ranks: number[];
+  /** Saison interrompue (limogeage, départ, démission). */
+  left?: string;
+}
+
+export interface CoachStreaks {
+  win: number;
+  unbeaten: number;
+  loss: number;
+  clean: number;
+  winless: number;
+}
+
+export interface CoachLedger {
+  /** Saison où le carnet a commencé (les anciennes sauvegardes n'ont pas le détail d'avant). */
+  since: number;
+  log: CoachMatchLog[];
+  byComp: Record<CoachCompKind, CoachStats>;
+  home: CoachStats;
+  away: CoachStats;
+  cleanSheets: number;
+  failedToScore: number;
+  shootouts: [number, number];
+  liveMatches: number;
+  cur: CoachStreaks;
+  best: CoachStreaks;
+  bestWin?: CoachMatchLog;
+  worstLoss?: CoachMatchLog;
+  mostGoals?: CoachMatchLog;
+  h2h: Record<string, CoachH2H>;
+  players: Record<string, CoachPlayerRecord>;
+  seasons: CoachSeasonRecord[];
+  /** Saison en cours : classement et points après chaque journée. */
+  trail: { year: number; ranks: number[]; pts: number[] };
+  transfers: { in: number; out: number; spent: number; earned: number; topBuy?: { name: string; fee: number; year: number }; topSale?: { name: string; fee: number; year: number } };
+  sacked: number;
+  /** Jeunes formés au club lancés en match. */
+  debuts: number;
+}
+
 export interface CoachProfile {
   philosophy: CoachPhilosophy | null;
   /** Réputation d'entraîneur (0–100) : offres, salaire, sélection. */
@@ -1564,6 +1669,8 @@ export interface CoachProfile {
   weekPlayed?: CoachPlayedMatch[];
   /** Résultats de la dernière semaine jouée. */
   lastWeek?: CoachWeekSummary | null;
+  /** Carnet de statistiques complet (matchs, records, saisons, joueurs, adversaires). */
+  ledger?: CoachLedger;
 }
 
 // ---------------------------------------------------------------------------

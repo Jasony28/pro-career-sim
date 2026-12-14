@@ -22,7 +22,7 @@ import {
   sortedTable,
   squadStrength,
 } from './management';
-import type { MatchSetup } from './management';
+import type { MatchReport, MatchSetup } from './management';
 import {
   captainEvent,
   checkPromises,
@@ -34,6 +34,7 @@ import {
   maybeCoachEvent,
   myFixtureThisWeek,
   nationalOfferEvent,
+  objectiveProgress,
   openSpell,
   recordCoachResult,
   rotateSquad,
@@ -43,6 +44,7 @@ import {
 } from './coachCareer';
 import { getPhilosophy } from '../data/coach';
 import { weeklyAfterLife, yearlyAfterLife } from './afterLife';
+import { ensureLedger, ledgerCloseSeason, ledgerMatch } from './coachStats';
 import {
   addLedger,
   cupPrize,
@@ -499,11 +501,13 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         homeMatch = r.home;
         const outcome = r.myGoals > r.oppGoals ? 'win' : r.myGoals < r.oppGoals ? 'loss' : 'draw';
         const liveOpts = playedLeague ? { assistIds: playedLeague.assistIds, playedIds: playedLeague.playedIds, ratings: playedLeague.ratings, injuries: playedLeague.injuries } : {};
-        const scorers = afterMatchSquad(club, r.myGoals, outcome, rng, { ...matchOpts, ...liveOpts, scorerIds: forcedLeague?.scorerIds, conceded: r.oppGoals });
+        const report: MatchReport = { played: [], scorerIds: [], assistIds: [] };
+        const scorers = afterMatchSquad(club, r.myGoals, outcome, rng, { ...matchOpts, ...liveOpts, scorerIds: forcedLeague?.scorerIds, conceded: r.oppGoals, report });
         summary.matches.push({ competition: `${league.name} — J${round}`, opponentId: r.opponentId, home: r.home, myGoals: r.myGoals, oppGoals: r.oppGoals, scorers, live: !!forcedLeague });
         if (owner) recordOwnerResult(ac, r.myGoals, r.oppGoals);
         if (coach) {
           recordCoachResult(ac, r.myGoals, r.oppGoals, r.home);
+          ledgerMatch(ac, coach, club, { kind: 'league', name: `${league.name} — J${round}`, opponentId: r.opponentId, home: r.home, gf: r.myGoals, ga: r.oppGoals, live: !!playedLeague, report });
           for (const n of checkPromises(ac, round)) push(n);
         }
         ac.lastMatch = { opponent: getClub(r.opponentId).name, home: r.home, score: `${r.myGoals}–${r.oppGoals}`, scorers, competition: league.name };
@@ -540,10 +544,12 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         }
       }
       let cupScorers: string[] = [];
+      const cupReport: MatchReport = { played: [], scorerIds: [], assistIds: [] };
       if (coach || owner) {
         const liveOpts = liveCup ? { scorerIds: liveCup.scorerIds, assistIds: liveCup.assistIds, playedIds: liveCup.playedIds, ratings: liveCup.ratings, injuries: liveCup.injuries } : {};
-        cupScorers = afterMatchSquad(club, mine, res.won ? (mine === theirs ? 'draw' : 'win') : mine === theirs ? 'draw' : 'loss', rng, { ...matchOpts, ...liveOpts, conceded: theirs });
+        cupScorers = afterMatchSquad(club, mine, res.won ? (mine === theirs ? 'draw' : 'win') : mine === theirs ? 'draw' : 'loss', rng, { ...matchOpts, ...liveOpts, conceded: theirs, report: cupReport });
       }
+      if (coach) ledgerMatch(ac, coach, club, { kind: cup.kind, name: cup.name, opponentId: res.opponentId, home: res.home, gf: mine, ga: theirs, pensWon: mine === theirs ? res.won : undefined, pensScore: liveCup?.pensScore, live: !!liveCup, report: cupReport });
       summary.matches.push({ competition: cup.name, opponentId: res.opponentId, home: res.home, myGoals: mine, oppGoals: theirs, pens: mine === theirs ? (res.won ? 'gagnés' : 'perdus') + (liveCup?.pensScore ? ` ${liveCup.pensScore}` : '') : undefined, scorers: cupScorers, live: !!liveCup });
       push({ text: res.text, tone: res.trophy ? 'good' : res.won ? 'good' : 'bad' });
       if (res.trophy) {
@@ -587,6 +593,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         ac.history.push({ year: ac.year, label: `${getClub(club.clubId).name} — limogé`, detail: `${rankOf(league, club.clubId)}e après ${round} journées` });
         ac.unemployed = true;
         if (coach) {
+          ledgerCloseSeason(ac, coach, { left: 'limogé' });
           coach.reputation = clamp(coach.reputation - 6, 0, 100);
           coach.event = null;
           closeSpell(ac);
@@ -668,7 +675,15 @@ export function endAfterSeason(career: Career, rng: Rng): Note[] {
     }
     if (ac.mode === 'coach') {
       const trophiesWon = (rank === 1 ? 1 : 0) + ac.cups.filter((c) => c.won).length;
+      const coach1 = ac.coach;
+      if (coach1) {
+        const met = coach1.objectives.filter((o) => objectiveProgress(ac, o).done).length;
+        const won = ac.trophies.filter((t) => t.endsWith(` ${ac.year}`));
+        ledgerCloseSeason(ac, coach1, { objectives: [met, coach1.objectives.length], trophies: won });
+      }
       const seasonEnd = endSeasonCoach(career, rank, trophiesWon, rng);
+      const lastRec = coach1?.ledger?.seasons[coach1.ledger.seasons.length - 1];
+      if (coach1 && lastRec && lastRec.year === ac.year) lastRec.rep = coach1.reputation;
       for (const n2 of seasonEnd.notes) push(n2);
       const coach2 = ac.coach;
       const ageOpts = {
@@ -690,7 +705,10 @@ export function endAfterSeason(career: Career, rng: Rng): Note[] {
       // Bilan du conseil et offres
       const over = club.objectiveRank - rank;
       if ((over < -4 && rank > n - 3) || seasonEnd.contractOver) {
-        if (!seasonEnd.contractOver) push({ text: `Objectif manqué de loin : ${getClub(club.clubId).name} se sépare de toi.`, tone: 'bad' });
+        if (!seasonEnd.contractOver) {
+          push({ text: `Objectif manqué de loin : ${getClub(club.clubId).name} se sépare de toi.`, tone: 'bad' });
+          if (coach2) ensureLedger(ac, coach2).sacked++;
+        }
         ac.unemployed = true;
         closeSpell(ac);
         ac.jobOffers = generateJobOffers(career, rng, seasonEnd.contractOver ? 'same' : 'down', club.clubId);
@@ -724,6 +742,7 @@ export function acceptNewJob(career: Career, offerIndex: number, rng: Rng): stri
   const offer = ac.jobOffers[offerIndex];
   if (!offer) return '';
   if (ac.club && ac.league && !ac.unemployed && ac.week > 3) {
+    if (ac.coach) ledgerCloseSeason(ac, ac.coach, { left: 'départ' });
     ac.history.push({ year: ac.year, label: `${getClub(ac.club.clubId).name} — départ`, detail: `${rankOf(ac.league, ac.club.clubId)}e au moment du départ` });
   }
   return takeCoachJob(career, offerIndex, rng);
@@ -746,6 +765,7 @@ export function leaveMode(career: Career): string {
     ac.coach.live = null;
     ac.coach.weekPlayed = [];
   }
+  if (ac.mode === 'coach' && ac.coach && ac.club && ac.league && !ac.unemployed && ac.week > 1) ledgerCloseSeason(ac, ac.coach, { left: 'démission' });
   if (ac.mode === 'coach' && ac.club && ac.league && !ac.unemployed) ac.history.push({ year: ac.year, label: `${getClub(ac.club.clubId).name} — démission`, detail: `${rankOf(ac.league, ac.club.clubId)}e au moment du départ` });
   career.afterCareer = { ...ac, active: false, club: null, league: null, cups: [], agency: null, lastMatch: null, jobOffers: [], unemployed: false };
   return 'Tu tournes la page : choisis une nouvelle aventure.';

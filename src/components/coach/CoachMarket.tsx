@@ -3,7 +3,8 @@ import { ArrowLeftRight, FileSignature, Search, Users } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import type { AfterCareerState, MgmtClub } from '../../store/types';
 import { bidForPlayer, potentialEstimate, renewPlayer } from '../../engine/coachCareer';
-import { playerValue, sellPlayer } from '../../engine/management';
+import { playerValue } from '../../engine/management';
+import { sellCoachPlayer } from '../../engine/coachStats';
 import { getPositionInfo } from '../../engine/progression';
 import { formatMoneyShort } from '../../engine/finance';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
@@ -124,7 +125,7 @@ function SellCard({ ac, club, fill }: { ac: AfterCareerState; club: MgmtClub; fi
         onConfirm={() => {
           const id = confirm;
           setConfirm(null);
-          if (id) act((c, rng) => (c.afterCareer?.club ? sellPlayer(c.afterCareer.club, id, rng) : ''));
+          if (id) act((c, rng) => sellCoachPlayer(c, id, rng));
         }}
       >
         Le club acheteur paiera environ {target ? formatMoneyShort(playerValue(target.gen, target.age)) : ''} (± 20 %), versés sur ton budget transferts.

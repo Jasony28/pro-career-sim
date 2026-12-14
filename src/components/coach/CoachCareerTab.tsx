@@ -18,6 +18,7 @@ import { GenBadge } from '../ui/GenBadge';
 import { StatBar } from '../ui/StatBar';
 import { DiplomaCard } from '../aftercareer/shared';
 import { JobOffersCard } from './CoachHome';
+import { GoalsChartCard, MatchLogCard, OpponentsCard, OverviewCard, PlayersCard, RecordsCard, SeasonsCard, SplitsCard, TransfersCard } from './CoachStats';
 
 function IdentityCard({ career, ac, coach }: { career: Career; ac: AfterCareerState; coach: CoachProfile }) {
   const s = coach.stats;
@@ -257,6 +258,53 @@ export function CoachCareerTab({ career, ac, onLegend }: { career: Career; ac: A
               </Columns>
             ),
           },
+          {
+            id: 'stats',
+            label: 'Statistiques',
+            content: (
+              <Columns className="grid-cols-12">
+                <Column className="col-span-4">
+                  <OverviewCard coach={coach} fill />
+                </Column>
+                <Column className="col-span-4">
+                  <SplitsCard coach={coach} />
+                  <TransfersCard coach={coach} />
+                </Column>
+                <Column className="col-span-4">
+                  <MatchLogCard coach={coach} fill />
+                </Column>
+              </Columns>
+            ),
+          },
+          {
+            id: 'records',
+            label: 'Records & saisons',
+            content: (
+              <Columns className="grid-cols-12">
+                <Column className="col-span-5">
+                  <RecordsCard coach={coach} fill />
+                </Column>
+                <Column className="col-span-7">
+                  <GoalsChartCard coach={coach} />
+                  <SeasonsCard coach={coach} fill />
+                </Column>
+              </Columns>
+            ),
+          },
+          {
+            id: 'people',
+            label: 'Joueurs & adversaires',
+            content: (
+              <Columns className="grid-cols-12">
+                <Column className="col-span-7">
+                  <PlayersCard ac={ac} coach={coach} fill />
+                </Column>
+                <Column className="col-span-5">
+                  <OpponentsCard coach={coach} fill />
+                </Column>
+              </Columns>
+            ),
+          },
           { id: 'history', label: 'Parcours & palmarès', content: <SpellsCard ac={ac} coach={coach} /> },
         ]}
       />
@@ -266,6 +314,12 @@ export function CoachCareerTab({ career, ac, onLegend }: { career: Career; ac: A
       id="coach-career"
       pages={[
         { id: 'profile', label: 'Profil', content: <Page>{offers}<IdentityCard career={career} ac={ac} coach={coach} /><MoreCard ac={ac} onLegend={onLegend} /></Page> },
+        { id: 'stats', label: 'Bilan', content: <Page><OverviewCard coach={coach} /><SplitsCard coach={coach} /><TransfersCard coach={coach} /></Page> },
+        { id: 'records', label: 'Records', content: <Page><RecordsCard coach={coach} /></Page> },
+        { id: 'matches', label: 'Matchs', content: <Page><MatchLogCard coach={coach} /></Page> },
+        { id: 'seasons', label: 'Saisons', content: <Page><GoalsChartCard coach={coach} /><SeasonsCard coach={coach} /></Page> },
+        { id: 'players', label: 'Joueurs', content: <Page><PlayersCard ac={ac} coach={coach} /></Page> },
+        { id: 'opponents', label: 'Adversaires', content: <Page><OpponentsCard coach={coach} /></Page> },
         { id: 'skills', label: 'Compétences', badge: coach.skillPoints, content: <Page><SkillsCard coach={coach} /></Page> },
         { id: 'national', label: 'Sélection & diplômes', content: <Page><NationalCard ac={ac} coach={coach} /><StudyCard career={career} ac={ac} /></Page> },
         { id: 'history', label: 'Palmarès', content: <Page><SpellsCard ac={ac} coach={coach} /></Page> },

@@ -1,3 +1,4 @@
+import { ensureLedger, ledgerBuy } from './coachStats';
 import type {
   AfterCareerState,
   Career,
@@ -85,6 +86,7 @@ export function ensureCoach(career: Career): CoachProfile | null {
   c.weekPlayed ??= [];
   // Ancien match en direct (format 1.7) : abandonné, la semaine sera simulée.
   if (c.live && !c.live.startXI) c.live = null;
+  ensureLedger(ac, c);
   return c;
 }
 
@@ -502,6 +504,7 @@ export function bidForPlayer(career: Career, playerId: string, factor: number, r
   club.market.splice(idx, 1);
   const { fee: _fee, ...player } = target;
   club.squad.push({ ...player, contractYears: Math.max(2, player.contractYears), morale: 75, starter: false, fitness: 100 });
+  ledgerBuy(ac, coach, player.name, price);
   coach.cohesion = clamp(coach.cohesion - 2, 0, 100);
   return `${player.name} signe pour ${price.toLocaleString('fr-FR')} € !${factor < 1 ? ' Belle négociation.' : ''}`;
 }

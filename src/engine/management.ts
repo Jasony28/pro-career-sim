@@ -397,6 +397,14 @@ export interface AfterMatchOptions {
   playedIds?: string[];
   ratings?: Record<string, number>;
   injuries?: Record<string, number>;
+  /** Rempli au passage : qui a joué, marqué, fait la passe, avec quelle note (statistiques). */
+  report?: MatchReport;
+}
+
+export interface MatchReport {
+  played: Array<{ id: string; rating: number }>;
+  scorerIds: string[];
+  assistIds: string[];
 }
 
 /** Tire un buteur du onze, pondéré par le poste. */
@@ -426,14 +434,19 @@ export function afterMatchSquad(club: MgmtClub, goals: number, result: 'win' | '
     if (!p) break;
     p.goals++;
     scorerPlayers.push(p);
+    opts.report?.scorerIds.push(p.id);
     scorers.push(p.name.split(' ').slice(-1)[0] ?? p.name);
     const mates = xi.filter((m) => m.id !== p.id);
     if (live) {
       const a = opts.assistIds?.[g] ? club.squad.find((x) => x.id === opts.assistIds?.[g]) : null;
-      if (a) a.assists = (a.assists ?? 0) + 1;
+      if (a) {
+        a.assists = (a.assists ?? 0) + 1;
+        opts.report?.assistIds.push(a.id);
+      }
     } else if (mates.length > 0 && rng.chance(0.75)) {
       const a = rng.weighted(mates, mates.map((m) => ASSIST_WEIGHT[getPositionInfo(m.position).group] ?? 1));
       a.assists = (a.assists ?? 0) + 1;
+      opts.report?.assistIds.push(a.id);
     }
   }
   const delta = result === 'win' ? 4 : result === 'loss' ? -4 : 0;
@@ -453,6 +466,7 @@ export function afterMatchSquad(club: MgmtClub, goals: number, result: 'win' | '
       const goalsBy = scorerPlayers.filter((s) => s.id === p.id).length;
       const rating = opts.ratings?.[p.id] ?? clamp(6.2 + (result === 'win' ? 0.6 : result === 'loss' ? -0.6 : 0) + goalsBy * 0.9 + ((group === 'DEF' || group === 'GK') && conceded === 0 ? 0.6 : 0) - ((group === 'DEF' || group === 'GK') ? conceded * 0.25 : 0) + rng.normal(0, 0.45), 3.5, 10);
       p.form = Math.round(((p.form ?? 6.5) * 0.6 + rating * 0.4) * 10) / 10;
+      opts.report?.played.push({ id: p.id, rating: Math.round(rating * 10) / 10 });
     } else p.morale = clamp(p.morale - (p.gen >= club.strength ? 1.2 : 0.3) + delta * 0.25, 10, 100);
   }
   return scorers;

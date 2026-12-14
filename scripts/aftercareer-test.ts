@@ -120,6 +120,22 @@ const check = (label: string, ok: boolean) => {
   console.log(`  ${lives} matchs en direct dont ${cupLives} en coupe, ${shootouts} séance(s) de tirs au but`);
   check('aucun match en direct bloqué', !coach.live || coach.live.phase === 'full');
   check('bilan de la semaine tenu', !!coach.lastWeek && coach.lastWeek.year >= ac.year - 1);
+  {
+    const L = coach.ledger;
+    const st = coach.stats;
+    const comp = L ? L.byComp.league.matches + L.byComp.cup.matches + L.byComp.europe.matches : -1;
+    const h2h = L ? Object.values(L.h2h).reduce((a, h) => a + h.p, 0) : -1;
+    const wins = L ? L.byComp.league.wins + L.byComp.cup.wins + L.byComp.europe.wins : -1;
+    check('carnet de statistiques créé', !!L);
+    check(`carnet cohérent (compétitions ${comp}, dom./ext. ${L ? L.home.matches + L.away.matches : -1}, face-à-face ${h2h} = ${st.matches})`, comp === st.matches && h2h === st.matches && wins === st.wins && !!L && L.home.matches + L.away.matches === st.matches);
+    check('journal des matchs tenu', !!L && L.log.length === Math.min(st.matches, 400) && L.log.every((m) => m.gf >= 0 && m.ga >= 0));
+    check('saisons enregistrées', !!L && L.seasons.length >= ac.seasonsManaged && L.seasons.every((x) => x.rank >= 1 && x.rank <= x.teams));
+    check('joueurs suivis (apparitions, notes)', !!L && Object.keys(L.players).length >= 18 && Object.values(L.players).every((r) => r.rN === r.apps && r.goals >= 0));
+    const goalsLedger = L ? Object.values(L.players).reduce((a, r) => a + r.goals, 0) : -1;
+    check(`buts des joueurs = buts marqués (${goalsLedger}/${st.goalsFor})`, goalsLedger <= st.goalsFor && goalsLedger >= st.goalsFor * 0.95);
+    check('records et séries', !!L && L.best.unbeaten >= L.best.win && (!L.bestWin || L.bestWin.gf > L.bestWin.ga));
+    if (L) console.log(`  Carnet : ${L.seasons.length} saison(s), ${Object.keys(L.players).length} joueurs, ${Object.keys(L.h2h).length} adversaires, série record ${L.best.win} V / ${L.best.unbeaten} invaincu, ${L.cleanSheets} clean sheets, ${L.transfers.in} achats`);
+  }
   check('condition physique bornée', !ac.club || ac.club.squad.every((p) => (p.fitness ?? 100) >= 20 && (p.fitness ?? 100) <= 100));
   const json = serializeCareer(c);
   check('relecture de la sauvegarde (entraîneur)', parseSave(json).career.afterCareer?.coach?.stats.matches === coach.stats.matches);
