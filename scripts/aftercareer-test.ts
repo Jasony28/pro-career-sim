@@ -7,6 +7,7 @@ import { rankOf } from '../src/engine/management';
 import { answerCoachEvent, bidForPlayer, ensureCoach, finishCoachLiveMatch, hireStaff, myFixtureThisWeek, setPhilosophy, setTraining, spendSkillPoint, startCoachLiveMatch } from '../src/engine/coachCareer';
 import { serializeCareer, parseSave } from '../src/store/saveManager';
 import { Rng } from '../src/engine/random';
+import { resolveEvent } from '../src/engine/eventEngine';
 import { getClub } from '../src/data/clubs';
 import type { Career } from '../src/store/types';
 
@@ -24,10 +25,18 @@ function runSeasons(c: Career, rng: Rng, perWeek?: (c: Career) => void): void {
   let guard = 0;
   while (c.afterCareer!.year < start + seasons && guard++ < 400) {
     perWeek?.(c);
+    // Vie privée : décisions automatiques
+    let g = 0;
+    while (c.pendingEvents.length > 0 && g++ < 5) {
+      const ev = c.pendingEvents[0]!;
+      lifeEvents++;
+      resolveEvent(c, ev.uid, ev.options[0]!.id, rng);
+    }
     advanceAfterCareer(c, rng);
   }
 }
 let failed = 0;
+let lifeEvents = 0;
 const check = (label: string, ok: boolean) => {
   console.log(`${ok ? '✔' : '✘'} ${label}`);
   if (!ok) failed++;
@@ -140,4 +149,6 @@ const check = (label: string, ok: boolean) => {
   check(`sauvegarde < 1 Mo (${(json.length / 1024).toFixed(0)} Ko)`, json.length < 1_000_000);
   check('relecture de la sauvegarde', parseSave(json).career.afterCareer?.agency?.clients.length === a.clients.length);
 }
+console.log(`  Vie privée : ${lifeEvents} événements de vie résolus pendant l'après-carrière.`);
+check('la vie privée continue après la carrière', lifeEvents > 0);
 if (failed > 0) process.exit(1);

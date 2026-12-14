@@ -103,9 +103,13 @@ function IdentityCard() {
             )}{' '}
             · <span className="tabular-nums">{player.age} ans</span>
           </p>
-          <p className={`mt-1 inline-flex items-center gap-1 text-xs font-semibold ${curve.tone}`}>
-            {curve.icon} {curve.label}
-          </p>
+          {career.retired ? (
+            <p className="mt-1 text-xs font-semibold text-amber-300">Retraité · {career.afterCareer?.mode === 'coach' ? 'entraîneur' : career.afterCareer?.mode === 'owner' ? 'président' : career.afterCareer?.mode === 'agent' ? 'agent' : 'légende'}</p>
+          ) : (
+            <p className={`mt-1 inline-flex items-center gap-1 text-xs font-semibold ${curve.tone}`}>
+              {curve.icon} {curve.label}
+            </p>
+          )}
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -117,11 +121,11 @@ function IdentityCard() {
             {p}
           </Badge>
         ))}
-        <Badge className={SQUAD_STATUS_COLORS[player.squadStatus]}>{SQUAD_STATUS_LABELS[player.squadStatus]}</Badge>
+        {!career.retired && <Badge className={SQUAD_STATUS_COLORS[player.squadStatus]}>{SQUAD_STATUS_LABELS[player.squadStatus]}</Badge>}
       </div>
       <div className="mt-3 flex items-center gap-2 text-sm">
         <ClubCrest club={club} size={22} />
-        <span className="truncate font-medium">{club.name}</span>
+        <span className="truncate font-medium">{career.retired ? `Dernier club : ${club.name}` : club.name}</span>
         <span className="truncate text-xs text-slate-500">
           {league.flag} {league.shortName}
         </span>

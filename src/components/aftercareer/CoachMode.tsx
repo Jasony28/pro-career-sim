@@ -858,6 +858,7 @@ function Overlay({ children }: { children: ReactNode }) {
 function CoachOverlays({ career, ac }: { career: Career; ac: AfterCareerState }) {
   const coach = ac.coach;
   if (!coach || !ac.club) return null;
+  if (career.pendingEvents.length > 0 && !coach.live) return null;
   if (coach.live) return <LiveMatchOverlay ac={ac} coach={coach} />;
   if (coach.philosophy === null) return <PhilosophyPicker />;
   if (coach.event) return <EventOverlay career={career} coach={coach} />;

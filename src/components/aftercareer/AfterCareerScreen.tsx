@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Briefcase, Building2, ChevronsRight, ClipboardList, Crown, Home, LogOut, Play, Search, Trophy, Users } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Briefcase, Building2, ChevronsRight, ClipboardList, Crown, Home, LogOut, Play, Search, Settings, Trophy, UserRound, Users, Wallet } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import type { AfterCareerState, Career } from '../../store/types';
 import { getClub } from '../../data/clubs';
@@ -29,16 +30,34 @@ import { ClubCrest } from '../ui/ClubCrest';
 import { CoachMode, coachBlocked } from './CoachMode';
 import { Chip, LeagueTable, MatchCard, Tabs } from './shared';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { useUiStore } from '../layout/uiStore';
+import { SettingsDrawer } from '../layout/SettingsDrawer';
+import { Inbox } from '../layout/Inbox';
+import { EventModal } from '../modals/EventModal';
+import { LifeTab } from '../life/LifeTab';
+import { ProfileTab } from '../career/ProfileTab';
 
 const MODE_LABEL: Record<AfterCareerState['mode'], string> = { coach: 'Entraîneur', owner: 'Président', agent: 'Agent de joueurs' };
 
 /** Écran principal de l'après-carrière. */
+type AfterTab = 'work' | 'life' | 'journal' | 'profile';
+let rememberedTab: AfterTab = 'work';
+
+const WORK_LABEL: Record<AfterCareerState['mode'], string> = { coach: 'Banc', owner: 'Club', agent: 'Agence' };
+
+/** Écran principal de l'après-carrière : même organisation que le jeu (onglets en bas). */
 export function AfterCareerScreen() {
   const career = useGameStore((s) => s.career);
   const advance = useGameStore((s) => s.afterCareerAdvance);
   const act = useGameStore((s) => s.afterCareerAct);
   const quitToMenu = useGameStore((s) => s.quitToMenu);
+  const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [tab, setTabState] = useState<AfterTab>(rememberedTab);
+  const setTab = (t: AfterTab) => {
+    rememberedTab = t;
+    setTabState(t);
+  };
   const ac = career?.afterCareer;
   // Anciennes sauvegardes : crée le profil d'entraîneur 2.0.
   const needsCoach = ac?.mode === 'coach' && !ac.coach;
@@ -48,50 +67,117 @@ export function AfterCareerScreen() {
   if (!career || !ac) return null;
   const name = `${career.player.firstName} ${career.player.lastName}`;
   const idle = (ac.mode === 'owner' && !ac.club) || (ac.mode === 'coach' && ac.unemployed);
-  const blocked = coachBlocked(ac) || (ac.mode === 'coach' && ac.unemployed && ac.jobOffers.length > 0);
+  const lifePending = career.pendingEvents.length > 0;
+  const blocked = coachBlocked(ac) || lifePending || (ac.mode === 'coach' && ac.unemployed && ac.jobOffers.length > 0);
   const liveAvailable = ac.mode === 'coach' && !blocked && !!myFixtureThisWeek(ac);
+  const unread = career.inbox.filter((m) => !m.read).length;
+  const tabs: Array<{ id: AfterTab; label: string; icon: ReactNode; badge?: number }> = [
+    { id: 'work', label: WORK_LABEL[ac.mode], icon: <Briefcase className="h-5 w-5" /> },
+    { id: 'life', label: 'Vie', icon: <Wallet className="h-5 w-5" /> },
+    { id: 'journal', label: 'Journal', icon: <ClipboardList className="h-5 w-5" />, badge: unread },
+    { id: 'profile', label: 'Profil', icon: <UserRound className="h-5 w-5" /> },
+  ];
 
   return (
-    <div className="pt-safe pb-safe min-h-screen bg-gradient-to-b from-indigo-950/40 via-slate-950 to-slate-950">
-      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div className="app-shell pt-safe flex h-[100dvh] flex-col overflow-hidden bg-gradient-to-b from-indigo-950/40 via-slate-950 to-slate-950">
+      <header className="z-20 shrink-0 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
+        <div className="main-pad mx-auto flex max-w-6xl items-center justify-between gap-2 py-2">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-300">Après-carrière · {MODE_LABEL[ac.mode]}</p>
-            <p className="truncate text-lg font-bold">{name}</p>
-            <p className="text-xs text-slate-400">
-              Saison {ac.year} · semaine {Math.min(ac.week, ac.seasonWeeks)}/{ac.seasonWeeks} · patrimoine {formatMoneyShort(career.finances.balance)} · {getDiploma(career.diplomas.level).name}
+            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.18em] text-indigo-300">
+              {MODE_LABEL[ac.mode]} · {name}
+            </p>
+            <p className="truncate text-xs text-slate-400">
+              Saison {ac.year} · sem. {Math.min(ac.week, ac.seasonWeeks)}/{ac.seasonWeeks} · {career.player.age} ans · <span className="text-emerald-300">{formatMoneyShort(career.finances.balance)}</span> · {getDiploma(career.diplomas.level).name}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {liveAvailable && (
-              <Button onClick={() => act((c, rng) => startCoachLiveMatch(c, rng))} icon={<Play className="h-4 w-4" />}>
-                Vivre le match
-              </Button>
-            )}
-            <Button variant={liveAvailable ? 'secondary' : 'primary'} onClick={() => advance(1)} icon={<ChevronsRight className="h-4 w-4" />} disabled={blocked}>
-              {idle ? 'Attendre une semaine' : liveAvailable ? 'Simuler la semaine' : 'Semaine suivante'}
-            </Button>
-            <Button variant="secondary" onClick={() => advance(80)} disabled={blocked}>
-              Jusqu'à la fin de saison
-            </Button>
-            <Button variant="ghost" onClick={() => setConfirmLeave(true)} icon={<LogOut className="h-4 w-4" />}>
-              Changer de voie
-            </Button>
-            <Button variant="ghost" onClick={quitToMenu} icon={<Home className="h-4 w-4" />}>
-              Menu
-            </Button>
+          <div className="flex shrink-0 items-center">
+            <button type="button" onClick={quitToMenu} aria-label="Menu principal" className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-900 hover:text-white">
+              <Home className="h-5 w-5" />
+            </button>
+            <button type="button" onClick={() => setSettingsOpen(true)} aria-label="Paramètres et sauvegarde" className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-900 hover:text-white">
+              <Settings className="h-5 w-5" />
+            </button>
           </div>
         </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-5">
-        {ac.mode === 'coach' && <CoachMode career={career} ac={ac} />}
-        {ac.mode === 'owner' && <OwnerMode career={career} ac={ac} />}
-        {ac.mode === 'agent' && <AgentMode career={career} ac={ac} />}
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <JournalCard ac={ac} />
-          <HistoryCard ac={ac} />
+        <div className="main-pad mx-auto flex max-w-6xl gap-2 overflow-x-auto pb-2 no-scrollbar">
+          {liveAvailable && (
+            <Button className="min-h-10 shrink-0 px-3 text-xs" onClick={() => act((c, rng) => startCoachLiveMatch(c, rng))} icon={<Play className="h-4 w-4" />}>
+              Vivre le match
+            </Button>
+          )}
+          <Button variant={liveAvailable ? 'secondary' : 'primary'} className="min-h-10 shrink-0 px-3 text-xs" onClick={() => advance(1)} icon={<ChevronsRight className="h-4 w-4" />} disabled={blocked}>
+            {idle ? 'Attendre une semaine' : liveAvailable ? 'Simuler' : 'Semaine suivante'}
+          </Button>
+          <Button variant="secondary" className="min-h-10 shrink-0 px-3 text-xs" onClick={() => advance(80)} disabled={blocked}>
+            Fin de saison
+          </Button>
+          {lifePending && <span className="self-center text-xs text-amber-300">Une décision t'attend.</span>}
         </div>
+      </header>
+      <main className="flex min-h-0 flex-1 flex-col">
+        {tab === 'work' && (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="main-pad mx-auto max-w-6xl py-4">
+              {ac.mode === 'coach' && <CoachMode career={career} ac={ac} />}
+              {ac.mode === 'owner' && <OwnerMode career={career} ac={ac} />}
+              {ac.mode === 'agent' && <AgentMode career={career} ac={ac} />}
+            </div>
+          </div>
+        )}
+        {tab === 'life' && (
+          <div className="main-pad mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col py-2">
+            <LifeTab />
+          </div>
+        )}
+        {tab === 'profile' && (
+          <div className="main-pad mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col py-2">
+            <ProfileTab />
+          </div>
+        )}
+        {tab === 'journal' && (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="main-pad mx-auto grid max-w-6xl gap-4 py-4 lg:grid-cols-2">
+              <JournalCard ac={ac} />
+              <HistoryCard ac={ac} />
+              <div className="lg:col-span-2">
+                <Inbox />
+              </div>
+              <Card title="Nouvelle voie" icon={<LogOut className="h-4 w-4" />}>
+                <p className="text-sm text-slate-400">Entraîneur, président ou agent : tu peux changer d'aventure à tout moment. Ton historique et tes trophées sont conservés.</p>
+                <Button variant="danger" className="mt-3" onClick={() => setConfirmLeave(true)} icon={<LogOut className="h-4 w-4" />}>
+                  Changer de voie
+                </Button>
+              </Card>
+            </div>
+          </div>
+        )}
       </main>
+      <nav className="pb-safe relative z-30 shrink-0 border-t border-white/10 bg-slate-950/95 backdrop-blur" aria-label="Navigation de l'après-carrière">
+        <ul className="mx-auto grid h-16 max-w-2xl grid-cols-4">
+          {tabs.map((t) => {
+            const active = tab === t.id;
+            return (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex h-full min-h-[48px] w-full select-none flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${active ? 'text-indigo-300' : 'text-slate-500 hover:text-slate-200'}`}
+                >
+                  {active && <span className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-indigo-400" />}
+                  <span className="relative">
+                    {t.icon}
+                    {(t.badge ?? 0) > 0 && <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold leading-4 text-white tabular-nums">{(t.badge ?? 0) > 9 ? '9+' : t.badge}</span>}
+                  </span>
+                  <span>{t.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      <SettingsDrawer />
+      <EventModal />
       <ConfirmDialog
         open={confirmLeave}
         title="Changer de voie ?"

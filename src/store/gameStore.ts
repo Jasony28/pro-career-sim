@@ -318,6 +318,8 @@ export const useGameStore = create<GameState>()((set, get) => {
           if (c.afterCareer && c.afterCareer.year !== startYear) break;
           // Entraîneur : un événement du vestiaire attend une réponse.
           if (c.afterCareer?.coach?.event) break;
+          // Vie privée : un événement attend une décision.
+          if (c.pendingEvents.length > 0) break;
         }
       });
     },

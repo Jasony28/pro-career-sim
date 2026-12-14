@@ -1196,6 +1196,8 @@ export interface AfterCareerState {
   seasonsManaged: number;
   /** Entraîneur 2.0 (créé à la volée pour les anciennes sauvegardes). */
   coach?: CoachProfile;
+  /** Vie privée branchée sur l'après-carrière (messagerie de joueur archivée). */
+  lifeInit?: boolean;
 }
 
 // ---------------------------------------------------------------------------

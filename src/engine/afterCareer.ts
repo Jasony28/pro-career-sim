@@ -42,6 +42,7 @@ import {
   weeklyTraining,
 } from './coachCareer';
 import { getPhilosophy } from '../data/coach';
+import { weeklyAfterLife, yearlyAfterLife } from './afterLife';
 import { clamp, Rng } from './random';
 import { generatePersonName } from './squad';
 import { clubLeagueId } from './world';
@@ -482,8 +483,9 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
   if (!ac) return [];
   const notes: Note[] = [];
   const coach = ac.mode === 'coach' ? ensureCoach(career) : null;
-  // Un événement du vestiaire ou un match en direct en cours bloque la semaine.
+  // Un événement du vestiaire, un match en direct ou un événement de vie en attente bloque la semaine.
   if (coach && (coach.event || coach.live?.phase === 'half')) return [];
+  if (career.pendingEvents.length > 0) return [];
   if (coach?.live) coach.live = opts.forced ? coach.live : null;
   const push = (n: Note) => {
     notes.push(n);
@@ -561,9 +563,11 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
       if (club.balance < -5_000_000) push({ text: 'Trésorerie du club dans le rouge : injecte des fonds ou réduis la voilure.', tone: 'bad' });
     } else {
       // Salaire de l'entraîneur (et de sélectionneur)
+      // Salaire net d'impôts (pays du club).
       const wage = coachWage(ac);
-      career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: 'Salaire d\'entraîneur', amount: wage.club, category: 'salaire' });
-      if (wage.national > 0) career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: 'Salaire de sélectionneur', amount: wage.national, category: 'salaire' });
+      const taxRate = getLeague(getClub(club.clubId).leagueId).taxRate;
+      career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: 'Salaire d\'entraîneur (net)', amount: Math.round(wage.club * (1 - taxRate)), category: 'salaire' });
+      if (wage.national > 0) career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: 'Salaire de sélectionneur (net)', amount: Math.round(wage.national * (1 - taxRate)), category: 'salaire' });
       const mid = Math.floor(ac.seasonWeeks / 2);
       if (ac.week === mid) club.market = generateMarket(club, league.youth, rng, marketSize(ac));
       if (coach) for (const n of weeklyTraining(career, ac, rng)) push(n);
@@ -588,6 +592,9 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
     if (ac.jobOffers.length > 0) push({ text: 'De nouvelles offres d\'emploi sont arrivées.', tone: 'good' });
   }
 
+  // Vie privée (famille, train de vie, placements, événements)
+  for (const n of weeklyAfterLife(career, rng)) push(n);
+
   ac.week++;
   // Les offres reçues à l'intersaison ne restent valables que pendant la préparation.
   if (!ac.unemployed && ac.week > 3 && ac.mode === 'coach') ac.jobOffers = [];
@@ -604,6 +611,7 @@ export function endAfterSeason(career: Career, rng: Rng): Note[] {
     notes.push(n);
     log(ac, n.text, n.tone);
   };
+  for (const n of yearlyAfterLife(career, rng)) push(n);
   if (ac.mode === 'agent') {
     for (const text of endSeasonAgency(career, rng)) push({ text, tone: 'neutral' });
     const a = ac.agency;

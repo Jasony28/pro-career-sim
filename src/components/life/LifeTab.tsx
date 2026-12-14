@@ -8,6 +8,7 @@ import { getSponsor, SPONSORS } from '../../data/sponsors';
 import { formatMoney, formatMoneyShort, weeklyBreakdown } from '../../engine/finance';
 import { describeObjective, sponsorProgress } from '../../engine/eventEngine';
 import { housingWeeklyCost, netWorth, weeklyPassiveIncome } from '../../engine/wealth';
+import { retiredBreakdown } from '../../engine/afterLife';
 import { Badge, Card, EmptyState, StatRow, StatTile } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { StatBar } from '../ui/StatBar';
@@ -106,7 +107,7 @@ function InvestRow({ productId }: { productId: string }) {
 function FinanceKpis() {
   const { career } = useCareerView();
   const { finances, lifestyle, contract } = career;
-  const b = weeklyBreakdown(contract, career.agent, lifestyle, career.assets.ownedHousing);
+  const b = career.retired ? retiredBreakdown(career) : weeklyBreakdown(contract, career.agent, lifestyle, career.assets.ownedHousing);
   const passive = weeklyPassiveIncome(career);
   const worth = netWorth(career);
   const income = (b.netSalary + passive.sponsors + passive.rent) * WEEKS_PER_MONTH;
@@ -122,7 +123,7 @@ function FinanceKpis() {
       </Card>
       <Card title="Revenus nets / mois">
         <p className="text-2xl font-semibold tabular-nums text-sky-300">{formatMoneyShort(income)}</p>
-        <p className="text-[11px] text-slate-500">après impôts & agent</p>
+        <p className="text-[11px] text-slate-500">{career.retired ? 'après impôts' : 'après impôts & agent'}</p>
       </Card>
       <Card title="Solde mensuel">
         <p className={`text-2xl font-semibold tabular-nums ${net >= 0 ? 'text-emerald-300' : 'text-rose-400'}`}>
@@ -137,9 +138,22 @@ function FinanceKpis() {
 
 function BudgetCard() {
   const { career, league } = useCareerView();
-  const b = weeklyBreakdown(career.contract, career.agent, career.lifestyle, career.assets.ownedHousing);
+  const b = career.retired ? retiredBreakdown(career) : weeklyBreakdown(career.contract, career.agent, career.lifestyle, career.assets.ownedHousing);
   const passive = weeklyPassiveIncome(career);
   const m = (v: number): string => formatMoney(v * WEEKS_PER_MONTH);
+  if (career.retired) {
+    const net = b.netAfterLifestyle + passive.rent;
+    return (
+      <Card title="Budget mensuel" icon={<Landmark className="h-4 w-4" />}>
+        <StatRow label="Salaire du métier (brut)" value={m(b.gross)} />
+        <StatRow label={`Impôts (${Math.round(b.taxRate * 100)} %)`} value={<span className="text-rose-300">−{m(b.tax)}</span>} />
+        <StatRow label="Loyers perçus" value={<span className="text-emerald-300">+{m(passive.rent)}</span>} />
+        <StatRow label="Train de vie (logement + staff)" value={<span className="text-rose-300">−{m(b.housingCost + b.staffCost)}</span>} />
+        <StatRow label="Solde net" value={<span className={net >= 0 ? 'text-emerald-300' : 'text-rose-400'}>{m(net)}</span>} />
+        <p className="mt-2 text-[11px] text-slate-500">Commissions d'agent, bénéfices de tes affaires et revente de club s'ajoutent au fil de l'eau.</p>
+      </Card>
+    );
+  }
   const net = b.netAfterLifestyle + passive.sponsors + passive.rent;
   return (
     <Card title="Budget mensuel" icon={<Landmark className="h-4 w-4" />}>
@@ -282,6 +296,12 @@ function InvestmentsCard() {
 
 function SponsorsSection() {
   const { career } = useCareerView();
+  if (career.retired)
+    return (
+      <Card title="Contrats d'image" icon={<BadgeDollarSign className="h-4 w-4" />}>
+        <p className="text-sm text-slate-400">Ta carrière de joueur est terminée : les marques ne signent plus de contrats d'image avec toi. Ton image publique reste précieuse pour tes affaires, ton métier et ta famille.</p>
+      </Card>
+    );
   const rep = Math.round(career.player.gauges.reputation);
   const taken = career.sponsors.map((s) => getSponsor(s.id)?.category);
   const reachable = SPONSORS.filter((s) => rep >= s.minReputation && !taken.includes(s.category) && !career.sponsors.some((a) => a.id === s.id));
