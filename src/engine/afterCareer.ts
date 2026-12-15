@@ -16,6 +16,8 @@ import {
   expectedRank,
   generateSquad,
   playKnockout,
+  matchdayBench,
+  fieldedXI,
   createEuropeCup,
   cupProgress,
   EUROPE_MATCHES,
@@ -47,6 +49,8 @@ import {
 import { getPhilosophy } from '../data/coach';
 import { weeklyAfterLife, yearlyAfterLife } from './afterLife';
 import { ensureLedger, ledgerCloseSeason, ledgerMatch } from './coachStats';
+import { resolvePress } from './press';
+import { endSeasonAcademy, ensureAcademy, weeklyAcademy } from './academy';
 import { endSeasonMercato, ensureMercato, refreshMarket, resetMercato, weeklyMercato } from './transfers';
 import { aiFor, coachLabel, DIFFICULTIES, difficultyOf, replaceRival, rivalOf, seedRivals, rivalsEndSeason, rivalsRecord, rivalsWeekly } from './rivals';
 import {
@@ -521,7 +525,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
     const setup = setupFor(ac);
     const philo = getPhilosophy(coach?.philosophy ?? owner?.coach?.philosophy);
     const matchOpts = coach
-      ? { fatigue: (philo?.fatigue ?? 0) + (coach.training.intensity === 'hard' ? 2 : 0), injuryMult: (coach.training.focus === 'physical' ? 0.75 : 1) * (1 - staffLevel(ac, 'fitness') * 0.15) }
+      ? { fatigue: (philo?.fatigue ?? 0) + (coach.training.intensity === 'hard' ? 2 : 0), injuryMult: (coach.training.focus === 'physical' ? 0.75 : 1) * (1 - staffLevel(ac, 'fitness') * 0.15), benchIds: matchdayBench(club.squad, fieldedXI(club).map((p) => p.id)).map((p) => p.id) }
       : { fatigue: philo?.fatigue ?? 0, injuryMult: injuryMultiplier(ac) };
     let homeMatch = false;
     if (round >= 1 && round <= league.rounds) {
@@ -556,6 +560,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         }
         club.fanMood = clamp(club.fanMood + (outcome === 'win' ? 3 : outcome === 'loss' ? -3 : 0) - (club.ticketPrice > 45 ? 0.5 : 0), 5, 100);
         push({ text: `J${round} : ${r.home ? `${getClub(club.clubId).shortName} ${r.myGoals}–${r.oppGoals} ${getClub(r.opponentId).shortName}` : `${getClub(r.opponentId).shortName} ${r.oppGoals}–${r.myGoals} ${getClub(club.clubId).shortName}`}${scorers.length > 0 ? ` (${scorers.join(', ')})` : ''} — ${rankOf(league, club.clubId)}e.`, tone: outcome === 'win' ? 'good' : outcome === 'loss' ? 'bad' : 'neutral' });
+        for (const n of resolvePress(ac, r.opponentId, r.myGoals, r.oppGoals)) push(n);
       }
     }
     ac.cups.forEach((cup, cupIndex) => {
@@ -582,6 +587,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
       if (coach) ledgerMatch(ac, coach, club, { kind: cup.kind, name: cup.name, opponentId: res.opponentId, home: res.home, gf: mine, ga: theirs, pensWon: res.pens ? res.won : undefined, pensScore: liveCup?.pensScore, live: !!liveCup, report: cupReport, oppCoach: rivalOf(ac, res.opponentId).name });
       summary.matches.push({ competition: cup.name, opponentId: res.opponentId, home: res.home, myGoals: mine, oppGoals: theirs, pens: res.pens ? (res.won ? 'gagnés' : 'perdus') + (liveCup?.pensScore ? ` ${liveCup.pensScore}` : '') : undefined, scorers: cupScorers, live: !!liveCup });
       push({ text: res.text, tone: res.trophy || res.advanced || res.won ? 'good' : mine === theirs ? 'neutral' : 'bad' });
+      for (const n of resolvePress(ac, res.opponentId, mine, theirs, res.pens && res.won)) push(n);
       if (res.trophy) {
         ac.trophies.push(`${cup.name} ${ac.year}`);
         club.boardConfidence = clamp(club.boardConfidence + 15, 0, 100);
@@ -617,6 +623,10 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
       career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: 'Salaire d\'entraîneur (net)', amount: Math.round(wage.club * (1 - taxRate)), category: 'salaire' });
       if (wage.national > 0) career.finances = addTransaction(career.finances, { season: ac.year, week: ac.week, label: 'Salaire de sélectionneur (net)', amount: Math.round(wage.national * (1 - taxRate)), category: 'salaire' });
       if (coach) for (const n of weeklyTraining(career, ac, rng)) push(n);
+      if (coach) {
+        ensureAcademy(ac, rng);
+        for (const n of weeklyAcademy(ac, rng)) push(n);
+      }
       // Limogeage
       if (club.boardConfidence <= 8 && ac.week >= 8) {
         push({ text: `Le conseil d'administration de ${getClub(club.clubId).name} te limoge.`, tone: 'bad' });
@@ -735,7 +745,9 @@ export function endAfterSeason(career: Career, rng: Rng): Note[] {
         renewChance: 0.75 + (coach2?.skills.management ?? 0) * 0.05,
         intakeBonus: staffLevel(ac, 'youth') * 2 + (coach2?.philosophy === 'youth' ? 3 : 0),
         extraIntake: staffLevel(ac, 'youth') >= 2 || coach2?.philosophy === 'youth' ? 1 : 0,
+        noIntake: !!ac.academy && ac.academy.clubId === club.clubId,
       };
+      for (const n2 of endSeasonAcademy(ac, rng)) push(n2);
       for (const n2 of endSeasonMercato(ac, rng, rank)) push(n2);
       for (const text of ageSquad(club, league.youth, rng, ageOpts)) push({ text, tone: 'neutral' });
       club.budget += Math.round(getClub(club.clubId).budget * (league.youth ? 0.01 : 0.08) * (rank <= club.objectiveRank ? 1.3 : 0.8));

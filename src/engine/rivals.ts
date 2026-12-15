@@ -109,7 +109,13 @@ export function rivalBonus(ac: AfterCareerState, clubId: string): number {
   if (ac.club && clubId === ac.club.clubId) return 0;
   const r = rivalOf(ac, clubId);
   const form = ac.league?.form?.[clubId] ?? 0;
-  return AI_BASE + (r.rating - 5) * 0.3 + form * 0.6 + DIFFICULTIES[difficultyOf(ac)].mod;
+  return AI_BASE + (r.rating - 5) * 0.3 + form * 0.6 + DIFFICULTIES[difficultyOf(ac)].mod + pressMod(ac, clubId);
+}
+
+/** Effet de ta conférence de presse sur l'adversaire de la semaine. */
+export function pressMod(ac: AfterCareerState, clubId: string): number {
+  const p = ac.coach?.press;
+  return p && p.year === ac.year && p.week === ac.week && p.opponentId === clubId ? p.oppMod : 0;
 }
 
 /** Plan de jeu d'un club adverse (style de son entraîneur). */

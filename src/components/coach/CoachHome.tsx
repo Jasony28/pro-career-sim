@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Briefcase, Building2, CalendarClock, CalendarDays, ChevronRight, ClipboardList, Dumbbell, FastForward, GraduationCap, Play, SkipForward, Swords, Target, Trophy, Video } from 'lucide-react';
+import { Mic, Briefcase, Building2, CalendarClock, CalendarDays, ChevronRight, ClipboardList, Dumbbell, FastForward, GraduationCap, Play, SkipForward, Swords, Target, Trophy, Video } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import type { AfterCareerState, Career, CoachProfile, MgmtClub, MgmtLeague } from '../../store/types';
 import { getClub } from '../../data/clubs';
@@ -25,6 +25,8 @@ import { coachNav } from './CoachScreen';
 import { useCoachAdvance } from './coachUi';
 import { RivalLine } from './CoachRivals';
 import { coachBlocked } from './CoachDialogs';
+import { bigMatchThisWeek, holdPress, PRESS_TONES, pressDone } from '../../engine/press';
+import { peekRival } from '../../engine/rivals';
 
 function competitionTone(kind: WeekMatch['kind'], name: string): string {
   if (kind === 'europe') return name.includes('Champions') ? 'bg-sky-500/15 text-sky-300' : 'bg-orange-500/15 text-orange-300';
@@ -300,6 +302,51 @@ export function JobOffersCard({ ac }: { ac: AfterCareerState }) {
   );
 }
 
+/** Conférence de presse avant un gros match. */
+export function PressCard({ ac }: { ac: AfterCareerState }) {
+  const act = useGameStore((s) => s.afterCareerAct);
+  const big = bigMatchThisWeek(ac);
+  const done = pressDone(ac);
+  const press = ac.coach?.press;
+  if (!big && !done) return null;
+  if (done && press)
+    return (
+      <Card title="Conférence de presse" icon={<Mic className="h-4 w-4" />}>
+        <p className="text-sm text-slate-300">{press.text}</p>
+        <p className="mt-1 text-[11px] text-slate-500">Le verdict tombera après le match contre {getClub(press.opponentId).shortName}.</p>
+      </Card>
+    );
+  if (!big) return null;
+  const c = getClub(big.opponentId);
+  const rival = peekRival(ac, big.opponentId);
+  return (
+    <Card title="Conférence de presse" icon={<Mic className="h-4 w-4" />} accent="sky">
+      <div className="flex items-center gap-3">
+        <ClubCrest club={c} size={34} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{big.reason}</p>
+          <p className="truncate text-xs text-slate-400">
+            {big.competition} · {big.round} · {big.home ? 'domicile' : 'extérieur'} · {rival.name} en face
+          </p>
+        </div>
+      </div>
+      <p className="mt-2 text-sm text-slate-300">Les micros se tendent : « Comment abordez-vous ce match ? »</p>
+      <ul className="mt-2 space-y-1.5">
+        {PRESS_TONES.map((t) => (
+          <li key={t.id}>
+            <button type="button" onClick={() => act((k, rng) => holdPress(k, t.id, rng))} className="w-full rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-left hover:border-sky-400/60">
+              <span className="block text-sm font-semibold">
+                {t.label} <span className="font-normal italic text-slate-300">{t.quote}</span>
+              </span>
+              <span className="block text-[11px] text-slate-500">{t.hint}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 /** Un club plus huppé du championnat veut te débaucher en cours de saison. */
 export function PoachOfferCard({ ac }: { ac: AfterCareerState }) {
   const act = useGameStore((s) => s.afterCareerAct);
@@ -479,6 +526,7 @@ export function CoachHome({ career, ac }: { career: Career; ac: AfterCareerState
                 </Column>
                 <Column className="col-span-5">
                   {offers}
+                  <PressCard ac={ac} />
                   <WeekMatchesCard ac={ac} coach={coach} club={club} league={league} />
                   <div className="mt-auto">
                     <CoachCTA career={career} ac={ac} />
@@ -521,6 +569,7 @@ export function CoachHome({ career, ac }: { career: Career; ac: AfterCareerState
           content: (
             <Page>
               {offers}
+              <PressCard ac={ac} />
               <WeekMatchesCard ac={ac} coach={coach} club={club} league={league} />
               <LeagueMiniCard ac={ac} club={club} league={league} />
             </Page>

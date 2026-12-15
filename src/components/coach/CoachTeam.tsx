@@ -18,6 +18,7 @@ import { Button } from '../ui/Button';
 import { Column, Columns, Deck, Page } from '../ui/Deck';
 import { StatBar } from '../ui/StatBar';
 import { CoachPitch } from './CoachPitch';
+import { AcademyCard } from './CoachAcademy';
 import type { PitchToken } from './CoachPitch';
 import { fitnessHex, surname } from './coachUi';
 
@@ -652,6 +653,20 @@ export function CoachTeam({ ac }: { ac: AfterCareerState }) {
             ),
           },
           { id: 'squad', label: 'Effectif', content: <SquadList ac={ac} club={club} coach={coach} /> },
+          {
+            id: 'academy',
+            label: 'Formation',
+            content: (
+              <Columns className="grid-cols-12">
+                <Column className="col-span-8">
+                  <AcademyCard ac={ac} club={club} fill />
+                </Column>
+                <Column className="col-span-4">
+                  <BenchCard club={club} fill />
+                </Column>
+              </Columns>
+            ),
+          },
           { id: 'staff', label: 'Staff', content: <StaffCard ac={ac} club={club} /> },
         ]}
       />
@@ -665,6 +680,7 @@ export function CoachTeam({ ac }: { ac: AfterCareerState }) {
         { id: 'tactics', label: 'Tactique', content: <Page><GamePlanCard club={club} coach={coach} /><PhilosophyCard coach={coach} /></Page> },
         { id: 'training', label: 'Entraînement', content: <Page><TrainingCard coach={coach} /><GroupCard club={club} coach={coach} /></Page> },
         { id: 'squad', label: 'Effectif', content: <Page><SquadList ac={ac} club={club} coach={coach} /></Page> },
+        { id: 'academy', label: 'Formation', content: <Page><AcademyCard ac={ac} club={club} /></Page> },
         { id: 'staff', label: 'Staff', content: <Page><StaffCard ac={ac} club={club} /></Page> },
       ]}
     />

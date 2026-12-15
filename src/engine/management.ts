@@ -633,6 +633,8 @@ export interface AfterMatchOptions {
   injuries?: Record<string, number>;
   /** Rempli au passage : qui a joué, marqué, fait la passe, avec quelle note (statistiques). */
   report?: MatchReport;
+  /** Remplaçants du jour : en match simulé, 3 à 5 entrent en jeu ; les autres ronchonnent moins que les non-convoqués. */
+  benchIds?: string[];
 }
 
 export interface MatchReport {
@@ -658,13 +660,24 @@ export function fieldedXI(club: MgmtClub): MgmtPlayer[] {
 /** Met à jour l'effectif après un match de ton club ; renvoie les buteurs. */
 export function afterMatchSquad(club: MgmtClub, goals: number, result: 'win' | 'draw' | 'loss', rng: Rng, opts: AfterMatchOptions = {}): string[] {
   const fielded = fieldedXI(club);
-  const xi = opts.playedIds ? opts.playedIds.map((id) => club.squad.find((p) => p.id === id)).filter((p): p is MgmtPlayer => !!p) : fielded;
   const live = !!opts.playedIds;
+  // Match simulé : l'adjoint fait entrer 3 à 5 remplaçants du banc en seconde période.
+  const subsIn: MgmtPlayer[] = [];
+  if (!live && opts.benchIds && opts.benchIds.length > 0) {
+    const bench = opts.benchIds.map((id) => club.squad.find((p) => p.id === id)).filter((p): p is MgmtPlayer => !!p && p.injuredWeeks === 0 && getPositionInfo(p.position).group !== 'GK');
+    const n = Math.min(bench.length, rng.int(3, 5));
+    for (let i = 0; i < n; i++) {
+      const p = rng.weighted(bench, bench.map((b) => Math.max(1, b.gen - club.strength + 10) * (getPositionInfo(b.position).group === 'ATT' ? 1.3 : 1)));
+      bench.splice(bench.indexOf(p), 1);
+      subsIn.push(p);
+    }
+  }
+  const xi = opts.playedIds ? opts.playedIds.map((id) => club.squad.find((p) => p.id === id)).filter((p): p is MgmtPlayer => !!p) : fielded;
   const scorers: string[] = [];
   const scorerPlayers: MgmtPlayer[] = [];
   for (let g = 0; g < goals; g++) {
     const forcedId = opts.scorerIds?.[g];
-    const p = (forcedId ? club.squad.find((x) => x.id === forcedId) : null) ?? pickScorer(xi, rng);
+    const p = (forcedId ? club.squad.find((x) => x.id === forcedId) : null) ?? pickScorer(subsIn.length > 0 && rng.chance(0.18) ? subsIn : xi, rng);
     if (!p) break;
     p.goals++;
     scorerPlayers.push(p);
@@ -703,7 +716,19 @@ export function afterMatchSquad(club: MgmtClub, goals: number, result: 'win' | '
       const rating = opts.ratings?.[p.id] ?? clamp(6.2 + (result === 'win' ? 0.6 : result === 'loss' ? -0.6 : 0) + goalsBy * 0.9 + ((group === 'DEF' || group === 'GK') && conceded === 0 ? 0.6 : 0) - ((group === 'DEF' || group === 'GK') ? conceded * 0.25 : 0) + rng.normal(0, 0.45), 3.5, 10);
       p.form = Math.round(((p.form ?? 6.5) * 0.6 + rating * 0.4) * 10) / 10;
       opts.report?.played.push({ id: p.id, rating: Math.round(rating * 10) / 10 });
-    } else p.morale = clamp(p.morale - (p.gen >= club.strength ? 1.2 : 0.3) + delta * 0.25, 10, 100);
+    } else if (subsIn.includes(p)) {
+      // Entré en cours de match : un peu de temps de jeu, un peu de fatigue.
+      p.apps++;
+      p.morale = clamp(p.morale + delta * 0.6 + 0.4, 10, 100);
+      p.fitness = clamp((p.fitness ?? 100) - 4, 20, 100);
+      const goalsBy = scorerPlayers.filter((s) => s.id === p.id).length;
+      const rating = clamp(6.3 + (result === 'win' ? 0.3 : result === 'loss' ? -0.3 : 0) + goalsBy * 0.9 + rng.normal(0, 0.35), 3.5, 10);
+      p.form = Math.round(((p.form ?? 6.5) * 0.75 + rating * 0.25) * 10) / 10;
+      opts.report?.played.push({ id: p.id, rating: Math.round(rating * 10) / 10 });
+    } else if (opts.benchIds?.includes(p.id)) {
+      // Sur le banc sans entrer : frustrant, mais il fait partie du groupe.
+      p.morale = clamp(p.morale - (p.gen >= club.strength ? 0.7 : 0.2) + delta * 0.25, 10, 100);
+    } else p.morale = clamp(p.morale - (opts.benchIds ? (p.gen >= club.strength - 1 ? 1.8 : 0.5) : p.gen >= club.strength ? 1.2 : 0.3) + delta * 0.25, 10, 100);
   }
   return scorers;
 }
@@ -754,6 +779,8 @@ export interface AgeSquadOptions {
   intakeBonus?: number;
   /** Nombre de recrues supplémentaires du centre. */
   extraIntake?: number;
+  /** Pas de montée automatique : un vrai centre de formation est géré à part. */
+  noIntake?: boolean;
 }
 
 /** Fin de saison de l'effectif : vieillissement, progression, contrats, centre de formation. */
@@ -798,7 +825,7 @@ export function ageSquad(club: MgmtClub, youth: boolean, rng: Rng, opts: AgeSqua
   // Centre de formation : 2 à 4 jeunes
   const nation = countryOfClub(club.clubId);
   // Le centre de formation ne fait monter que s'il reste de la place (32 joueurs au maximum).
-  const intake = Math.min(rng.int(2, 4) + (opts.extraIntake ?? 0), Math.max(0, 32 - club.squad.length));
+  const intake = opts.noIntake ? 0 : Math.min(rng.int(2, 4) + (opts.extraIntake ?? 0), Math.max(0, 32 - club.squad.length));
   for (let i = 0; i < intake; i++) {
     const p = generateMgmtPlayer(rng, nation, rng.pick(SQUAD_TEMPLATE), club.strength - rng.int(8, 14), youth ? 16 : 17);
     p.potential = clamp(p.potential + rng.int(0, 8) + (opts.intakeBonus ?? 0), p.gen, 94);

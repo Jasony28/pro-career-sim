@@ -13,6 +13,8 @@ import { resolveEvent } from '../src/engine/eventEngine';
 import { getClub } from '../src/data/clubs';
 import { rivalBonus } from '../src/engine/rivals';
 import { acceptCounter, loanOutPlayer, offerContract, offerFee, respondBid, startNegotiation, wageBill, windowInfo } from '../src/engine/transfers';
+import { isReady, promoteProspect, releaseProspect } from '../src/engine/academy';
+import { bigMatchThisWeek, holdPress, PRESS_TONES, pressDone } from '../src/engine/press';
 import type { Career } from '../src/store/types';
 
 const seasons = Number(process.argv[2] ?? 5);
@@ -72,6 +74,11 @@ const check = (label: string, ok: boolean) => {
   let bidsSeen = 0;
   let loans = 0;
   let wageErrors = 0;
+  let pressHeld = 0;
+  let pressErrors = 0;
+  let promoted = 0;
+  let academyErrors = 0;
+  let maxSeasonSubs = 0;
   const kinds = new Set<string>();
   runSeasons(c, rng, (k) => {
     const a = k.afterCareer!;
@@ -92,6 +99,34 @@ const check = (label: string, ok: boolean) => {
         if (a.club?.clubId !== target || !a.league?.clubIds.includes(target) || a.club.squad.length < 18 || (a.rivals ?? {})[target]) poachErrors++;
       } else declinePoachOffer(k);
     }
+    // Conférence de presse avant les gros matchs ; la précédente doit avoir été tranchée.
+    if (coach.press && coach.press.week >= 0 && (coach.press.year !== a.year || coach.press.week !== a.week)) pressErrors++;
+    const big = bigMatchThisWeek(a);
+    if (big && !pressDone(a) && rng.chance(0.8)) {
+      holdPress(k, rng.pick(PRESS_TONES).id, rng);
+      pressHeld++;
+      if (!pressDone(a) || coach.press?.opponentId !== big.opponentId) pressErrors++;
+    }
+    // Centre de formation
+    const acad = a.academy;
+    if (acad && a.club && acad.clubId === a.club.clubId) {
+      if (acad.prospects.length > 12 || acad.prospects.some((p) => p.age > 18 || p.age < 14)) {
+        academyErrors++;
+        console.log('  ! centre :', acad.prospects.length, acad.prospects.map((p) => p.age).join(','));
+      }
+      const ready = acad.prospects.find((p) => isReady(a, p));
+      if (ready && a.club.squad.length < 30 && rng.chance(0.3)) {
+        const n = a.club.squad.length;
+        promoteProspect(k, ready.id);
+        if (a.club.squad.length === n + 1 && !acad.prospects.some((p) => p.id === ready.id)) promoted++;
+        else {
+          academyErrors++;
+          console.log('  ! promotion :', n, a.club.squad.length);
+        }
+      }
+      if (acad.prospects.length > 10 && a.week === 5) releaseProspect(k, acad.prospects[acad.prospects.length - 1]!.id);
+    }
+    if (a.week === a.seasonWeeks && a.club) maxSeasonSubs = Math.max(maxSeasonSubs, a.club.squad.filter((p) => !p.starter && (p.apps ?? 0) > 3).length);
     if (a.week === 1 && a.jobOffers.length > 0) acceptNewJob(k, 0, rng);
     if (a.unemployed && a.jobOffers.length > 0) takeCoachJob(k, 0, rng);
     while (coach.skillPoints > 0) spendSkillPoint(k, rng.pick(['tactics', 'motivation', 'development', 'management', 'scouting'] as const));
@@ -215,6 +250,10 @@ const check = (label: string, ok: boolean) => {
     check('aucune négociation hors fenêtre', !m?.negotiation || windowInfo(ac).open);
     check('prêtés rentrés en fin de saison', !ac.club || ac.week > 1 || ac.club.squad.every((p) => !p.loanFrom));
   }
+  console.log(`  Presse : ${pressHeld} conférence(s) · Formation : ${ac.academy?.prospects.length ?? 0} jeunes, ${promoted} promu(s), ${ac.academy?.graduates ?? 0} formé(s) au club · remplaçants utilisés : ${maxSeasonSubs}`);
+  check('conférences de presse tenues', pressHeld > 0 && pressErrors === 0);
+  check('centre de formation cohérent', !!ac.academy && academyErrors === 0 && promoted > 0);
+  check('les remplaçants jouent aussi', maxSeasonSubs >= 3);
   check('condition physique bornée', !ac.club || ac.club.squad.every((p) => (p.fitness ?? 100) >= 20 && (p.fitness ?? 100) <= 100));
   const json = serializeCareer(c);
   check('relecture de la sauvegarde (entraîneur)', parseSave(json).career.afterCareer?.coach?.stats.matches === coach.stats.matches);

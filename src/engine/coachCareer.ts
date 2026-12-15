@@ -26,6 +26,7 @@ import { legendScore } from './awards';
 import { autoSelect, cupProgress, cupStage, cupTargetLabel, fieldedXI, generateMgmtPlayer, lineupStrength, playerValue, playerWage, rankOf, simulateScore } from './management';
 import type { MatchSetup } from './management';
 import { clamp, Rng } from './random';
+import { addToAcademy } from './academy';
 
 // ============================================================================
 // Entraîneur 2.0 : profil, compétences, entraînement, staff, vestiaire,
@@ -651,7 +652,7 @@ export function maybeCoachEvent(career: Career, ac: AfterCareerState, rng: Rng):
         text: `Ton staff ne parle que de ${p.name}, ${p.age} ans (${p.position}, GEN ${p.gen}). Potentiel estimé : ${potentialEstimate(ac, p).join('–')}.`,
         options: [
           { id: 'promote', label: 'Le faire monter en équipe première', hint: 'Il rejoint l\'effectif' },
-          { id: 'wait', label: 'Le laisser mûrir', hint: 'Il reste au centre (perdu pour toi)' },
+          { id: 'wait', label: 'Le laisser mûrir', hint: 'Il reste au centre de formation' },
         ],
       });
     },
@@ -874,6 +875,7 @@ export function answerCoachEvent(career: Career, optionId: string, rng: Rng): st
         rep(coach.philosophy === 'youth' ? 1 : 0);
         return `${youth.name} signe son premier contrat pro !`;
       }
+      if (youth && addToAcademy(ac, youth)) return `${youth.name} reste au centre de formation : à toi de choisir le bon moment pour le lancer.`;
       return 'Le jeune poursuit sa formation… et finit par signer ailleurs.';
     }
 

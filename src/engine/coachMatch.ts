@@ -173,10 +173,11 @@ function simulateSpan(career: Career, ac: AfterCareerState, live: CoachLiveMatch
     }
     const diff = live.myGoals - live.oppGoals;
     if (m >= 70) {
-      if (diff < 0) lMe *= 1.15;
+      // Fin de match : l'équipe menée pousse, celle qui mène gère (sans trop reculer).
+      if (diff < 0) lMe *= 1.1;
       else if (diff > 0) {
-        lMe *= 0.92;
-        lOpp *= 1.08;
+        lMe *= 0.96;
+        lOpp *= 1.05;
       }
     }
     const pm = lMe / 90;

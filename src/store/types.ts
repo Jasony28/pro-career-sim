@@ -1082,6 +1082,25 @@ export interface MgmtKnockout {
   firstLeg?: { opponentId: string; mine: number; theirs: number; home: boolean } | null;
 }
 
+/** Jeune du centre de formation (15–18 ans). */
+export interface AcademyProspect extends MgmtPlayer {
+  /** Saison d'arrivée au centre. */
+  joined: number;
+  /** GEN à l'arrivée (progression affichée). */
+  startGen: number;
+  /** Progression accumulée (un point de GEN à chaque unité). */
+  xp: number;
+}
+
+export interface CoachAcademy {
+  clubId: string;
+  prospects: AcademyProspect[];
+  /** Jeunes lancés en équipe première depuis ce centre. */
+  graduates: number;
+  /** Jeunes partis sans contrat pro. */
+  lost: number;
+}
+
 export interface EuropeGroupRow {
   clubId: string;
   p: number;
@@ -1368,6 +1387,8 @@ export interface AfterCareerState {
   /** Marché des transferts de l'entraîneur. */
   /** Un club plus huppé du championnat te veut en cours de saison. */
   poachOffer?: { clubId: string; until: number } | null;
+  /** Centre de formation du club entraîné. */
+  academy?: CoachAcademy;
   mercato?: MercatoState;
   /** Vie privée branchée sur l'après-carrière (messagerie de joueur archivée). */
   lifeInit?: boolean;
@@ -1763,7 +1784,25 @@ export interface RivalCoach {
 
 export type CoachDifficulty = 'easy' | 'normal' | 'hard';
 
+export type PressTone = 'confident' | 'humble' | 'mind' | 'neutral';
+
+/** Conférence de presse d'avant-match (gros matchs). */
+export interface CoachPress {
+  year: number;
+  week: number;
+  kind: CoachMatchKind;
+  opponentId: string;
+  tone: PressTone;
+  /** Effet sur la force de l'adversaire pour ce match (négatif : avantage pour toi). */
+  oppMod: number;
+  /** Pique réussie (ton « mind ») ? */
+  landed?: boolean;
+  text: string;
+}
+
 export interface CoachProfile {
+  /** Conférence de presse de la semaine (gros match). */
+  press?: CoachPress | null;
   philosophy: CoachPhilosophy | null;
   /** Réputation d'entraîneur (0–100) : offres, salaire, sélection. */
   reputation: number;
