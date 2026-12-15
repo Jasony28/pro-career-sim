@@ -19,6 +19,8 @@ import { Column, Columns, Deck, Page } from '../ui/Deck';
 import { StatBar } from '../ui/StatBar';
 import { CoachPitch } from './CoachPitch';
 import { AcademyCard } from './CoachAcademy';
+import { DressingRoomCard, PlayerTalkSheet } from './CoachDressing';
+import { mood, STATUS_LABEL, statusOf, traitOf, TRAIT_INFO } from '../../engine/dressingRoom';
 import type { PitchToken } from './CoachPitch';
 import { fitnessHex, surname } from './coachUi';
 
@@ -467,6 +469,7 @@ const GROUP_LABEL: Record<string, string> = { GK: 'Gardiens', DEF: 'Défenseurs'
 function SquadList({ ac, club, coach, fill }: { ac: AfterCareerState; club: MgmtClub; coach: CoachProfile; fill?: boolean }) {
   const act = useAct();
   const [open, setOpen] = useState<string | null>(null);
+  const [talk, setTalk] = useState<MgmtPlayer | null>(null);
   const sorted = [...club.squad].sort((a, b) => (GROUP_ORDER[getPositionInfo(a.position).group] ?? 0) - (GROUP_ORDER[getPositionInfo(b.position).group] ?? 0) || b.gen - a.gen);
   let lastGroup = '';
   return (
@@ -491,6 +494,7 @@ function SquadList({ ac, club, coach, fill }: { ac: AfterCareerState; club: Mgmt
                       {p.homegrown && <Sparkles className="ml-1 inline h-3 w-3 text-sky-300" />}
                       {p.injuredWeeks > 0 && <span className="ml-1 text-xs text-rose-300">blessé {p.injuredWeeks} sem.</span>}
                       {p.leaving && <span className="ml-1 text-xs text-amber-300">part en fin de saison</span>}
+                      {p.wantsOut && <span className="ml-1 text-xs text-rose-300">veut partir</span>}
                     </p>
                     <p className="text-[11px] tabular-nums text-slate-500">
                       {p.age} ans · moral {Math.round(p.morale)} · forme {(p.form ?? 6.5).toFixed(1)} · {p.apps} m · {p.goals} b · {p.assists ?? 0} pd
@@ -521,6 +525,15 @@ function SquadList({ ac, club, coach, fill }: { ac: AfterCareerState; club: Mgmt
                       <span>
                         Titulaire : <b className="text-slate-200">{p.starter ? 'oui' : 'non'}</b>
                       </span>
+                      <span>
+                        Statut : <b className="text-slate-200">{STATUS_LABEL[statusOf(club, p)]}</b>
+                      </span>
+                      <span>
+                        Caractère : <b className="text-slate-200">{TRAIT_INFO[traitOf(p)].label}</b>
+                      </span>
+                      <span>
+                        Humeur : <b className={mood(club, p).tone === 'bad' ? 'text-rose-300' : mood(club, p).tone === 'good' ? 'text-emerald-300' : 'text-slate-200'}>{mood(club, p).label}</b>
+                      </span>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Button
@@ -537,6 +550,9 @@ function SquadList({ ac, club, coach, fill }: { ac: AfterCareerState; club: Mgmt
                         }
                       >
                         {p.starter ? 'Titulaire ✓' : 'Mettre titulaire'}
+                      </Button>
+                      <Button variant="secondary" className="min-h-9 px-2.5 text-xs" onClick={() => setTalk(p)}>
+                        Entretien & plan
                       </Button>
                       {coach.captainId !== p.id && (
                         <Button variant="secondary" className="min-h-9 px-2.5 text-xs" icon={<Crown className="h-3.5 w-3.5" />} onClick={() => act((c) => setCaptain(c, p.id))}>
@@ -559,6 +575,7 @@ function SquadList({ ac, club, coach, fill }: { ac: AfterCareerState; club: Mgmt
       <p className="mt-2 text-xs text-slate-500">
         Touche un joueur pour les détails. <Sparkles className="inline h-3 w-3 text-sky-300" /> formé au club.
       </p>
+      <PlayerTalkSheet ac={ac} player={talk} onClose={() => setTalk(null)} />
     </Card>
   );
 }
@@ -652,6 +669,20 @@ export function CoachTeam({ ac }: { ac: AfterCareerState }) {
               </Columns>
             ),
           },
+          {
+            id: 'dressing',
+            label: 'Vestiaire',
+            content: (
+              <Columns className="grid-cols-12">
+                <Column className="col-span-7">
+                  <DressingRoomCard ac={ac} club={club} coach={coach} fill />
+                </Column>
+                <Column className="col-span-5">
+                  <GroupCard club={club} coach={coach} fill />
+                </Column>
+              </Columns>
+            ),
+          },
           { id: 'squad', label: 'Effectif', content: <SquadList ac={ac} club={club} coach={coach} /> },
           {
             id: 'academy',
@@ -677,6 +708,7 @@ export function CoachTeam({ ac }: { ac: AfterCareerState }) {
       pages={[
         { id: 'lineup', label: 'Composition', content: <Page><LineupBoard club={club} coach={coach} /></Page> },
         { id: 'bench', label: 'Groupe', content: <Page><BenchCard club={club} /></Page> },
+        { id: 'dressing', label: 'Vestiaire', content: <Page><DressingRoomCard ac={ac} club={club} coach={coach} /></Page> },
         { id: 'tactics', label: 'Tactique', content: <Page><GamePlanCard club={club} coach={coach} /><PhilosophyCard coach={coach} /></Page> },
         { id: 'training', label: 'Entraînement', content: <Page><TrainingCard coach={coach} /><GroupCard club={club} coach={coach} /></Page> },
         { id: 'squad', label: 'Effectif', content: <Page><SquadList ac={ac} club={club} coach={coach} /></Page> },

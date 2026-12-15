@@ -1028,7 +1028,27 @@ export interface MgmtPlayer {
   loanFrom?: string;
   /** Choisi sur le banc de touche (remplaçants du jour). */
   bench?: boolean;
+  /** Vestiaire vivant : statut annoncé, temps de jeu récent (0–1), frustration, demande de départ. */
+  status?: PlayerStatus;
+  playtime?: number;
+  unrest?: number;
+  wantsOut?: boolean;
+  /** Semaine absolue du dernier entretien individuel. */
+  lastTalk?: number;
+  /** Progression du plan individuel (0–1 avant +1 GEN). */
+  devXp?: number;
 }
+
+export type PlayerStatus = 'key' | 'starter' | 'rotation' | 'backup' | 'youth';
+export type PlayerTrait = 'leader' | 'pro' | 'ambitious' | 'volatile' | 'calm';
+export type TalkKind = 'praise' | 'demand' | 'reassure' | 'promote' | 'demote' | 'release';
+export interface DevPlan {
+  playerId: string;
+  kind: 'progress' | 'position';
+  target?: Position;
+  weeks: number;
+}
+export type PreseasonCamp = 'home' | 'altitude' | 'tour' | 'youth';
 
 export interface MgmtFixture {
   round: number;
@@ -1845,6 +1865,12 @@ export interface CoachProfile {
   ledger?: CoachLedger;
   /** Niveau de difficulté (force des entraîneurs adverses). */
   difficulty?: CoachDifficulty;
+  /** Entretiens individuels de la semaine. */
+  talks?: { year: number; week: number; used: number };
+  /** Plans de progression individuels. */
+  devPlans?: DevPlan[];
+  /** Stage de présaison choisi. */
+  camp?: { year: number; id: PreseasonCamp };
 }
 
 // ---------------------------------------------------------------------------

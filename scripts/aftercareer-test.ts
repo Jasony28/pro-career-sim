@@ -13,6 +13,7 @@ import { resolveEvent } from '../src/engine/eventEngine';
 import { getClub } from '../src/data/clubs';
 import { rivalBonus } from '../src/engine/rivals';
 import { acceptCounter, loanOutPlayer, offerContract, offerFee, respondBid, startNegotiation, wageBill, windowInfo } from '../src/engine/transfers';
+import { campPending, chooseCamp, CAMPS, setDevPlan, talkAvailable, talksLeft, TALKS, talkToPlayer } from '../src/engine/dressingRoom';
 import { isReady, promoteProspect, releaseProspect } from '../src/engine/academy';
 import { bigMatchThisWeek, holdPress, PRESS_TONES, pressDone } from '../src/engine/press';
 import type { Career } from '../src/store/types';
@@ -79,6 +80,11 @@ const check = (label: string, ok: boolean) => {
   let promoted = 0;
   let academyErrors = 0;
   let maxSeasonSubs = 0;
+  let talks = 0;
+  let camps = 0;
+  let plans = 0;
+  let talkErrors = 0;
+  const wantsOutSeen = new Set<string>();
   const kinds = new Set<string>();
   runSeasons(c, rng, (k) => {
     const a = k.afterCareer!;
@@ -106,6 +112,29 @@ const check = (label: string, ok: boolean) => {
       holdPress(k, rng.pick(PRESS_TONES).id, rng);
       pressHeld++;
       if (!pressDone(a) || coach.press?.opponentId !== big.opponentId) pressErrors++;
+    }
+    // Vestiaire : stage, entretiens, plans individuels
+    if (a.club && campPending(a)) {
+      chooseCamp(k, rng.pick(CAMPS).id, rng);
+      if (!campPending(a)) camps++;
+    }
+    if (a.club) {
+      for (const p of a.club.squad) if (p.wantsOut) wantsOutSeen.add(`${a.year}:${p.id}`);
+      const unhappy = [...a.club.squad].sort((x, y) => (y.unrest ?? 0) - (x.unrest ?? 0) || x.morale - y.morale);
+      for (const p of unhappy.slice(0, 3)) {
+        if (talksLeft(a) <= 0 || !rng.chance(0.5)) break;
+        const opts = TALKS.filter((t) => talkAvailable(a, p, t.id));
+        const before = talksLeft(a);
+        const msg = talkToPlayer(k, p.id, rng.pick(opts).id, rng);
+        if (msg && !msg.includes('récemment') && !msg.includes('sort d') && talksLeft(a) !== before - 1) talkErrors++;
+        if (talksLeft(a) === before - 1) talks++;
+      }
+      if (a.week === 3 && (coach.devPlans ?? []).length === 0) {
+        const young = a.club.squad.filter((p) => p.age <= 23 && p.gen < p.potential).slice(0, 2);
+        for (const p of young) if (setDevPlan(k, p.id, 'progress').includes('plan')) plans++;
+        const df = a.club.squad.find((p) => p.position === 'DC');
+        if (df && setDevPlan(k, df.id, 'position', 'MDC').includes('reconversion')) plans++;
+      }
     }
     // Centre de formation
     const acad = a.academy;
@@ -251,6 +280,11 @@ const check = (label: string, ok: boolean) => {
     check('prêtés rentrés en fin de saison', !ac.club || ac.week > 1 || ac.club.squad.every((p) => !p.loanFrom));
   }
   console.log(`  Presse : ${pressHeld} conférence(s) · Formation : ${ac.academy?.prospects.length ?? 0} jeunes, ${promoted} promu(s), ${ac.academy?.graduates ?? 0} formé(s) au club · remplaçants utilisés : ${maxSeasonSubs}`);
+  console.log(`  Vestiaire : ${talks} entretien(s), ${camps} stage(s), ${plans} plan(s) individuel(s), ${wantsOutSeen.size} joueur·saison(s) avec demande de départ`);
+  check('entretiens individuels', talks > 10 && talkErrors === 0);
+  check('stages de présaison', camps >= seasons - 1);
+  check('plans individuels', plans > 0);
+  check('statuts et temps de jeu suivis', !ac.club || ac.club.squad.some((p) => p.playtime !== undefined) || ac.week <= 3);
   check('conférences de presse tenues', pressHeld > 0 && pressErrors === 0);
   check('centre de formation cohérent', !!ac.academy && academyErrors === 0 && promoted > 0);
   check('les remplaçants jouent aussi', maxSeasonSubs >= 3);

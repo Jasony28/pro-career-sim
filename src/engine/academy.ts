@@ -122,7 +122,7 @@ export function promoteProspect(career: Career, id: string): string {
   if (club.squad.length >= 32) return 'Effectif complet (32 joueurs maximum).';
   a.prospects = a.prospects.filter((x) => x.id !== id);
   const { joined: _j, startGen: _s, xp: _x, ...base } = p;
-  club.squad.push({ ...base, contractYears: 3, weeklyWage: Math.round((playerWage(p.gen) * 0.45) / 10) * 10, morale: 82, fitness: 100, starter: false });
+  club.squad.push({ ...base, status: 'youth', contractYears: 3, weeklyWage: Math.round((playerWage(p.gen) * 0.45) / 10) * 10, morale: 82, fitness: 100, starter: false });
   a.graduates++;
   if (coach.philosophy === 'youth') coach.reputation = clamp(coach.reputation + 1, 0, 100);
   coach.cohesion = clamp(coach.cohesion + 1, 0, 100);

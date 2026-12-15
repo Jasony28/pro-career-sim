@@ -51,6 +51,7 @@ import { weeklyAfterLife, yearlyAfterLife } from './afterLife';
 import { ensureLedger, ledgerCloseSeason, ledgerMatch } from './coachStats';
 import { resolvePress } from './press';
 import { endSeasonAcademy, ensureAcademy, weeklyAcademy } from './academy';
+import { endSeasonDressingRoom, recordPlaytime, weeklyDressingRoom } from './dressingRoom';
 import { endSeasonMercato, ensureMercato, refreshMarket, resetMercato, weeklyMercato } from './transfers';
 import { aiFor, coachLabel, DIFFICULTIES, difficultyOf, replaceRival, rivalOf, seedRivals, rivalsEndSeason, rivalsRecord, rivalsWeekly } from './rivals';
 import {
@@ -541,6 +542,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         if (owner) recordOwnerResult(ac, r.myGoals, r.oppGoals);
         if (coach) {
           recordCoachResult(ac, r.myGoals, r.oppGoals, r.home);
+          playtimeFrom(club, report);
           ledgerMatch(ac, coach, club, { kind: 'league', name: `${league.name} — J${round}`, opponentId: r.opponentId, home: r.home, gf: r.myGoals, ga: r.oppGoals, live: !!playedLeague, report, oppCoach: rivalOf(ac, r.opponentId).name });
           for (const n of checkPromises(ac, round)) push(n);
         }
@@ -584,6 +586,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         const liveOpts = liveCup ? { scorerIds: liveCup.scorerIds, assistIds: liveCup.assistIds, playedIds: liveCup.playedIds, ratings: liveCup.ratings, injuries: liveCup.injuries } : {};
         cupScorers = afterMatchSquad(club, mine, mine > theirs ? 'win' : mine === theirs ? 'draw' : 'loss', rng, { ...matchOpts, ...liveOpts, conceded: theirs, report: cupReport });
       }
+      if (coach) playtimeFrom(club, cupReport);
       if (coach) ledgerMatch(ac, coach, club, { kind: cup.kind, name: cup.name, opponentId: res.opponentId, home: res.home, gf: mine, ga: theirs, pensWon: res.pens ? res.won : undefined, pensScore: liveCup?.pensScore, live: !!liveCup, report: cupReport, oppCoach: rivalOf(ac, res.opponentId).name });
       summary.matches.push({ competition: cup.name, opponentId: res.opponentId, home: res.home, myGoals: mine, oppGoals: theirs, pens: res.pens ? (res.won ? 'gagnés' : 'perdus') + (liveCup?.pensScore ? ` ${liveCup.pensScore}` : '') : undefined, scorers: cupScorers, live: !!liveCup });
       push({ text: res.text, tone: res.trophy || res.advanced || res.won ? 'good' : mine === theirs ? 'neutral' : 'bad' });
@@ -626,6 +629,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
       if (coach) {
         ensureAcademy(ac, rng);
         for (const n of weeklyAcademy(ac, rng)) push(n);
+        for (const n of weeklyDressingRoom(career, rng)) push(n);
       }
       // Limogeage
       if (club.boardConfidence <= 8 && ac.week >= 8) {
@@ -748,6 +752,7 @@ export function endAfterSeason(career: Career, rng: Rng): Note[] {
         noIntake: !!ac.academy && ac.academy.clubId === club.clubId,
       };
       for (const n2 of endSeasonAcademy(ac, rng)) push(n2);
+      if (ac.mode === 'coach') endSeasonDressingRoom(club);
       for (const n2 of endSeasonMercato(ac, rng, rank)) push(n2);
       for (const text of ageSquad(club, league.youth, rng, ageOpts)) push({ text, tone: 'neutral' });
       club.budget += Math.round(getClub(club.clubId).budget * (league.youth ? 0.01 : 0.08) * (rank <= club.objectiveRank ? 1.3 : 0.8));
@@ -885,4 +890,14 @@ export function declinePoachOffer(career: Career): string {
   const text = `Tu refuses ${getClub(offer.clubId).name} : ta fidélité ravit le président et les supporters.`;
   log(ac, text, 'good');
   return text;
+}
+
+/** Temps de jeu des joueurs après un match (titulaires du jour vs entrés en jeu). */
+function playtimeFrom(club: MgmtClub, report: MatchReport): void {
+  const xi = new Set(fieldedXI(club).map((p) => p.id));
+  const played = new Set<string>();
+  const subs = new Set<string>();
+  for (const r of report.played) (xi.has(r.id) ? played : subs).add(r.id);
+  if (played.size === 0 && subs.size === 0) return;
+  recordPlaytime(club, played, subs);
 }

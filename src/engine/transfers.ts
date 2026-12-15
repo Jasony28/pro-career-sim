@@ -283,7 +283,7 @@ export function offerContract(career: Career, wageFactor: number, years: number,
   club.budget -= neg.fee + bonus;
   club.market.splice(idx, 1);
   const { fee: _fee, clubId: from, loan, ...base } = p;
-  const signed: MgmtPlayer = { ...base, weeklyWage: wage, contractYears: loan ? 1 : years, morale: role === 'starter' ? 80 : 74, starter: false, fitness: 100 };
+  const signed: MgmtPlayer = { ...base, weeklyWage: wage, contractYears: loan ? 1 : years, morale: role === 'starter' ? 80 : 74, starter: false, fitness: 100, status: role === 'starter' ? 'starter' : role === 'prospect' ? 'youth' : 'rotation', playtime: undefined, unrest: 0, wantsOut: false };
   if (loan && from) signed.loanFrom = from;
   club.squad.push(signed);
   m.negotiation = null;
@@ -326,7 +326,7 @@ function makeBid(ac: AfterCareerState, p: MgmtPlayer, rng: Rng, deadline: boolea
   const value = playerValue(p.gen, p.age);
   const fee = Math.round((value * (listed ? rng.float(0.7, 1) : rng.float(0.9, deadline ? 1.5 : 1.35))) / 10_000) * 10_000;
   const w = windowInfo(ac);
-  return { id: rng.id('bid'), playerId: p.id, clubId: buyer, fee, until: Math.min(ac.week + 2, w.closes), wantsMove: !listed && prestigeOf(buyer) >= prestigeOf(club.clubId) + 6 };
+  return { id: rng.id('bid'), playerId: p.id, clubId: buyer, fee, until: Math.min(ac.week + 2, w.closes), wantsMove: !!p.wantsOut || (!listed && prestigeOf(buyer) >= prestigeOf(club.clubId) + 6) };
 }
 
 /** Le mercato de la semaine : offres pour tes joueurs, échéances, transferts des clubs adverses. */
@@ -353,10 +353,10 @@ export function weeklyMercato(career: Career, rng: Rng): Note[] {
   if (!w.open) return notes;
   const youth = !!ac.league?.youth;
   // Offres pour tes joueurs
-  const targets = club.squad.filter((p) => !p.loanFrom && p.gen >= club.strength - 3 && p.injuredWeeks === 0 && !m.bids.some((b) => b.playerId === p.id));
+  const targets = club.squad.filter((p) => !p.loanFrom && (p.gen >= club.strength - 3 || p.wantsOut) && p.injuredWeeks === 0 && !m.bids.some((b) => b.playerId === p.id));
   const count = youth ? (rng.chance(0.2) ? 1 : 0) : (rng.chance(0.55) ? 1 : 0) + (w.deadline && rng.chance(0.6) ? 1 : 0);
   for (let i = 0; i < count && targets.length > 0 && m.bids.length < 4; i++) {
-    const p = rng.weighted(targets, targets.map((x) => Math.max(1, x.gen - club.strength + 5) * (x.age <= 25 ? 1.4 : 1)));
+    const p = rng.weighted(targets, targets.map((x) => Math.max(1, x.gen - club.strength + 5) * (x.age <= 25 ? 1.4 : 1) * (x.wantsOut ? 3 : 1)));
     targets.splice(targets.indexOf(p), 1);
     const bid = makeBid(ac, p, rng, w.deadline);
     if (bid) {
