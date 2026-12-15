@@ -84,6 +84,30 @@ function fit(player: MgmtPlayer, slot: Position): number {
 }
 
 /** Affecte des joueurs aux postes de la formation (glouton, meilleur ajustement d'abord). */
+/** Taille du banc de touche un jour de match. */
+export const BENCH_SIZE = 9;
+
+/**
+ * Remplaçants du jour : ceux que tu as choisis d'abord, puis l'adjoint complète
+ * (un gardien, puis la meilleure couverture de chaque ligne).
+ */
+export function matchdayBench(squad: MgmtPlayer[], xiIds: Iterable<string | undefined>): MgmtPlayer[] {
+  const xi = new Set(xiIds);
+  const free = squad.filter((p) => p.injuredWeeks === 0 && !xi.has(p.id));
+  const out = free.filter((p) => p.bench).sort((a, b) => b.gen - a.gen).slice(0, BENCH_SIZE);
+  const rest = free.filter((p) => !out.includes(p)).sort((a, b) => b.gen - a.gen);
+  const take = (p: MgmtPlayer | undefined) => {
+    if (p && out.length < BENCH_SIZE && !out.includes(p)) out.push(p);
+  };
+  const groupOf = (p: MgmtPlayer) => getPositionInfo(p.position).group;
+  if (!out.some((p) => groupOf(p) === 'GK')) take(rest.find((p) => groupOf(p) === 'GK'));
+  for (const g of ['DEF', 'MIL', 'ATT'] as const) if (!out.some((p) => groupOf(p) === g)) take(rest.find((p) => groupOf(p) === g));
+  for (const p of rest) if (groupOf(p) !== 'GK' || !out.some((x) => groupOf(x) === 'GK')) take(p);
+  for (const p of rest) take(p);
+  const order: Record<string, number> = { GK: 0, DEF: 1, MIL: 2, ATT: 3 };
+  return out.sort((a, b) => (order[groupOf(a)] ?? 4) - (order[groupOf(b)] ?? 4) || b.gen - a.gen);
+}
+
 export function assignXI(squad: MgmtPlayer[], formationId: string, onlyStarters: boolean): Array<{ slot: Position; player: MgmtPlayer | null; rating: number }> {
   const slots = getFormation(formationId).slots;
   const healthy = squad.filter((p) => p.injuredWeeks === 0);

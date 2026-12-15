@@ -1026,6 +1026,8 @@ export interface MgmtPlayer {
   leaving?: boolean;
   /** Prêté par ce club (repart en fin de saison). */
   loanFrom?: string;
+  /** Choisi sur le banc de touche (remplaçants du jour). */
+  bench?: boolean;
 }
 
 export interface MgmtFixture {

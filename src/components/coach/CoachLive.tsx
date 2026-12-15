@@ -6,7 +6,7 @@ import { getClub } from '../../data/clubs';
 import { MENTALITIES } from '../../data/afterCareer';
 import { HALFTIME, MAX_SUBS } from '../../data/coach';
 import { autoFinishCoachLive, coachHalftime, coachLiveChange, finalizeCoachLive, lineupAt, liveStats } from '../../engine/coachMatch';
-import { assignXI } from '../../engine/management';
+import { assignXI, matchdayBench } from '../../engine/management';
 import { getPositionInfo } from '../../engine/progression';
 import { haptic, keepAwake } from '../../native/native';
 import { playSound } from '../../native/sound';
@@ -529,8 +529,8 @@ function SubsPanel({ live, club, minute, outSel, onOut, onIn }: { live: CoachLiv
   const onPitch = now.onPitch.map((id) => club.squad.find((p) => p.id === id)).filter((p): p is MgmtPlayer => !!p);
   const outP = outSel ? club.squad.find((p) => p.id === outSel) : null;
   const group = outP ? getPositionInfo(outP.position).group : null;
-  const bench = club.squad
-    .filter((p) => !used.has(p.id) && p.injuredWeeks === 0)
+  const bench = matchdayBench(club.squad, live.startXI ?? [])
+    .filter((p) => !used.has(p.id))
     .sort((a, b) => Number(getPositionInfo(b.position).group === group) - Number(getPositionInfo(a.position).group === group) || Number(b.position === outP?.position) - Number(a.position === outP?.position) || b.gen - a.gen);
   const yellow = new Set(live.events.filter((e) => e.kind === 'yellow' && e.side === 'me' && e.minute <= minute).map((e) => e.playerId));
   if (now.subs >= MAX_SUBS) return <p className="text-sm text-slate-400">Tous tes changements ont été effectués.</p>;

@@ -7,7 +7,7 @@ import { getClub } from '../../data/clubs';
 import { FORMATIONS, MENTALITIES, TEAM_TALKS } from '../../data/afterCareer';
 import { PHILOSOPHIES, STAFF_MAX, STAFF_ROLES, TRAINING_FOCUS, TRAINING_INTENSITY, getPhilosophy } from '../../data/coach';
 import { cohesionBonus, ensureCoach, potentialEstimate, renewPlayer, setCaptain, setPhilosophy, setTraining, hireStaff, staffCost, staffLevel } from '../../engine/coachCareer';
-import { assignXI, autoSelect, fitnessPenalty, playerValue } from '../../engine/management';
+import { assignXI, autoSelect, BENCH_SIZE, fitnessPenalty, matchdayBench, playerValue } from '../../engine/management';
 import { getPositionInfo } from '../../engine/progression';
 import { formatMoneyShort } from '../../engine/finance';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
@@ -33,6 +33,13 @@ export function slotFit(p: MgmtPlayer, slot: Position): number {
   return base - 12;
 }
 
+/** Nom court sur le terrain : initiale ajoutée si deux joueurs portent le même nom. */
+function shortName(p: MgmtPlayer, squad: MgmtPlayer[]): string {
+  const sn = surname(p.name);
+  const twins = squad.filter((x) => x.id !== p.id && surname(x.name) === sn).length;
+  return twins > 0 ? `${p.name.charAt(0)}. ${sn}` : sn;
+}
+
 function setClub(act: ReturnType<typeof useAct>, fn: (c: MgmtClub, k: CoachProfile) => string | void) {
   act((c) => {
     const k = ensureCoach(c);
@@ -53,9 +60,48 @@ function LineupBoard({ club, coach }: { club: MgmtClub; coach: CoachProfile }) {
   const tokens: PitchToken[] = xi.map((x, i) => {
     const p = x.player;
     if (!p) return { id: `empty${i}`, label: x.slot, name: 'Libre', dim: true };
-    return { id: p.id, label: String(p.gen), name: surname(p.name), ring: fitnessHex(p.fitness ?? 100), mark: coach.captainId === p.id ? '©' : undefined, warn: p.position !== x.slot };
+    return { id: p.id, label: String(p.gen), name: shortName(p, club.squad), ring: fitnessHex(p.fitness ?? 100), mark: coach.captainId === p.id ? '©' : undefined, warn: p.position !== x.slot };
   });
   const slot = sel !== null ? xi[sel] : null;
+  const [benchSel, setBenchSel] = useState<string | null>(null);
+  const bench = matchdayBench(club.squad, xi.map((x) => x.player?.id));
+  const benchP = benchSel ? club.squad.find((p) => p.id === benchSel) : undefined;
+  const reserves = club.squad.filter((p) => p.injuredWeeks === 0 && !p.starter && !bench.includes(p)).sort((a, b) => b.gen - a.gen);
+  const benchGroup = benchP ? getPositionInfo(benchP.position).group : null;
+  const startersFor = benchP
+    ? xi
+        .map((x) => x.player)
+        .filter((p): p is MgmtPlayer => !!p)
+        .sort((a, b) => Number(getPositionInfo(b.position).group === benchGroup) - Number(getPositionInfo(a.position).group === benchGroup) || Number(b.position === benchP.position) - Number(a.position === benchP.position) || (a.fitness ?? 100) - (b.fitness ?? 100))
+    : [];
+  // Fige le banc actuel puis échange un remplaçant avec un réserviste.
+  const benchSwap = (outId: string, inId: string) => {
+    const ids = bench.map((p) => p.id);
+    setClub(act, (c) => {
+      for (const p of c.squad) p.bench = ids.includes(p.id);
+      const out = c.squad.find((p) => p.id === outId);
+      const inn = c.squad.find((p) => p.id === inId);
+      if (!out || !inn) return;
+      out.bench = false;
+      inn.bench = true;
+      return `${inn.name} prend place sur le banc.`;
+    });
+    setBenchSel(null);
+  };
+  // Le remplaçant entre dans le onze, le titulaire passe sur le banc.
+  const benchToXI = (outId: string, inId: string) => {
+    setClub(act, (c) => {
+      const out = c.squad.find((p) => p.id === outId);
+      const inn = c.squad.find((p) => p.id === inId);
+      if (!out || !inn) return;
+      out.starter = false;
+      out.bench = true;
+      inn.starter = true;
+      inn.bench = false;
+      return `${inn.name} entre dans le onze, ${out.name} sur le banc.`;
+    });
+    setBenchSel(null);
+  };
   const candidates = slot
     ? club.squad
         .filter((p) => p.injuredWeeks === 0 && p.id !== slot.player?.id)
@@ -113,11 +159,37 @@ function LineupBoard({ club, coach }: { club: MgmtClub; coach: CoachProfile }) {
           </ActionPill>
         ))}
       </div>
-      <div className="mx-auto max-w-[22rem]">
+      <div className="mx-auto max-w-[16.5rem] min-[400px]:max-w-[17.5rem] sm:max-w-[22rem]">
         <CoachPitch vertical formation={club.formation} tokens={tokens} myColor={colors.primary} selected={sel} onSelect={(i) => setSel(i)} />
       </div>
+      <div className="mt-3">
+        <div className="mb-1.5 flex items-baseline justify-between">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Banc de touche</p>
+          <p className="text-[11px] tabular-nums text-slate-500">
+            {bench.length}/{BENCH_SIZE}
+          </p>
+        </div>
+        <ul className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {bench.map((p) => (
+            <li key={p.id} className="shrink-0">
+              <button
+                type="button"
+                onClick={() => setBenchSel(p.id)}
+                className={`flex w-[4.6rem] flex-col items-center gap-0.5 rounded-xl border px-1 py-1.5 ${benchSel === p.id ? 'border-emerald-400 bg-emerald-500/10' : 'border-white/10 bg-slate-950/60 hover:border-white/25'}`}
+                aria-label={`${p.name}, ${p.position}, ${p.gen}`}
+              >
+                <span className="text-[10px] font-bold text-slate-400">{p.position}</span>
+                <span className="relative flex h-8 w-8 items-center justify-center rounded-full text-sm font-black tabular-nums" style={{ background: colors.primary, color: '#fff', boxShadow: `0 0 0 2px ${fitnessHex(p.fitness ?? 100)}` }}>
+                  {p.gen}
+                </span>
+                <span className="w-full truncate text-center text-[11px] font-medium">{shortName(p, club.squad)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
       <p className="mt-2 text-xs text-slate-500">
-        Touche un joueur pour le remplacer. Anneau : condition physique · contour jaune : hors de son poste · © capitaine.
+        Touche un joueur pour le remplacer, ou un remplaçant pour le faire entrer ou changer le banc. Anneau : condition physique · contour jaune : hors de son poste · © capitaine.
         {coach.autoRotate ? ' Rotation automatique activée : ton adjoint peut faire tourner avant le match.' : ''}
       </p>
       <BottomSheet open={!!slot} onClose={() => setSel(null)} title={slot ? `Poste ${slot.slot}${slot.player ? ` · ${slot.player.name}` : ''}` : ''} maxWidth="sm:max-w-lg">
@@ -142,16 +214,62 @@ function LineupBoard({ club, coach }: { club: MgmtClub; coach: CoachProfile }) {
           </ul>
         )}
       </BottomSheet>
+      <BottomSheet open={!!benchP} onClose={() => setBenchSel(null)} title={benchP ? `${benchP.name} · ${benchP.position} · ${benchP.gen}` : ''} maxWidth="sm:max-w-lg">
+        {benchP && (
+          <div className="space-y-3">
+            <div>
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Titulariser à la place de</p>
+              <ul className="space-y-1.5">
+                {startersFor.map((p) => (
+                  <li key={p.id}>
+                    <button type="button" onClick={() => benchToXI(p.id, benchP.id)} className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 text-left text-sm hover:border-emerald-400">
+                      <span className={`w-9 shrink-0 text-xs font-bold ${getPositionInfo(p.position).group === benchGroup ? 'text-emerald-300' : 'text-slate-500'}`}>{p.position}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+                      <span className="text-xs tabular-nums" style={{ color: fitnessHex(p.fitness ?? 100) }}>
+                        {Math.round(p.fitness ?? 100)} %
+                      </span>
+                      <span className="w-7 text-right font-black tabular-nums">{p.gen}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {reserves.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Laisser sa place sur le banc à</p>
+                <ul className="space-y-1.5">
+                  {reserves.map((p) => (
+                    <li key={p.id}>
+                      <button type="button" onClick={() => benchSwap(benchP.id, p.id)} className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 text-left text-sm hover:border-sky-400">
+                        <span className="w-9 shrink-0 text-xs font-bold text-slate-400">{p.position}</span>
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                          {p.name} <span className="text-xs text-slate-500">{p.age} ans</span>
+                        </span>
+                        <span className="text-xs tabular-nums" style={{ color: fitnessHex(p.fitness ?? 100) }}>
+                          {Math.round(p.fitness ?? 100)} %
+                        </span>
+                        <span className="w-7 text-right font-black tabular-nums">{p.gen}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </BottomSheet>
     </Card>
   );
 }
 
 function BenchCard({ club, fill }: { club: MgmtClub; fill?: boolean }) {
-  const xiIds = new Set(assignXI(club.squad, club.formation, true).map((x) => x.player?.id));
-  const bench = club.squad.filter((p) => !xiIds.has(p.id) && p.injuredWeeks === 0).sort((a, b) => b.gen - a.gen);
+  const xiIds = assignXI(club.squad, club.formation, true).map((x) => x.player?.id);
+  const onBench = new Set(matchdayBench(club.squad, xiIds).map((p) => p.id));
+  const bench = club.squad.filter((p) => !xiIds.includes(p.id) && !onBench.has(p.id) && p.injuredWeeks === 0).sort((a, b) => b.gen - a.gen);
   const injured = club.squad.filter((p) => p.injuredWeeks > 0);
   return (
-    <Card title={`Remplaçants (${bench.length})`} icon={<Users className="h-4 w-4" />} fill={fill}>
+    <Card title={`Hors du groupe (${bench.length})`} icon={<Users className="h-4 w-4" />} fill={fill}>
+      <p className="mb-2 text-xs text-slate-500">Ni titulaires ni sur le banc : ils s'entraînent mais ne jouent pas. Change ton banc depuis la composition.</p>
       <ul className="space-y-1">
         {bench.map((p) => (
           <li key={p.id} className="flex items-center gap-2 rounded-lg bg-slate-950/60 px-2.5 py-1.5 text-sm">
@@ -542,7 +660,8 @@ export function CoachTeam({ ac }: { ac: AfterCareerState }) {
     <Deck
       id="coach-team"
       pages={[
-        { id: 'lineup', label: 'Composition', content: <Page><LineupBoard club={club} coach={coach} /><BenchCard club={club} /></Page> },
+        { id: 'lineup', label: 'Composition', content: <Page><LineupBoard club={club} coach={coach} /></Page> },
+        { id: 'bench', label: 'Groupe', content: <Page><BenchCard club={club} /></Page> },
         { id: 'tactics', label: 'Tactique', content: <Page><GamePlanCard club={club} coach={coach} /><PhilosophyCard coach={coach} /></Page> },
         { id: 'training', label: 'Entraînement', content: <Page><TrainingCard coach={coach} /><GroupCard club={club} coach={coach} /></Page> },
         { id: 'squad', label: 'Effectif', content: <Page><SquadList ac={ac} club={club} coach={coach} /></Page> },
