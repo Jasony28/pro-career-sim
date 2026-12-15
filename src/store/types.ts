@@ -1037,6 +1037,8 @@ export interface MgmtPlayer {
   lastTalk?: number;
   /** Progression du plan individuel (0–1 avant +1 GEN). */
   devXp?: number;
+  /** Semaines de fragilité après un retour anticipé de blessure. */
+  fragile?: number;
 }
 
 export type PlayerStatus = 'key' | 'starter' | 'rotation' | 'backup' | 'youth';
@@ -1241,7 +1243,13 @@ export interface MgmtClub {
   purchasePrice: number;
   /** Force de l'effectif (président : l'entraîneur gère le terrain). */
   strength: number;
+  /** Entraîneur : niveau des installations (1–5, défaut : celui du club) et chantier en cours. */
+  trainingLevel?: number;
+  youthLevel?: number;
+  works?: { kind: 'training' | 'youth'; weeksLeft: number } | null;
 }
+
+export type BoardRequest = 'budget' | 'wages' | 'training' | 'youth' | 'contract';
 
 export interface AgentProspect {
   id: string;
@@ -1871,6 +1879,10 @@ export interface CoachProfile {
   devPlans?: DevPlan[];
   /** Stage de présaison choisi. */
   camp?: { year: number; id: PreseasonCamp };
+  /** Dernière demande à la direction (une toutes les 6 semaines). */
+  boardAsk?: { year: number; week: number } | null;
+  /** Bilan dans les derbies. */
+  derbies?: { w: number; d: number; l: number };
 }
 
 // ---------------------------------------------------------------------------

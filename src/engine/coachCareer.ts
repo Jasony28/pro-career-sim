@@ -1,3 +1,4 @@
+import { trainingFacilityMult } from './clubLife';
 import { ensureLedger, ledgerBuy, ledgerSale } from './coachStats';
 import { onTheHotSeat, peekRival, rivalOf, seedRivals, STYLE_LABEL } from './rivals';
 import type {
@@ -185,6 +186,7 @@ export function weeklyTraining(career: Career, ac: AfterCareerState, rng: Rng): 
   const devMult = (1 + coach.skills.development * 0.15) * int.progress;
   const youthStaff = staffLevel(ac, 'youth');
   const fitnessStaff = staffLevel(ac, 'fitness');
+  const facility = trainingFacilityMult(club);
   const report: string[] = [];
   const improved: string[] = [];
   let injuries = 0;
@@ -197,7 +199,7 @@ export function weeklyTraining(career: Career, ac: AfterCareerState, rng: Rng): 
     p.fitness = clamp((p.fitness ?? 100) + rec, 20, 100);
     // Progression
     if (p.injuredWeeks === 0 && p.gen < p.potential) {
-      let chance = p.age <= 21 ? 0.016 : p.age <= 25 ? 0.009 : p.age <= 29 ? 0.003 : 0;
+      let chance = (p.age <= 21 ? 0.016 : p.age <= 25 ? 0.009 : p.age <= 29 ? 0.003 : 0) * facility.progress;
       if (focus === 'technical') chance *= 1.5;
       if (focus === 'balanced') chance *= 1.1;
       if (focus === 'youth' && p.age <= 21) chance *= 1.9;
@@ -208,7 +210,7 @@ export function weeklyTraining(career: Career, ac: AfterCareerState, rng: Rng): 
       }
     }
     // Blessures à l'entraînement
-    const injuryRisk = int.injury * (focus === 'physical' ? 0.6 : 1) * (1 - fitnessStaff * 0.15) * ((p.fitness ?? 100) < 50 ? 2 : 1);
+    const injuryRisk = int.injury * (focus === 'physical' ? 0.6 : 1) * (1 - fitnessStaff * 0.15) * ((p.fitness ?? 100) < 50 ? 2 : 1) * facility.injury * (p.fragile ? 1.6 : 1);
     if (p.injuredWeeks === 0 && rng.chance(injuryRisk)) {
       p.injuredWeeks = rng.int(1, 3);
       injuries++;

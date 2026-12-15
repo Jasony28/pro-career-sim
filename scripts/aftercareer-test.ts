@@ -13,6 +13,7 @@ import { resolveEvent } from '../src/engine/eventEngine';
 import { getClub } from '../src/data/clubs';
 import { rivalBonus } from '../src/engine/rivals';
 import { acceptCounter, loanOutPlayer, offerContract, offerFee, respondBid, startNegotiation, wageBill, windowInfo } from '../src/engine/transfers';
+import { askBoard, boardCooldown, BOARD_REQUESTS, canRush, rushReturn, trainingLevel, youthLevel } from '../src/engine/clubLife';
 import { campPending, chooseCamp, CAMPS, setDevPlan, talkAvailable, talksLeft, TALKS, talkToPlayer } from '../src/engine/dressingRoom';
 import { isReady, promoteProspect, releaseProspect } from '../src/engine/academy';
 import { bigMatchThisWeek, holdPress, PRESS_TONES, pressDone } from '../src/engine/press';
@@ -85,6 +86,11 @@ const check = (label: string, ok: boolean) => {
   let plans = 0;
   let talkErrors = 0;
   const wantsOutSeen = new Set<string>();
+  let boardAsks = 0;
+  let boardYes = 0;
+  let rushes = 0;
+  let boardErrors = 0;
+  let worksDone = 0;
   const kinds = new Set<string>();
   runSeasons(c, rng, (k) => {
     const a = k.afterCareer!;
@@ -135,6 +141,26 @@ const check = (label: string, ok: boolean) => {
         const df = a.club.squad.find((p) => p.position === 'DC');
         if (df && setDevPlan(k, df.id, 'position', 'MDC').includes('reconversion')) plans++;
       }
+    }
+    // Direction et infirmerie
+    if (a.club && boardCooldown(a) === 0 && rng.chance(0.5)) {
+      const conf = a.club.boardConfidence;
+      const lvl = trainingLevel(a.club) + youthLevel(a.club);
+      const msg = askBoard(k, rng.pick(BOARD_REQUESTS).id, rng);
+      if (msg && !msg.includes('chantier est') && !msg.includes('maximum') && !msg.includes('longtemps')) {
+        boardAsks++;
+        if (!msg.includes('confiance −')) boardYes++;
+        else if (a.club.boardConfidence >= conf) boardErrors++;
+        if (boardCooldown(a) === 0) boardErrors++;
+      }
+      if (trainingLevel(a.club) + youthLevel(a.club) < lvl) boardErrors++;
+    }
+    if (a.club?.works?.weeksLeft === 1) worksDone++;
+    if (a.club) for (const p of a.club.squad) if (canRush(p) && rng.chance(0.3)) {
+      const w = p.injuredWeeks;
+      rushReturn(k, p.id);
+      if (p.injuredWeeks < w && p.fragile) rushes++;
+      else boardErrors++;
     }
     // Centre de formation
     const acad = a.academy;
@@ -281,6 +307,9 @@ const check = (label: string, ok: boolean) => {
   }
   console.log(`  Presse : ${pressHeld} conférence(s) · Formation : ${ac.academy?.prospects.length ?? 0} jeunes, ${promoted} promu(s), ${ac.academy?.graduates ?? 0} formé(s) au club · remplaçants utilisés : ${maxSeasonSubs}`);
   console.log(`  Vestiaire : ${talks} entretien(s), ${camps} stage(s), ${plans} plan(s) individuel(s), ${wantsOutSeen.size} joueur·saison(s) avec demande de départ`);
+  console.log(`  Direction : ${boardAsks} demande(s), ${boardYes} acceptée(s), ${worksDone} chantier(s) livré(s), ${rushes} retour(s) anticipé(s), derbies ${JSON.stringify(ac.coach?.derbies ?? null)}`);
+  check('demandes à la direction cohérentes', boardAsks > 3 && boardYes > 0 && boardErrors === 0);
+  check('retours anticipés de blessure', rushes > 0);
   check('entretiens individuels', talks > 10 && talkErrors === 0);
   check('stages de présaison', camps >= seasons - 1);
   check('plans individuels', plans > 0);

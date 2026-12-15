@@ -51,6 +51,7 @@ import { weeklyAfterLife, yearlyAfterLife } from './afterLife';
 import { ensureLedger, ledgerCloseSeason, ledgerMatch } from './coachStats';
 import { resolvePress } from './press';
 import { endSeasonAcademy, ensureAcademy, weeklyAcademy } from './academy';
+import { resolveDerby, weeklyClubLife } from './clubLife';
 import { endSeasonDressingRoom, recordPlaytime, weeklyDressingRoom } from './dressingRoom';
 import { endSeasonMercato, ensureMercato, refreshMarket, resetMercato, weeklyMercato } from './transfers';
 import { aiFor, coachLabel, DIFFICULTIES, difficultyOf, replaceRival, rivalOf, seedRivals, rivalsEndSeason, rivalsRecord, rivalsWeekly } from './rivals';
@@ -563,6 +564,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         club.fanMood = clamp(club.fanMood + (outcome === 'win' ? 3 : outcome === 'loss' ? -3 : 0) - (club.ticketPrice > 45 ? 0.5 : 0), 5, 100);
         push({ text: `J${round} : ${r.home ? `${getClub(club.clubId).shortName} ${r.myGoals}–${r.oppGoals} ${getClub(r.opponentId).shortName}` : `${getClub(r.opponentId).shortName} ${r.oppGoals}–${r.myGoals} ${getClub(club.clubId).shortName}`}${scorers.length > 0 ? ` (${scorers.join(', ')})` : ''} — ${rankOf(league, club.clubId)}e.`, tone: outcome === 'win' ? 'good' : outcome === 'loss' ? 'bad' : 'neutral' });
         for (const n of resolvePress(ac, r.opponentId, r.myGoals, r.oppGoals)) push(n);
+        for (const n of resolveDerby(ac, r.opponentId, r.myGoals, r.oppGoals)) push(n);
       }
     }
     ac.cups.forEach((cup, cupIndex) => {
@@ -591,6 +593,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
       summary.matches.push({ competition: cup.name, opponentId: res.opponentId, home: res.home, myGoals: mine, oppGoals: theirs, pens: res.pens ? (res.won ? 'gagnés' : 'perdus') + (liveCup?.pensScore ? ` ${liveCup.pensScore}` : '') : undefined, scorers: cupScorers, live: !!liveCup });
       push({ text: res.text, tone: res.trophy || res.advanced || res.won ? 'good' : mine === theirs ? 'neutral' : 'bad' });
       for (const n of resolvePress(ac, res.opponentId, mine, theirs, res.pens && res.won)) push(n);
+      for (const n of resolveDerby(ac, res.opponentId, mine, theirs, res.pens && res.won)) push(n);
       if (res.trophy) {
         ac.trophies.push(`${cup.name} ${ac.year}`);
         club.boardConfidence = clamp(club.boardConfidence + 15, 0, 100);
@@ -630,6 +633,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         ensureAcademy(ac, rng);
         for (const n of weeklyAcademy(ac, rng)) push(n);
         for (const n of weeklyDressingRoom(career, rng)) push(n);
+        for (const n of weeklyClubLife(ac, rng)) push(n);
       }
       // Limogeage
       if (club.boardConfidence <= 8 && ac.week >= 8) {

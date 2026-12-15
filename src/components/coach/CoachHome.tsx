@@ -26,6 +26,8 @@ import { useCoachAdvance } from './coachUi';
 import { RivalLine } from './CoachRivals';
 import { coachBlocked } from './CoachDialogs';
 import { CampCard } from './CoachDressing';
+import { DirectionCard } from './CoachClub';
+import { derbyName } from '../../engine/clubLife';
 import { bigMatchThisWeek, holdPress, PRESS_TONES, pressDone } from '../../engine/press';
 import { peekRival } from '../../engine/rivals';
 
@@ -82,6 +84,7 @@ function WeekMatchesCard({ ac, coach, club, league }: { ac: AfterCareerState; co
                   <Badge className={competitionTone(m.kind, m.competition)}>{m.competition}</Badge>
                   <Badge className="bg-slate-800 text-slate-300">{m.round}</Badge>
                   {m.kind === 'league' && opp && <Badge className="bg-slate-800 text-slate-400">{rankOf(league, opp.id)}e</Badge>}
+                  {opp && derbyName(ac, opp.id) && <Badge className="bg-rose-500/15 text-rose-200">🔥 {derbyName(ac, opp.id)}</Badge>}
                 </div>
                 <div className="flex items-center gap-2">
                   {m.home ? homeSide : awaySide}
@@ -547,9 +550,10 @@ export function CoachHome({ career, ac }: { career: Career; ac: AfterCareerState
               <Columns className="grid-cols-12">
                 <Column className="col-span-4">
                   <BoardCard career={career} ac={ac} coach={coach} club={club} />
+                  <FormCard coach={coach} />
                 </Column>
                 <Column className="col-span-4">
-                  <FormCard coach={coach} />
+                  <DirectionCard ac={ac} club={club} />
                 </Column>
                 <Column className="col-span-4">
                   <JournalCard ac={ac} fill />
@@ -585,6 +589,7 @@ export function CoachHome({ career, ac }: { career: Career; ac: AfterCareerState
             <Page>
               <ObjectivesCard ac={ac} coach={coach} club={club} league={league} />
               <BoardCard career={career} ac={ac} coach={coach} club={club} />
+              <DirectionCard ac={ac} club={club} />
             </Page>
           ),
         },

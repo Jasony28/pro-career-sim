@@ -20,6 +20,7 @@ import { StatBar } from '../ui/StatBar';
 import { CoachPitch } from './CoachPitch';
 import { AcademyCard } from './CoachAcademy';
 import { DressingRoomCard, PlayerTalkSheet } from './CoachDressing';
+import { InfirmaryCard } from './CoachClub';
 import { mood, STATUS_LABEL, statusOf, traitOf, TRAIT_INFO } from '../../engine/dressingRoom';
 import type { PitchToken } from './CoachPitch';
 import { fitnessHex, surname } from './coachUi';
@@ -664,7 +665,8 @@ export function CoachTeam({ ac }: { ac: AfterCareerState }) {
                   <TrainingCard coach={coach} />
                 </Column>
                 <Column>
-                  <GroupCard club={club} coach={coach} fill />
+                  <GroupCard club={club} coach={coach} />
+                  <InfirmaryCard ac={ac} club={club} />
                 </Column>
               </Columns>
             ),
@@ -707,7 +709,7 @@ export function CoachTeam({ ac }: { ac: AfterCareerState }) {
       id="coach-team"
       pages={[
         { id: 'lineup', label: 'Composition', content: <Page><LineupBoard club={club} coach={coach} /></Page> },
-        { id: 'bench', label: 'Groupe', content: <Page><BenchCard club={club} /></Page> },
+        { id: 'bench', label: 'Groupe', content: <Page><BenchCard club={club} /><InfirmaryCard ac={ac} club={club} /></Page> },
         { id: 'dressing', label: 'Vestiaire', content: <Page><DressingRoomCard ac={ac} club={club} coach={coach} /></Page> },
         { id: 'tactics', label: 'Tactique', content: <Page><GamePlanCard club={club} coach={coach} /><PhilosophyCard coach={coach} /></Page> },
         { id: 'training', label: 'Entraînement', content: <Page><TrainingCard coach={coach} /><GroupCard club={club} coach={coach} /></Page> },

@@ -1,3 +1,4 @@
+import { derbyName } from './clubLife';
 import type { AfterCareerState, Career, CoachMatchKind, PressTone } from '../store/types';
 import { getClub } from '../data/clubs';
 import { cupStage, rankOf } from './management';
@@ -39,6 +40,11 @@ export function bigMatchThisWeek(ac: AfterCareerState): BigMatch | null {
   for (const m of weekMatches(ac)) {
     if (m.played || !m.opponentId) continue;
     const base = { kind: m.kind, cupIndex: m.cupIndex, opponentId: m.opponentId, home: m.home, competition: m.competition, round: m.round };
+    const derby = derbyName(ac, m.opponentId);
+    if (derby && !league.youth) {
+      found.push({ ...base, w: 3.5, reason: `Derby : ${derby}` });
+      continue;
+    }
     if (m.kind === 'league') {
       if (league.youth) continue;
       const mine = rankOf(league, club.clubId);

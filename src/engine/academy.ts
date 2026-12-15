@@ -2,6 +2,7 @@ import type { AcademyProspect, AfterCareerState, Career, CoachAcademy } from '..
 import { getClub } from '../data/clubs';
 import { countryOfClub, generateMgmtPlayer, playerWage, SQUAD_TEMPLATE } from './management';
 import { clamp, Rng } from './random';
+import { youthFacilityBonus } from './clubLife';
 
 // ============================================================================
 // Centre de formation : des jeunes de 15 à 18 ans qui progressent chaque
@@ -22,7 +23,7 @@ function youthStaff(ac: AfterCareerState): number {
 function scouting(ac: AfterCareerState): number {
   const club = ac.club;
   const prestige = club ? getClub(club.clubId).prestige : 50;
-  return youthStaff(ac) * 2 + (ac.coach?.philosophy === 'youth' ? 3 : 0) + (prestige - 60) / 10;
+  return youthStaff(ac) * 2 + (ac.coach?.philosophy === 'youth' ? 3 : 0) + (prestige - 60) / 10 + youthFacilityBonus(club) * 1.5;
 }
 
 function makeProspect(ac: AfterCareerState, rng: Rng, age?: number): AcademyProspect {
@@ -72,7 +73,7 @@ export function weeklyAcademy(ac: AfterCareerState, rng: Rng): Note[] {
   const club = ac.club;
   if (!a || !club || a.clubId !== club.clubId || ac.mode !== 'coach') return [];
   const notes: Note[] = [];
-  const mult = 1 + youthStaff(ac) * 0.25 + (ac.coach?.philosophy === 'youth' ? 0.35 : 0) + (ac.coach?.skills.development ?? 0) * 0.1;
+  const mult = 1 + youthStaff(ac) * 0.25 + (ac.coach?.philosophy === 'youth' ? 0.35 : 0) + (ac.coach?.skills.development ?? 0) * 0.1 + youthFacilityBonus(club) * 0.08;
   for (const p of a.prospects) {
     const room = p.potential - p.gen;
     if (room <= 0) continue;
