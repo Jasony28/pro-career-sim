@@ -19,6 +19,7 @@ import { StatBar } from '../ui/StatBar';
 import { DiplomaCard } from '../aftercareer/shared';
 import { JobOffersCard } from './CoachHome';
 import { DifficultyCard } from './CoachRivals';
+import { HonoursCard } from './CoachScouting';
 import { GoalsChartCard, MatchLogCard, OpponentsCard, OverviewCard, PlayersCard, RecordsCard, SeasonsCard, SplitsCard, TransfersCard } from './CoachStats';
 
 function IdentityCard({ career, ac, coach }: { career: Career; ac: AfterCareerState; coach: CoachProfile }) {
@@ -307,7 +308,20 @@ export function CoachCareerTab({ career, ac, onLegend }: { career: Career; ac: A
               </Columns>
             ),
           },
-          { id: 'history', label: 'Parcours & palmarès', content: <SpellsCard ac={ac} coach={coach} /> },
+          {
+            id: 'history',
+            label: 'Parcours & palmarès',
+            content: (
+              <Columns className="grid-cols-12">
+                <Column className="col-span-7">
+                  <SpellsCard ac={ac} coach={coach} />
+                </Column>
+                <Column className="col-span-5">
+                  <HonoursCard coach={coach} />
+                </Column>
+              </Columns>
+            ),
+          },
         ]}
       />
     );
@@ -324,7 +338,7 @@ export function CoachCareerTab({ career, ac, onLegend }: { career: Career; ac: A
         { id: 'opponents', label: 'Adversaires', content: <Page><OpponentsCard coach={coach} /></Page> },
         { id: 'skills', label: 'Compétences', badge: coach.skillPoints, content: <Page><SkillsCard coach={coach} /></Page> },
         { id: 'national', label: 'Sélection & diplômes', content: <Page><NationalCard ac={ac} coach={coach} /><StudyCard career={career} ac={ac} /></Page> },
-        { id: 'history', label: 'Palmarès', content: <Page><SpellsCard ac={ac} coach={coach} /></Page> },
+        { id: 'history', label: 'Palmarès', content: <Page><HonoursCard coach={coach} /><SpellsCard ac={ac} coach={coach} /></Page> },
       ]}
     />
   );

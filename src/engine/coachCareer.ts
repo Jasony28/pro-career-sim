@@ -485,7 +485,7 @@ export function renewPlayer(career: Career, playerId: string, rng: Rng): string 
 
 /** Potentiel estimé (fourchette) selon le recrutement. */
 export function potentialEstimate(ac: AfterCareerState, p: MgmtPlayer): [number, number] {
-  const precision = staffLevel(ac, 'scout') * 2 + skillLevel(ac, 'scouting');
+  const precision = staffLevel(ac, 'scout') * 2 + skillLevel(ac, 'scouting') + ('report' in p && p.report ? 4 : 0);
   const width = Math.max(0, 8 - precision);
   if (width === 0) return [p.potential, p.potential];
   let h = 0;

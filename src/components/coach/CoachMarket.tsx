@@ -38,6 +38,7 @@ import { BottomSheet } from '../ui/BottomSheet';
 import { ClubCrest } from '../ui/ClubCrest';
 import { Column, Columns, Deck, Page } from '../ui/Deck';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { GRADE_CLASS, ScoutingCard } from './CoachScouting';
 
 /** Fenêtre de transferts ouverte ? (semaines 1–4 et autour de la mi-saison) */
 export function transferWindow(ac: AfterCareerState): boolean {
@@ -187,13 +188,17 @@ function BuyCard({ ac, club, fill }: { ac: AfterCareerState; club: MgmtClub; fil
                 <div className="flex items-center gap-2">
                   <span className="w-9 shrink-0 text-xs font-bold text-slate-400">{p.position}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{p.name}</p>
+                    <p className="flex items-center gap-1.5 truncate font-medium">
+                      {p.report && <Badge className={GRADE_CLASS[p.report.grade]}>{p.report.grade}</Badge>}
+                      <span className="truncate">{p.name}</span>
+                    </p>
                     <p className="flex items-center gap-1 truncate text-[11px] tabular-nums text-slate-500">
                       {from && <Crest id={p.clubId} size={14} />}
                       <span className="truncate">
                         {from ? from.shortName : 'Sans club'} · {p.age} ans · pot. {lo === hi ? lo : `${lo}–${hi}`}
                       </span>
                     </p>
+                    {p.report && <p className="truncate text-[11px] italic text-slate-400">« {p.report.note} »</p>}
                   </div>
                   <div className="hidden w-24 shrink-0 text-right sm:block">
                     <PriceTag p={p} />
@@ -741,6 +746,20 @@ export function CoachMarket({ ac }: { ac: AfterCareerState }) {
               ),
             },
             {
+              id: 'scouting',
+              label: 'Cellule de recrutement',
+              content: (
+                <Columns className="grid-cols-12">
+                  <Column className="col-span-5">
+                    <ScoutingCard ac={ac} club={club} fill />
+                  </Column>
+                  <Column className="col-span-7">
+                    <BuyCard ac={ac} club={club} fill />
+                  </Column>
+                </Columns>
+              ),
+            },
+            {
               id: 'squad',
               label: 'Effectif & contrats',
               content: (
@@ -788,6 +807,15 @@ export function CoachMarket({ ac }: { ac: AfterCareerState }) {
               <Page>
                 <MercatoSummary ac={ac} club={club} />
                 <BuyCard ac={ac} club={club} />
+              </Page>
+            ),
+          },
+          {
+            id: 'scout',
+            label: 'Recruteurs',
+            content: (
+              <Page>
+                <ScoutingCard ac={ac} club={club} />
               </Page>
             ),
           },

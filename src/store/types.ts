@@ -1147,6 +1147,19 @@ export interface MgmtMarketPlayer extends MgmtPlayer {
   clubId?: string | null;
   /** Disponible uniquement en prêt (jusqu'à la fin de saison). */
   loan?: boolean;
+  /** Rapport de ta cellule de recrutement (joueur déniché en mission). */
+  report?: { grade: 'A' | 'B' | 'C'; note: string; region: ScoutRegion; year: number };
+}
+
+export type ScoutRegion = 'home' | 'top5' | 'bene' | 'exotic';
+export type ScoutProfile = 'any' | 'young' | 'prime';
+export interface ScoutMission {
+  id: string;
+  region: ScoutRegion;
+  group: PositionGroup | 'any';
+  profile: ScoutProfile;
+  weeksLeft: number;
+  total: number;
 }
 
 /** Offre d'un club pour un de tes joueurs. */
@@ -1211,6 +1224,8 @@ export interface MercatoState {
   brokenOff: string[];
   /** Joueurs placés sur la liste des transferts. */
   listed?: string[];
+  /** Missions de la cellule de recrutement. */
+  missions?: ScoutMission[];
 }
 
 export interface MgmtCoachHire {
@@ -1883,6 +1898,12 @@ export interface CoachProfile {
   boardAsk?: { year: number; week: number } | null;
   /** Bilan dans les derbies. */
   derbies?: { w: number; d: number; l: number };
+  /** Distinctions : mois en cours, notes de la saison, palmarès interne. */
+  month?: { ratings: Record<string, [number, number]>; points: number; games: number };
+  seasonRatings?: Record<string, [number, number]>;
+  monthAwards?: number;
+  lastPlayerOfMonth?: { name: string; avg: number; year: number; week: number } | null;
+  clubAwards?: Array<{ year: number; clubId: string; best: string; scorer: string; young?: string }>;
 }
 
 // ---------------------------------------------------------------------------

@@ -52,6 +52,8 @@ import { ensureLedger, ledgerCloseSeason, ledgerMatch } from './coachStats';
 import { resolvePress } from './press';
 import { endSeasonAcademy, ensureAcademy, weeklyAcademy } from './academy';
 import { resolveDerby, weeklyClubLife } from './clubLife';
+import { endSeasonHonours, trackHonours, weeklyHonours } from './honours';
+import { weeklyScouting } from './scouting';
 import { endSeasonDressingRoom, recordPlaytime, weeklyDressingRoom } from './dressingRoom';
 import { endSeasonMercato, ensureMercato, refreshMarket, resetMercato, weeklyMercato } from './transfers';
 import { aiFor, coachLabel, DIFFICULTIES, difficultyOf, replaceRival, rivalOf, seedRivals, rivalsEndSeason, rivalsRecord, rivalsWeekly } from './rivals';
@@ -544,6 +546,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         if (coach) {
           recordCoachResult(ac, r.myGoals, r.oppGoals, r.home);
           playtimeFrom(club, report);
+          trackHonours(ac, report, r.myGoals, r.oppGoals, true);
           ledgerMatch(ac, coach, club, { kind: 'league', name: `${league.name} — J${round}`, opponentId: r.opponentId, home: r.home, gf: r.myGoals, ga: r.oppGoals, live: !!playedLeague, report, oppCoach: rivalOf(ac, r.opponentId).name });
           for (const n of checkPromises(ac, round)) push(n);
         }
@@ -589,6 +592,7 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         cupScorers = afterMatchSquad(club, mine, mine > theirs ? 'win' : mine === theirs ? 'draw' : 'loss', rng, { ...matchOpts, ...liveOpts, conceded: theirs, report: cupReport });
       }
       if (coach) playtimeFrom(club, cupReport);
+      if (coach) trackHonours(ac, cupReport, mine, theirs, false);
       if (coach) ledgerMatch(ac, coach, club, { kind: cup.kind, name: cup.name, opponentId: res.opponentId, home: res.home, gf: mine, ga: theirs, pensWon: res.pens ? res.won : undefined, pensScore: liveCup?.pensScore, live: !!liveCup, report: cupReport, oppCoach: rivalOf(ac, res.opponentId).name });
       summary.matches.push({ competition: cup.name, opponentId: res.opponentId, home: res.home, myGoals: mine, oppGoals: theirs, pens: res.pens ? (res.won ? 'gagnés' : 'perdus') + (liveCup?.pensScore ? ` ${liveCup.pensScore}` : '') : undefined, scorers: cupScorers, live: !!liveCup });
       push({ text: res.text, tone: res.trophy || res.advanced || res.won ? 'good' : mine === theirs ? 'neutral' : 'bad' });
@@ -634,6 +638,8 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         for (const n of weeklyAcademy(ac, rng)) push(n);
         for (const n of weeklyDressingRoom(career, rng)) push(n);
         for (const n of weeklyClubLife(ac, rng)) push(n);
+        for (const n of weeklyScouting(ac, rng)) push(n);
+        for (const n of weeklyHonours(ac)) push(n);
       }
       // Limogeage
       if (club.boardConfidence <= 8 && ac.week >= 8) {
@@ -755,6 +761,7 @@ export function endAfterSeason(career: Career, rng: Rng): Note[] {
         extraIntake: staffLevel(ac, 'youth') >= 2 || coach2?.philosophy === 'youth' ? 1 : 0,
         noIntake: !!ac.academy && ac.academy.clubId === club.clubId,
       };
+      for (const n2 of endSeasonHonours(ac)) push(n2);
       for (const n2 of endSeasonAcademy(ac, rng)) push(n2);
       if (ac.mode === 'coach') endSeasonDressingRoom(club);
       for (const n2 of endSeasonMercato(ac, rng, rank)) push(n2);

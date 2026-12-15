@@ -14,6 +14,7 @@ import { getClub } from '../src/data/clubs';
 import { rivalBonus } from '../src/engine/rivals';
 import { acceptCounter, loanOutPlayer, offerContract, offerFee, respondBid, startNegotiation, wageBill, windowInfo } from '../src/engine/transfers';
 import { askBoard, boardCooldown, BOARD_REQUESTS, canRush, rushReturn, trainingLevel, youthLevel } from '../src/engine/clubLife';
+import { launchMission, missionSlots, REGIONS } from '../src/engine/scouting';
 import { campPending, chooseCamp, CAMPS, setDevPlan, talkAvailable, talksLeft, TALKS, talkToPlayer } from '../src/engine/dressingRoom';
 import { isReady, promoteProspect, releaseProspect } from '../src/engine/academy';
 import { bigMatchThisWeek, holdPress, PRESS_TONES, pressDone } from '../src/engine/press';
@@ -91,6 +92,8 @@ const check = (label: string, ok: boolean) => {
   let rushes = 0;
   let boardErrors = 0;
   let worksDone = 0;
+  let missions = 0;
+  let reportsSeen = 0;
   const kinds = new Set<string>();
   runSeasons(c, rng, (k) => {
     const a = k.afterCareer!;
@@ -142,6 +145,12 @@ const check = (label: string, ok: boolean) => {
         if (df && setDevPlan(k, df.id, 'position', 'MDC').includes('reconversion')) plans++;
       }
     }
+    // Cellule de recrutement
+    if (a.club && (a.mercato?.missions?.length ?? 0) < missionSlots(a) && rng.chance(0.3)) {
+      const msg = launchMission(k, rng.pick(Object.keys(REGIONS) as Array<keyof typeof REGIONS>), rng.pick(['any', 'DEF', 'ATT'] as const), rng.pick(['any', 'young', 'prime'] as const), rng);
+      if (msg.includes('lancée')) missions++;
+    }
+    if (a.club) reportsSeen = Math.max(reportsSeen, a.club.market.filter((p) => p.report).length);
     // Direction et infirmerie
     if (a.club && boardCooldown(a) === 0 && rng.chance(0.5)) {
       const conf = a.club.boardConfidence;
@@ -308,6 +317,9 @@ const check = (label: string, ok: boolean) => {
   console.log(`  Presse : ${pressHeld} conférence(s) · Formation : ${ac.academy?.prospects.length ?? 0} jeunes, ${promoted} promu(s), ${ac.academy?.graduates ?? 0} formé(s) au club · remplaçants utilisés : ${maxSeasonSubs}`);
   console.log(`  Vestiaire : ${talks} entretien(s), ${camps} stage(s), ${plans} plan(s) individuel(s), ${wantsOutSeen.size} joueur·saison(s) avec demande de départ`);
   console.log(`  Direction : ${boardAsks} demande(s), ${boardYes} acceptée(s), ${worksDone} chantier(s) livré(s), ${rushes} retour(s) anticipé(s), derbies ${JSON.stringify(ac.coach?.derbies ?? null)}`);
+  console.log(`  Recrutement : ${missions} mission(s), jusqu'à ${reportsSeen} rapport(s) · distinctions : ${coach.monthAwards ?? 0} entraîneur du mois, dernier joueur du mois ${coach.lastPlayerOfMonth?.name ?? '—'}, ${coach.clubAwards?.length ?? 0} palmarès de saison`);
+  check('missions de recrutement', missions > 3 && reportsSeen > 0 && reportsSeen <= 10);
+  check('joueur du mois et trophées du club', !!coach.lastPlayerOfMonth && (coach.clubAwards?.length ?? 0) >= seasons - 1);
   check('demandes à la direction cohérentes', boardAsks > 3 && boardYes > 0 && boardErrors === 0);
   check('retours anticipés de blessure', rushes > 0);
   check('entretiens individuels', talks > 10 && talkErrors === 0);

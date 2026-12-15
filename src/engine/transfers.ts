@@ -122,7 +122,9 @@ export function refreshMarket(ac: AfterCareerState, rng: Rng, size: number): voi
     const fee = kind === 'free' ? 0 : kind === 'loan' ? Math.round((value * 0.06) / 1000) * 1000 : Math.round(value / 1000) * 1000;
     out.push({ ...p, fee, clubId: from, loan: kind === 'loan' || undefined, contractYears: kind === 'free' ? 0 : p.contractYears });
   }
-  club.market = out.sort((a, b) => b.gen - a.gen);
+  // Les rapports de la cellule de recrutement restent en tête de liste.
+  const reports = club.market.filter((p) => p.report && p.report.year >= ac.year - 1);
+  club.market = [...reports, ...out.sort((a, b) => b.gen - a.gen)];
   const m = ensureMercato(ac);
   m.brokenOff = [];
 }
@@ -282,7 +284,7 @@ export function offerContract(career: Career, wageFactor: number, years: number,
   // Signature
   club.budget -= neg.fee + bonus;
   club.market.splice(idx, 1);
-  const { fee: _fee, clubId: from, loan, ...base } = p;
+  const { fee: _fee, clubId: from, loan, report: _report, ...base } = p;
   const signed: MgmtPlayer = { ...base, weeklyWage: wage, contractYears: loan ? 1 : years, morale: role === 'starter' ? 80 : 74, starter: false, fitness: 100, status: role === 'starter' ? 'starter' : role === 'prospect' ? 'youth' : 'rotation', playtime: undefined, unrest: 0, wantsOut: false };
   if (loan && from) signed.loanFrom = from;
   club.squad.push(signed);
