@@ -15,6 +15,7 @@ import { rivalBonus } from '../src/engine/rivals';
 import { acceptCounter, loanOutPlayer, offerContract, offerFee, respondBid, startNegotiation, wageBill, windowInfo } from '../src/engine/transfers';
 import { askBoard, boardCooldown, BOARD_REQUESTS, canRush, rushReturn, trainingLevel, youthLevel } from '../src/engine/clubLife';
 import { launchMission, missionSlots, REGIONS } from '../src/engine/scouting';
+import { offerRenewal, renewalDemand, triesLeft } from '../src/engine/contracts';
 import { campPending, chooseCamp, CAMPS, setDevPlan, talkAvailable, talksLeft, TALKS, talkToPlayer } from '../src/engine/dressingRoom';
 import { isReady, promoteProspect, releaseProspect } from '../src/engine/academy';
 import { bigMatchThisWeek, holdPress, PRESS_TONES, pressDone } from '../src/engine/press';
@@ -93,6 +94,9 @@ const check = (label: string, ok: boolean) => {
   let boardErrors = 0;
   let worksDone = 0;
   let missions = 0;
+  let renewals = 0;
+  let renewOffers = 0;
+  let minSquad = 99;
   let reportsSeen = 0;
   const kinds = new Set<string>();
   runSeasons(c, rng, (k) => {
@@ -143,6 +147,18 @@ const check = (label: string, ok: boolean) => {
         for (const p of young) if (setDevPlan(k, p.id, 'progress').includes('plan')) plans++;
         const df = a.club.squad.find((p) => p.position === 'DC');
         if (df && setDevPlan(k, df.id, 'position', 'MDC').includes('reconversion')) plans++;
+      }
+    }
+    // Prolongations négociées
+    if (a.club) {
+      minSquad = Math.min(minSquad, a.club.squad.length);
+      for (const p of a.club.squad.filter((x) => x.contractYears <= 1 && !x.loanFrom && !x.leaving && x.gen >= a.club!.strength - 2)) {
+        if (triesLeft(a, p) <= 0 || !rng.chance(0.25)) continue;
+        const d = renewalDemand(a, p);
+        const msg = offerRenewal(k, p.id, Math.round(d.wage * rng.pick([0.95, 1, 1.1])), d.years, d.status, rng);
+        if (msg.includes('Masse')) continue;
+        renewOffers++;
+        if (msg.includes('prolonge de')) renewals++;
       }
     }
     // Cellule de recrutement
@@ -318,6 +334,10 @@ const check = (label: string, ok: boolean) => {
   console.log(`  Vestiaire : ${talks} entretien(s), ${camps} stage(s), ${plans} plan(s) individuel(s), ${wantsOutSeen.size} joueur·saison(s) avec demande de départ`);
   console.log(`  Direction : ${boardAsks} demande(s), ${boardYes} acceptée(s), ${worksDone} chantier(s) livré(s), ${rushes} retour(s) anticipé(s), derbies ${JSON.stringify(ac.coach?.derbies ?? null)}`);
   console.log(`  Recrutement : ${missions} mission(s), jusqu'à ${reportsSeen} rapport(s) · distinctions : ${coach.monthAwards ?? 0} entraîneur du mois, dernier joueur du mois ${coach.lastPlayerOfMonth?.name ?? '—'}, ${coach.clubAwards?.length ?? 0} palmarès de saison`);
+  console.log(`  Contrats : ${renewOffers} offre(s), ${renewals} prolongation(s), effectif minimal ${minSquad} · bilan ${ac.coach?.review ? `${ac.coach.review.year} note ${ac.coach.review.grade} (${ac.coach.review.rank}e, ${ac.coach.review.departures.length} départs)` : '—'}`);
+  check('prolongations négociées', renewOffers > 2 && renewals > 0);
+  check('bilan de saison', !!ac.coach?.review && ac.coach.review.teams > 0);
+  check('effectif jamais trop court', minSquad >= 16);
   check('missions de recrutement', missions > 3 && reportsSeen > 0 && reportsSeen <= 10);
   check('joueur du mois et trophées du club', !!coach.lastPlayerOfMonth && (coach.clubAwards?.length ?? 0) >= seasons - 1);
   check('demandes à la direction cohérentes', boardAsks > 3 && boardYes > 0 && boardErrors === 0);

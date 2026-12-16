@@ -54,6 +54,7 @@ import { endSeasonAcademy, ensureAcademy, weeklyAcademy } from './academy';
 import { resolveDerby, weeklyClubLife } from './clubLife';
 import { endSeasonHonours, trackHonours, weeklyHonours } from './honours';
 import { weeklyScouting } from './scouting';
+import { buildReview, contractReminder } from './contracts';
 import { endSeasonDressingRoom, recordPlaytime, weeklyDressingRoom } from './dressingRoom';
 import { endSeasonMercato, ensureMercato, refreshMarket, resetMercato, weeklyMercato } from './transfers';
 import { aiFor, coachLabel, DIFFICULTIES, difficultyOf, replaceRival, rivalOf, seedRivals, rivalsEndSeason, rivalsRecord, rivalsWeekly } from './rivals';
@@ -640,6 +641,8 @@ export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOption
         for (const n of weeklyClubLife(ac, rng)) push(n);
         for (const n of weeklyScouting(ac, rng)) push(n);
         for (const n of weeklyHonours(ac)) push(n);
+        const reminder = contractReminder(ac);
+        if (reminder) push(reminder);
       }
       // Limogeage
       if (club.boardConfidence <= 8 && ac.week >= 8) {
@@ -750,13 +753,17 @@ export function endAfterSeason(career: Career, rng: Rng): Note[] {
         const won = ac.trophies.filter((t) => t.endsWith(` ${ac.year}`));
         ledgerCloseSeason(ac, coach1, { objectives: [met, coach1.objectives.length], trophies: won });
       }
+      const ss = coach1 ? { ...coach1.seasonStats } : null;
+      const repBefore = coach1?.reputation ?? 0;
+      const myRow = table.find((r) => r.clubId === club.clubId);
+      const wonNow = ac.trophies.filter((t) => t.endsWith(` ${ac.year}`));
       const seasonEnd = endSeasonCoach(career, rank, trophiesWon, rng);
       const lastRec = coach1?.ledger?.seasons[coach1.ledger.seasons.length - 1];
       if (coach1 && lastRec && lastRec.year === ac.year) lastRec.rep = coach1.reputation;
       for (const n2 of seasonEnd.notes) push(n2);
       const coach2 = ac.coach;
       const ageOpts = {
-        renewChance: 0.75 + (coach2?.skills.management ?? 0) * 0.05,
+        renewChance: 0.4 + (coach2?.skills.management ?? 0) * 0.06,
         intakeBonus: staffLevel(ac, 'youth') * 2 + (coach2?.philosophy === 'youth' ? 3 : 0),
         extraIntake: staffLevel(ac, 'youth') >= 2 || coach2?.philosophy === 'youth' ? 1 : 0,
         noIntake: !!ac.academy && ac.academy.clubId === club.clubId,
@@ -765,7 +772,26 @@ export function endAfterSeason(career: Career, rng: Rng): Note[] {
       for (const n2 of endSeasonAcademy(ac, rng)) push(n2);
       if (ac.mode === 'coach') endSeasonDressingRoom(club);
       for (const n2 of endSeasonMercato(ac, rng, rank)) push(n2);
+      const namesBefore = club.squad.filter((p) => !p.loanFrom).map((p) => p.name);
       for (const text of ageSquad(club, league.youth, rng, ageOpts)) push({ text, tone: 'neutral' });
+      if (coach2 && ss) {
+        const after = new Set(club.squad.map((p) => p.name));
+        coach2.review = buildReview(ac, {
+          league: league.name,
+          rank,
+          teams: n,
+          objectiveRank: club.objectiveRank,
+          points: myRow?.points ?? 0,
+          w: ss.wins,
+          d: ss.draws,
+          l: ss.losses,
+          gf: ss.goalsFor,
+          ga: ss.goalsAgainst,
+          trophies: wonNow,
+          departures: namesBefore.filter((x) => !after.has(x)),
+          repDelta: coach2.reputation - repBefore,
+        });
+      }
       club.budget += Math.round(getClub(club.clubId).budget * (league.youth ? 0.01 : 0.08) * (rank <= club.objectiveRank ? 1.3 : 0.8));
       if (ac.studying) {
         const next = nextDiploma(career.diplomas.level);

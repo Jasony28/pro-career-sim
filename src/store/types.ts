@@ -1039,6 +1039,8 @@ export interface MgmtPlayer {
   devXp?: number;
   /** Semaines de fragilité après un retour anticipé de blessure. */
   fragile?: number;
+  /** Négociation de prolongation : tentatives de la saison (3 refus = il ne prolongera pas). */
+  renewal?: { year: number; tries: number };
 }
 
 export type PlayerStatus = 'key' | 'starter' | 'rotation' | 'backup' | 'youth';
@@ -1904,6 +1906,32 @@ export interface CoachProfile {
   monthAwards?: number;
   lastPlayerOfMonth?: { name: string; avg: number; year: number; week: number } | null;
   clubAwards?: Array<{ year: number; clubId: string; best: string; scorer: string; young?: string }>;
+  /** Bilan de la dernière saison (affiché au début de la suivante). */
+  review?: SeasonReview | null;
+}
+
+export interface SeasonReview {
+  year: number;
+  clubId: string;
+  league: string;
+  rank: number;
+  teams: number;
+  objectiveRank: number;
+  points: number;
+  w: number;
+  d: number;
+  l: number;
+  gf: number;
+  ga: number;
+  trophies: string[];
+  grade: 'A' | 'B' | 'C' | 'D' | 'E';
+  verdict: string;
+  best?: string;
+  scorer?: string;
+  young?: string;
+  departures: string[];
+  repDelta: number;
+  seen?: boolean;
 }
 
 // ---------------------------------------------------------------------------

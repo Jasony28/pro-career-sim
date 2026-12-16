@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ArrowLeftRight, ArrowRight, FileSignature, Handshake, Inbox, MoreHorizontal, Newspaper, Plane, Search, Users, Wallet } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
-import type { AfterCareerState, MgmtClub, MgmtMarketPlayer, TransferNews } from '../../store/types';
-import { potentialEstimate, renewPlayer } from '../../engine/coachCareer';
+import type { AfterCareerState, MgmtClub, MgmtMarketPlayer, MgmtPlayer, TransferNews } from '../../store/types';
+import { potentialEstimate } from '../../engine/coachCareer';
 import { playerValue } from '../../engine/management';
 import {
   acceptCounter,
@@ -39,6 +39,7 @@ import { ClubCrest } from '../ui/ClubCrest';
 import { Column, Columns, Deck, Page } from '../ui/Deck';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { GRADE_CLASS, ScoutingCard } from './CoachScouting';
+import { RenewalSheet } from './CoachContracts';
 
 /** Fenêtre de transferts ouverte ? (semaines 1–4 et autour de la mi-saison) */
 export function transferWindow(ac: AfterCareerState): boolean {
@@ -575,8 +576,8 @@ function SquadCard({ ac, club, fill }: { ac: AfterCareerState; club: MgmtClub; f
 // Contrats et prêts
 // ---------------------------------------------------------------------------
 
-function ContractsCard({ club, fill }: { club: MgmtClub; fill?: boolean }) {
-  const act = useGameStore((s) => s.afterCareerAct);
+function ContractsCard({ ac, club, fill }: { ac: AfterCareerState; club: MgmtClub; fill?: boolean }) {
+  const [sel, setSel] = useState<MgmtPlayer | null>(null);
   const expiring = [...club.squad].filter((p) => p.contractYears <= 2 && !p.loanFrom).sort((a, b) => a.contractYears - b.contractYears || b.gen - a.gen);
   return (
     <Card title="Contrats à prolonger" icon={<FileSignature className="h-4 w-4" />} fill={fill}>
@@ -596,15 +597,16 @@ function ContractsCard({ club, fill }: { club: MgmtClub; fill?: boolean }) {
                   {p.contractYears} an(s) · moral {Math.round(p.morale)} · {formatMoneyShort(p.weeklyWage)}/sem.
                   {p.leaving && <span className="block text-amber-300">Part en fin de saison</span>}
                 </p>
-                <Button variant="secondary" className="min-h-8 shrink-0 px-2.5 text-xs" onClick={() => act((c, rng) => renewPlayer(c, p.id, rng))}>
-                  Prolonger
+                <Button variant="secondary" className="min-h-8 shrink-0 px-2.5 text-xs" disabled={p.contractYears > 2} onClick={() => setSel(p)}>
+                  Négocier
                 </Button>
               </div>
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-2 text-xs text-slate-500">Un joueur au moral bas ou remplaçant accepte moins volontiers. Ta compétence Management aide. Une prolongation augmente son salaire.</p>
+      <p className="mt-2 text-xs text-slate-500">Négocie salaire, durée et statut avec son agent. Un joueur heureux, formé au club ou bien payé signe plus volontiers ; sans accord, il peut partir libre en fin de contrat.</p>
+      <RenewalSheet ac={ac} player={sel} onClose={() => setSel(null)} />
     </Card>
   );
 }
@@ -768,7 +770,7 @@ export function CoachMarket({ ac }: { ac: AfterCareerState }) {
                     <SquadCard ac={ac} club={club} fill />
                   </Column>
                   <Column className="col-span-4">
-                    <ContractsCard club={club} fill />
+                    <ContractsCard ac={ac} club={club} fill />
                   </Column>
                   <Column className="col-span-3">
                     <LoansCard ac={ac} club={club} fill />
@@ -844,7 +846,7 @@ export function CoachMarket({ ac }: { ac: AfterCareerState }) {
             content: (
               <Page>
                 <LoansCard ac={ac} club={club} />
-                <ContractsCard club={club} />
+                <ContractsCard ac={ac} club={club} />
               </Page>
             ),
           },

@@ -26,6 +26,7 @@ import { useCoachAdvance } from './coachUi';
 import { RivalLine } from './CoachRivals';
 import { coachBlocked } from './CoachDialogs';
 import { CampCard } from './CoachDressing';
+import { SeasonReviewCard } from './CoachContracts';
 import { DirectionCard } from './CoachClub';
 import { derbyName } from '../../engine/clubLife';
 import { bigMatchThisWeek, holdPress, PRESS_TONES, pressDone } from '../../engine/press';
@@ -530,6 +531,7 @@ export function CoachHome({ career, ac }: { career: Career; ac: AfterCareerState
                 </Column>
                 <Column className="col-span-5">
                   {offers}
+                  <SeasonReviewCard ac={ac} />
                   <CampCard ac={ac} />
                   <PressCard ac={ac} />
                   <WeekMatchesCard ac={ac} coach={coach} club={club} league={league} />
@@ -575,6 +577,7 @@ export function CoachHome({ career, ac }: { career: Career; ac: AfterCareerState
           content: (
             <Page>
               {offers}
+              <SeasonReviewCard ac={ac} />
               <CampCard ac={ac} />
               <PressCard ac={ac} />
               <WeekMatchesCard ac={ac} coach={coach} club={club} league={league} />

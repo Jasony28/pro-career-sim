@@ -6,7 +6,7 @@ import type { AfterCareerState, CoachProfile, Mentality, MgmtClub, MgmtPlayer, P
 import { getClub } from '../../data/clubs';
 import { FORMATIONS, MENTALITIES, TEAM_TALKS } from '../../data/afterCareer';
 import { PHILOSOPHIES, STAFF_MAX, STAFF_ROLES, TRAINING_FOCUS, TRAINING_INTENSITY, getPhilosophy } from '../../data/coach';
-import { cohesionBonus, ensureCoach, potentialEstimate, renewPlayer, setCaptain, setPhilosophy, setTraining, hireStaff, staffCost, staffLevel } from '../../engine/coachCareer';
+import { cohesionBonus, ensureCoach, potentialEstimate, setCaptain, setPhilosophy, setTraining, hireStaff, staffCost, staffLevel } from '../../engine/coachCareer';
 import { assignXI, autoSelect, BENCH_SIZE, fitnessPenalty, matchdayBench, playerValue } from '../../engine/management';
 import { getPositionInfo } from '../../engine/progression';
 import { formatMoneyShort } from '../../engine/finance';
@@ -21,6 +21,7 @@ import { CoachPitch } from './CoachPitch';
 import { AcademyCard } from './CoachAcademy';
 import { DressingRoomCard, PlayerTalkSheet } from './CoachDressing';
 import { InfirmaryCard } from './CoachClub';
+import { RenewalSheet } from './CoachContracts';
 import { mood, STATUS_LABEL, statusOf, traitOf, TRAIT_INFO } from '../../engine/dressingRoom';
 import type { PitchToken } from './CoachPitch';
 import { fitnessHex, surname } from './coachUi';
@@ -471,6 +472,7 @@ function SquadList({ ac, club, coach, fill }: { ac: AfterCareerState; club: Mgmt
   const act = useAct();
   const [open, setOpen] = useState<string | null>(null);
   const [talk, setTalk] = useState<MgmtPlayer | null>(null);
+  const [renew, setRenew] = useState<MgmtPlayer | null>(null);
   const sorted = [...club.squad].sort((a, b) => (GROUP_ORDER[getPositionInfo(a.position).group] ?? 0) - (GROUP_ORDER[getPositionInfo(b.position).group] ?? 0) || b.gen - a.gen);
   let lastGroup = '';
   return (
@@ -561,8 +563,8 @@ function SquadList({ ac, club, coach, fill }: { ac: AfterCareerState; club: Mgmt
                         </Button>
                       )}
                       {p.contractYears <= 2 && (
-                        <Button variant="secondary" className="min-h-9 px-2.5 text-xs" onClick={() => act((c, rng) => renewPlayer(c, p.id, rng))}>
-                          Prolonger (+3 ans)
+                        <Button variant="secondary" className="min-h-9 px-2.5 text-xs" onClick={() => setRenew(p)}>
+                          Prolonger…
                         </Button>
                       )}
                     </div>
@@ -577,6 +579,7 @@ function SquadList({ ac, club, coach, fill }: { ac: AfterCareerState; club: Mgmt
         Touche un joueur pour les détails. <Sparkles className="inline h-3 w-3 text-sky-300" /> formé au club.
       </p>
       <PlayerTalkSheet ac={ac} player={talk} onClose={() => setTalk(null)} />
+      <RenewalSheet ac={ac} player={renew} onClose={() => setRenew(null)} />
     </Card>
   );
 }
