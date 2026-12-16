@@ -37,7 +37,7 @@ export function countryOfClub(clubId: string): string {
 
 export function generateMgmtPlayer(rng: Rng, nation: string, position: Position, gen: number, age: number): MgmtPlayer {
   const name = generatePersonName(nation, rng);
-  const potential = clamp(Math.round(gen + (age <= 20 ? rng.int(6, 18) : age <= 24 ? rng.int(2, 8) : rng.int(0, 2))), gen, 94);
+  const potential = clamp(Math.round(gen + (age <= 20 ? rng.int(6, 18) : age <= 24 ? rng.int(2, 8) : rng.int(0, 2))), gen, Math.max(94, gen));
   return {
     id: rng.id('mp'),
     name: `${name.firstName} ${name.lastName}`,
@@ -458,6 +458,19 @@ function recordGroup(g: EuropeGroup, home: string, away: string, hg: number, ag:
   }
 }
 
+/** Clubs déjà affrontés en élimination directe dans cette coupe (anciennes sauvegardes : déduits des résultats). */
+export function metOpponents(cup: MgmtKnockout): Set<string> {
+  const out = new Set(cup.met ?? []);
+  for (const line of cup.results) {
+    if (line.startsWith('Groupe') || line.startsWith('Phase de groupes')) continue;
+    const short = line.split(' contre ').pop()?.trim();
+    if (!short) continue;
+    const c = CLUBS.find((x) => x.shortName === short);
+    if (c) out.add(c.id);
+  }
+  return out;
+}
+
 /** Adversaire et terrain du prochain match d'Europe (groupe : calendrier ; retour : même adversaire). */
 export function europeDraw(cup: MgmtKnockout, myClubId: string, myStrength: number, countryCode: string, youth: boolean, rng: Rng): { opponentId: string; home: boolean } {
   const st = cupStage(cup);
@@ -466,7 +479,7 @@ export function europeDraw(cup: MgmtKnockout, myClubId: string, myStrength: numb
     if (f) return { opponentId: f.home === myClubId ? f.away : f.home, home: f.home === myClubId };
   }
   if (st.kind === 'leg2' && cup.firstLeg) return { opponentId: cup.firstLeg.opponentId, home: !cup.firstLeg.home };
-  const exclude = new Set(cup.group?.clubs ?? []);
+  const exclude = new Set([...(cup.group?.clubs ?? []), ...metOpponents(cup), myClubId]);
   const target = myStrength + 3 + (st.tier ?? 0) * 2;
   const pool = CLUBS.filter((c) => !exclude.has(c.id) && getLeague(c.leagueId).countryCode !== countryCode && c.prestige >= 60);
   const scored = pool.map((c) => ({ id: c.id, d: Math.abs(baseStrength(c.id, youth) - target) })).sort((a, b) => a.d - b.d).slice(0, 8);
@@ -485,7 +498,8 @@ export function cupNeedsPens(cup: MgmtKnockout | undefined, mine: number, theirs
 /** Adversaire d'un tour de coupe : de plus en plus relevé. */
 export function knockoutOpponent(cup: MgmtKnockout, countryCode: string, myClubId: string, myStrength: number, youth: boolean, rng: Rng): string {
   const target = myStrength - 6 + cup.round * 3 + (cup.kind === 'europe' ? 6 : 0);
-  const pool = CLUBS.filter((c) => c.id !== myClubId && (cup.kind === 'europe' ? getLeague(c.leagueId).countryCode !== countryCode && c.prestige >= 62 : getLeague(c.leagueId).countryCode === countryCode));
+  const met = metOpponents(cup);
+  const pool = CLUBS.filter((c) => c.id !== myClubId && !met.has(c.id) && (cup.kind === 'europe' ? getLeague(c.leagueId).countryCode !== countryCode && c.prestige >= 62 : getLeague(c.leagueId).countryCode === countryCode));
   const scored = pool.map((c) => ({ id: c.id, d: Math.abs(baseStrength(c.id, youth) - target) })).sort((a, b) => a.d - b.d).slice(0, 8);
   return rng.pick(scored.length > 0 ? scored : [{ id: rng.pick(CLUBS).id, d: 0 }]).id;
 }
@@ -520,13 +534,14 @@ export interface KnockoutResult {
 export function playKnockout(cup: MgmtKnockout, week: number, myStrength: number, setup: MatchSetup | undefined, countryCode: string, myClubId: string, youth: boolean, rng: Rng, forced?: ForcedKnockout, ai?: AiStrength): KnockoutResult | null {
   if (!cup.alive || cup.won || cup.weeks[cup.round] !== week) return null;
   const st = cupStage(cup);
-  const draw = cup.draw && cup.draw.week === week ? cup.draw : null;
+  const draw = cup.draw && cup.draw.week === week && (forced || st.kind === 'group' || st.kind === 'leg2' || !metOpponents(cup).has(cup.draw.opponentId)) ? cup.draw : null;
   const planned = cup.format === 'groups' && !draw ? europeDraw(cup, myClubId, myStrength, countryCode, youth, rng) : null;
   const opp = forced?.opponentId ?? draw?.opponentId ?? planned?.opponentId ?? knockoutOpponent(cup, countryCode, myClubId, myStrength, youth, rng);
   const oppStrength = baseStrength(opp, youth) + (ai?.bonus(opp) ?? 0) + rng.normal(0, 1.5);
   const oppSetup = ai?.setup(opp);
   const home = draw ? draw.home : planned ? planned.home : rng.chance(0.5);
   cup.draw = null;
+  if (st.kind !== 'group' && !(cup.met ?? []).includes(opp)) cup.met = [...(cup.met ?? []), opp];
   let mine: number;
   let theirs: number;
   if (forced) {

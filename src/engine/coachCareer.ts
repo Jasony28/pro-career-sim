@@ -1,3 +1,4 @@
+import { getPositionInfo } from './progression';
 import { trainingFacilityMult } from './clubLife';
 import { ensureLedger, ledgerBuy, ledgerSale } from './coachStats';
 import { onTheHotSeat, peekRival, rivalOf, seedRivals, STYLE_LABEL } from './rivals';
@@ -789,7 +790,16 @@ export function answerCoachEvent(career: Career, optionId: string, rng: Rng): st
       if (optionId === 'promise') {
         p.morale = clamp(p.morale + 15, 10, 100);
         coach.promises.push({ playerId: p.id, until: round + 4 });
-        p.starter = true;
+        if (!p.starter) {
+          // Il prend la place du titulaire le moins en vue à son poste (ou du plus faible).
+          const starters = club.squad.filter((x) => x.starter);
+          if (starters.length >= 11) {
+            const g = getPositionInfo(p.position).group;
+            const out = [...starters].sort((a, b) => (getPositionInfo(a.position).group === g ? 0 : 1) - (getPositionInfo(b.position).group === g ? 0 : 1) || a.gen - b.gen)[0];
+            if (out) out.starter = false;
+          }
+          p.starter = true;
+        }
         return `Promesse faite : ${p.name} sera titulaire lors des 4 prochains matchs.`;
       }
       if (optionId === 'talk') {
@@ -1198,6 +1208,7 @@ export function endSeasonCoach(career: Career, rank: number, trophiesWon: number
   coach.lastResults = [];
   coach.homeUnbeaten = true;
   coach.promises = [];
+  coach.devPlans = [];
   // Ceux qui ne sont plus au club ne peuvent pas être capitaine
   if (coach.captainId && !club.squad.some((p) => p.id === coach.captainId)) coach.captainId = null;
   return { notes, contractOver };
@@ -1221,6 +1232,7 @@ export function openSpell(career: Career, clubId: string, youth: boolean, years:
   coach.cohesion = 45;
   coach.captainId = null;
   coach.promises = [];
+  coach.devPlans = [];
   coach.event = null;
   coach.live = null;
   coach.weekPlayed = [];

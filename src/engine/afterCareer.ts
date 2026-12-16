@@ -55,7 +55,7 @@ import { resolveDerby, weeklyClubLife } from './clubLife';
 import { endSeasonHonours, trackHonours, weeklyHonours } from './honours';
 import { weeklyScouting } from './scouting';
 import { buildReview, contractReminder } from './contracts';
-import { endSeasonDressingRoom, recordPlaytime, weeklyDressingRoom } from './dressingRoom';
+import { endSeasonDressingRoom, recordPlaytime, sanitizeCoach, weeklyDressingRoom } from './dressingRoom';
 import { endSeasonMercato, ensureMercato, refreshMarket, resetMercato, weeklyMercato } from './transfers';
 import { aiFor, coachLabel, DIFFICULTIES, difficultyOf, replaceRival, rivalOf, seedRivals, rivalsEndSeason, rivalsRecord, rivalsWeekly } from './rivals';
 import {
@@ -497,6 +497,12 @@ export interface AdvanceOptions {
 
 /** Avance l'après-carrière d'une semaine. */
 export function advanceAfterCareer(career: Career, rng: Rng, opts: AdvanceOptions = {}): Note[] {
+  const notes = advanceWeek(career, rng, opts);
+  if (career.afterCareer?.mode === 'coach') sanitizeCoach(career.afterCareer);
+  return notes;
+}
+
+function advanceWeek(career: Career, rng: Rng, opts: AdvanceOptions): Note[] {
   const ac = career.afterCareer;
   if (!ac) return [];
   const notes: Note[] = [];

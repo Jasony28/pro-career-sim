@@ -17,7 +17,7 @@ import { ClubCrest } from '../ui/ClubCrest';
 import { Deck } from '../ui/Deck';
 import { CoachPitch } from './CoachPitch';
 import type { PitchToken } from './CoachPitch';
-import { fitnessHex, surname, useCloseLive } from './coachUi';
+import { fitnessHex, pitchName, surname, useCloseLive } from './coachUi';
 
 type Speed = 'x1' | 'x2' | 'x4' | 'key';
 const SPEED_MS: Record<Exclude<Speed, 'key'>, number> = { x1: 450, x2: 170, x4: 70 };
@@ -201,7 +201,7 @@ export function CoachLive({ ac }: { ac: AfterCareerState }) {
     const p = x.player;
     if (!p) return { id: `empty${i}`, label: '—', dim: true };
     const injured = now.injured.includes(p.id);
-    return { id: p.id, label: String(p.gen), name: surname(p.name), ring: fitnessHex(Math.max(20, (p.fitness ?? 100) - (shown / 90) * 18)), mark: injured ? '🩹' : yellowIds.has(p.id) ? '🟨' : undefined, warn: injured };
+    return { id: p.id, label: String(p.gen), name: pitchName(p, club.squad), ring: fitnessHex(Math.max(20, (p.fitness ?? 100) - (shown / 90) * 18)), mark: injured ? '🩹' : yellowIds.has(p.id) ? '🟨' : undefined, warn: injured };
   });
   const sentCount = now.sentOff.length;
   const oppRedsNow = live.events.filter((e) => e.kind === 'red' && e.side === 'opp' && e.minute <= shown).length;

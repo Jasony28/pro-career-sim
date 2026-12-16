@@ -7,6 +7,12 @@ export function surname(name: string): string {
   return name.split(' ').slice(-1)[0] ?? name;
 }
 
+/** Nom court sur un terrain : initiale ajoutée si un coéquipier porte le même nom. */
+export function pitchName(p: { id: string; name: string }, squad: Array<{ id: string; name: string }>): string {
+  const sn = surname(p.name);
+  return squad.some((x) => x.id !== p.id && surname(x.name) === sn) ? `${p.name.charAt(0)}. ${sn}` : sn;
+}
+
 /** Couleur d'une condition physique (anneaux, pastilles). */
 export function fitnessHex(f: number): string {
   return f >= 80 ? '#34d399' : f >= 60 ? '#fbbf24' : '#fb7185';

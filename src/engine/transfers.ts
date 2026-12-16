@@ -520,6 +520,8 @@ export function endSeasonMercato(ac: AfterCareerState, rng: Rng, rank: number): 
     p.gen = clamp(p.gen + gain, 30, Math.max(p.potential, p.gen));
     p.morale = played ? 75 : 60;
     p.fitness = 100;
+    p.starter = false;
+    p.bench = false;
     if (club.squad.length < SQUAD_MAX) {
       club.squad.push(p);
       notes.push({ text: `Retour de prêt : ${p.name} revient de ${getClub(l.clubId).shortName}${gain > 0 ? ` (+${gain} GEN)` : ''}.`, tone: gain >= 2 ? 'good' : 'neutral' });

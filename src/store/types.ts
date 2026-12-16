@@ -1104,6 +1104,8 @@ export interface MgmtKnockout {
   group?: EuropeGroup;
   /** Match aller du tour en cours (aller-retour). */
   firstLeg?: { opponentId: string; mine: number; theirs: number; home: boolean } | null;
+  /** Adversaires déjà affrontés en élimination directe (jamais retirés au sort deux fois). */
+  met?: string[];
 }
 
 /** Jeune du centre de formation (15–18 ans). */

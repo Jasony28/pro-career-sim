@@ -438,3 +438,22 @@ export function endSeasonDressingRoom(club: MgmtClub): void {
     if (p.status && p.status !== 'key' && defaultStatus(club, p) === 'key') p.status = 'starter';
   }
 }
+
+/** Garde-fou : aucune référence vers un joueur parti, jamais plus de 11 titulaires. */
+export function sanitizeCoach(ac: AfterCareerState): void {
+  const club = ac.club;
+  const coach = ac.coach;
+  if (!club || !coach) return;
+  const ids = new Set(club.squad.map((p) => p.id));
+  if (coach.captainId && !ids.has(coach.captainId)) coach.captainId = null;
+  coach.promises = coach.promises.filter((pr) => ids.has(pr.playerId));
+  if (coach.devPlans) coach.devPlans = coach.devPlans.filter((d) => ids.has(d.playerId));
+  const m = ac.mercato;
+  if (m) {
+    if (m.listed) m.listed = m.listed.filter((id) => ids.has(id));
+    m.bids = m.bids.filter((b) => ids.has(b.playerId));
+  }
+  if (club.market.some((p) => ids.has(p.id))) club.market = club.market.filter((p) => !ids.has(p.id));
+  const starters = club.squad.filter((p) => p.starter);
+  if (starters.length > 11) for (const p of [...starters].sort((a, b) => a.gen - b.gen).slice(0, starters.length - 11)) p.starter = false;
+}

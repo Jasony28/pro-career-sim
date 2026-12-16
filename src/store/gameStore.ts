@@ -1,3 +1,4 @@
+import { sanitizeCoach } from '../engine/dressingRoom';
 import { heirFromFamily } from '../engine/life';
 import { create } from 'zustand';
 import type { AgentTier, Career, ClubDef, CreationInput, HousingId, LeagueDef, OfferTerms, PlannedAction, Position, SetPieceKind, Settings, SlotSummary, StaffId, TabId, WeekReport } from './types';
@@ -304,7 +305,11 @@ export const useGameStore = create<GameState>()((set, get) => {
     },
 
     afterCareerAct: (fn) => {
-      const msg = mutate(fn);
+      const msg = mutate((c, rng) => {
+        const out = fn(c, rng);
+        if (c.afterCareer?.mode === 'coach') sanitizeCoach(c.afterCareer);
+        return out;
+      });
       if (msg) get().showToast(msg, 'info');
     },
 

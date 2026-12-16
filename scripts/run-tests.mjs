@@ -9,6 +9,7 @@ const TESTS = [
   ['editor-test.ts'],
   ['legacy-test.ts'],
   ['aftercareer-test.ts'],
+  ['coach-stress-test.ts', '2'],
   ['match-test.ts', 'BU'],
   ['match-test.ts', 'DC'],
   ['dynasty-test.ts', '3'],

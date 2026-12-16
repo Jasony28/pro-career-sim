@@ -5,7 +5,7 @@ import { findNation } from '../data/nations';
 import { NAME_POOLS } from '../data/names';
 import { MENTALITIES } from '../data/afterCareer';
 import { getPhilosophy, MAX_SUBS } from '../data/coach';
-import { assignXI, baseStrength, cupNeedsPens, cupStage, europeDraw, knockoutOpponent } from './management';
+import { assignXI, baseStrength, cupNeedsPens, cupStage, europeDraw, knockoutOpponent, metOpponents } from './management';
 import type { MatchSetup } from './management';
 import { coachMatchStrength, ensureCoach, halftimeEffect, matchLambdas, myFixtureThisWeek, rotateSquad } from './coachCareer';
 import { getPositionInfo } from './progression';
@@ -55,7 +55,10 @@ export function drawCups(ac: AfterCareerState, rng: Rng): void {
   if (!club || !league || ac.unemployed) return;
   for (const c of ac.cups) {
     if (!c.alive || c.won || c.weeks[c.round] !== ac.week) continue;
-    if (c.draw && c.draw.week === ac.week) continue;
+    // Un tirage déjà fait reste valable, sauf s'il désigne un club déjà affronté (anciennes versions).
+    const st = cupStage(c);
+    const stale = !!c.draw && st.kind !== 'group' && st.kind !== 'leg2' && metOpponents(c).has(c.draw.opponentId) && !ac.coach?.live;
+    if (c.draw && c.draw.week === ac.week && !stale) continue;
     if (c.format === 'groups') {
       const d = europeDraw(c, club.clubId, club.strength, league.countryCode, league.youth, rng);
       c.draw = { ...d, week: ac.week };

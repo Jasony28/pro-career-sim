@@ -365,7 +365,8 @@ const check = (label: string, ok: boolean) => {
   let koLegs = 0;
   let errors = 0;
   let livePens = 0;
-  for (const seed of [21, 22, 23, 24, 25]) {
+  let repeats = 0;
+  for (const seed of [21, 22, 23, 24, 25, 26, 27, 28]) {
     const rng = new Rng(seed);
     const c = retiredCareer(seed, 1_000_000, 4);
     beginAfterCareer(c, 'coach', rng);
@@ -392,12 +393,21 @@ const check = (label: string, ok: boolean) => {
       advanceAfterCareer(c, rng);
       if (cup.round > 6 && cup.group && cup.group.table.some((r) => r.p !== 6)) errors++;
     }
+    // Jamais deux fois le même adversaire en élimination directe (Europe et coupes nationales).
+    for (const k of a.cups) {
+      const ko = k.results.filter((r) => !r.startsWith('Groupe') && !r.startsWith('Phase') && !r.includes('(retour)')).map((r) => r.split(' contre ').pop());
+      if (new Set(ko).size !== ko.length) {
+        repeats++;
+        console.log('  ! adversaire répété :', k.name, ko.join(', '));
+      }
+    }
     if (cup.results.some((r) => r.startsWith('Phase de groupes'))) groupsOk++;
     if (cup.results.some((r) => r.includes('(retour)') && r.includes('cumul'))) koLegs++;
     if (cup.results.some((r) => (r.startsWith('Groupe') || r.includes('(aller)')) && r.includes('t.a.b.'))) errors++;
     console.log(`  graine ${seed} : ${cup.results.length} résultats · ${cup.results.slice(6).join(' ; ') || '—'}${cup.won ? ' · VAINQUEUR' : ''}`);
   }
-  check('phase de groupes jouée', groupsOk === 5);
+  check('phase de groupes jouée', groupsOk === 8);
+  check('aucun adversaire retiré deux fois en élimination directe', repeats === 0);
   check('tours à élimination en aller-retour', koLegs >= 1);
   check(`coupes d'Europe cohérentes (pas de t.a.b. en poule ni à l'aller, ${livePens} séance(s))`, errors === 0);
 }
